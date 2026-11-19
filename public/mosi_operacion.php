@@ -112,6 +112,6 @@ Auth::requireLogin();
 </div>
 <script src="assets/js/comun.js?v=20261013-2"></script>
 <script src="assets/js/vendor/chart.min.js"></script>
-<script src="assets/js/mosi-operacion.js?v=20261030-1"></script>
+<script src="assets/js/mosi-operacion.js?v=20261111-1"></script>
 </body>
 </html>

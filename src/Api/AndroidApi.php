@@ -44,11 +44,11 @@ final class AndroidApi
             return null;
         }
 
-        if (
-            !preg_match('/^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/', $folio)
-            && !preg_match('/^[0-9a-fA-F]{8,32}$/', str_replace('-', '', $folio))
-        ) {
-            self::responder(['ok' => false, 'error' => 'Folio invalido. El codigo debe traer 10 digitos o un UUID anterior'], 422);
+        $esCodigoNumerico = preg_match('/^[0-9]{6,10}$/', $folio) === 1;
+        $esUuid = preg_match('/^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/', $folio) === 1;
+        $esCodigoAnterior = preg_match('/^[0-9a-fA-F]{8,32}$/', str_replace('-', '', $folio)) === 1;
+        if (!$esCodigoNumerico && !$esUuid && !$esCodigoAnterior) {
+            self::responder(['ok' => false, 'error' => 'Folio invalido. El codigo debe traer de 6 a 10 digitos o un UUID anterior'], 422);
         }
 
         return strtoupper($folio);

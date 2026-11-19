@@ -2,11 +2,12 @@
 declare(strict_types=1);
 
 use App\Auth\Auth;
-use App\Database\Connection;
 
 $paginaActual = basename($_SERVER['SCRIPT_NAME'] ?? '');
 $usuarioSoloMaquinasDashboard = Auth::isUsuarioMaquinasDashboard();
 $usuarioClinico = Auth::isClinico();
+$esPaginaActualizaciones = in_array($paginaActual, ['actualizaciones_app.php', 'actualizaciones_app_bitacora.php'], true);
+$esActualizacionMosi = $esPaginaActualizaciones && (string) ($_GET['canal_app'] ?? '') === 'mosi';
 
 $activo = static function (string $href) use ($paginaActual): string {
     return $paginaActual === $href ? ' class="activa"' : '';
@@ -16,41 +17,238 @@ $grupoAbierto = static function (array $paginas) use ($paginaActual): string {
     return in_array($paginaActual, $paginas, true) ? ' open' : '';
 };
 
-$alertaResurtir = false;
-if (Auth::isAdmin() && !$usuarioSoloMaquinasDashboard) {
-    try {
-        $pdoMenu = Connection::get();
-        $capacidadCarrilMenu = 10;
-        $paramsAlertaResurtir = [];
-        $scopeAlertaResurtir = Auth::machineScope('ca', $paramsAlertaResurtir);
-        $stmtAlertaResurtir = $pdoMenu->prepare(
-            "SELECT TOP 1 1
-             FROM vendingm.carriles ca
-             WHERE ca.numero_carril % 10 <> 0
-               AND ca.cantidad_actual > 0
-               AND (ca.cantidad_actual * 100.0 / :capacidad_menu) < 60
-               {$scopeAlertaResurtir}"
-        );
-        $stmtAlertaResurtir->execute($paramsAlertaResurtir + ['capacidad_menu' => $capacidadCarrilMenu]);
-        $alertaResurtir = (bool) $stmtAlertaResurtir->fetchColumn();
-    } catch (\Throwable $e) {
-        $alertaResurtir = false;
-    }
-}
-
-$linkResurtir = static function () use ($paginaActual, $alertaResurtir): void {
-    $clases = array_filter([
-        $paginaActual === 'resurtir.php' ? 'activa' : null,
-        $alertaResurtir ? 'nav-alerta-pulso' : null,
-    ]);
-    $claseAttr = $clases ? ' class="' . implode(' ', $clases) . '"' : '';
+$linkResurtir = static function () use ($paginaActual): void {
+    $claseAttr = $paginaActual === 'resurtir.php' ? ' class="activa"' : '';
     echo '<a href="resurtir.php"' . $claseAttr . '>'
         . '<i data-lucide="package-plus" class="nav-icon"></i>'
         . 'Resurtir'
-        . ($alertaResurtir ? ' <span class="nav-alerta-texto">stock bajo</span>' : '')
         . '</a>';
 };
 ?>
+<script>document.body.classList.add('mdm-modern-sidebar');</script>
+<style id="mdm-top-navigation">
+    body.mdm-top-nav .app {
+        display: block !important;
+        grid-template-columns: none !important;
+        min-height: 100vh;
+    }
+    body.mdm-top-nav .sidebar {
+        position: sticky !important;
+        inset: 0 0 auto !important;
+        z-index: 900 !important;
+        width: 100% !important;
+        height: auto !important;
+        min-height: 76px;
+        overflow: visible !important;
+        padding: 10px 24px !important;
+        display: grid !important;
+        grid-template-columns: 210px minmax(0, 1fr) auto !important;
+        align-items: center;
+        gap: 18px !important;
+        border-right: 0 !important;
+        border-bottom: 1px solid #DCE4E9 !important;
+        background: rgba(248, 250, 251, .96) !important;
+        box-shadow: 0 8px 28px rgba(31, 55, 70, .08) !important;
+        backdrop-filter: blur(16px);
+    }
+    body.mdm-top-nav.tema-mdm-oscuro .sidebar {
+        border-bottom-color: #263640 !important;
+        background: rgba(13, 22, 28, .96) !important;
+        box-shadow: 0 10px 30px rgba(0, 0, 0, .24) !important;
+    }
+    body.mdm-top-nav .sidebar .marca {
+        min-height: 0 !important;
+        margin: 0 !important;
+        padding: 0 !important;
+        border: 0 !important;
+        gap: 9px !important;
+    }
+    body.mdm-top-nav .sidebar .marca-logo {
+        width: 42px !important;
+        height: 42px !important;
+        flex-basis: 42px !important;
+    }
+    body.mdm-top-nav .mdm-marca-texto strong { font-size: 17px !important; }
+    body.mdm-top-nav .mdm-marca-texto small { margin-top: 1px !important; font-size: 7.5px !important; line-height: 1.2; }
+    body.mdm-top-nav .nav-lateral {
+        display: flex !important;
+        flex-direction: row !important;
+        align-items: center;
+        justify-content: center;
+        gap: 4px !important;
+        min-width: 0;
+        padding: 0 !important;
+    }
+    body.mdm-top-nav .nav-lateral::before { display: none !important; }
+    body.mdm-top-nav .nav-lateral > a,
+    body.mdm-top-nav .nav-grupo > summary {
+        min-height: 40px !important;
+        padding: 7px 9px !important;
+        border-radius: 9px !important;
+        white-space: nowrap;
+    }
+    body.mdm-top-nav .nav-lateral > a::after { inset: auto 11px 2px !important; width: auto !important; height: 3px; }
+    body.mdm-top-nav .nav-grupo { position: relative; flex: 0 0 auto; }
+    body.mdm-top-nav .nav-grupo > summary span { flex: 0 1 auto; }
+    body.mdm-top-nav .nav-submenu {
+        position: absolute;
+        top: calc(100% + 12px);
+        left: 0;
+        z-index: 920;
+        width: max-content;
+        min-width: 238px;
+        max-width: 310px;
+        margin: 0 !important;
+        padding: 8px !important;
+        gap: 2px !important;
+        border: 1px solid #D8E1E6 !important;
+        border-radius: 12px;
+        background: #FFFFFF;
+        box-shadow: 0 20px 48px rgba(24, 48, 62, .18);
+    }
+    body.mdm-top-nav.tema-mdm-oscuro .nav-submenu {
+        border-color: #30414B !important;
+        background: #162129;
+        box-shadow: 0 22px 50px rgba(0, 0, 0, .42);
+    }
+    body.mdm-top-nav .nav-submenu::before {
+        content: "";
+        position: absolute;
+        top: -7px;
+        left: 22px;
+        width: 12px;
+        height: 12px;
+        border-top: 1px solid #D8E1E6;
+        border-left: 1px solid #D8E1E6;
+        background: inherit;
+        transform: rotate(45deg);
+    }
+    body.mdm-top-nav.tema-mdm-oscuro .nav-submenu::before { border-color: #30414B; }
+    body.mdm-top-nav .nav-submenu a { min-height: 38px !important; padding: 7px 9px !important; }
+    body.mdm-top-nav .mdm-sidebar-footer {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        padding: 0 !important;
+        border: 0 !important;
+    }
+    body.mdm-top-nav .mdm-tema-toggle {
+        width: 42px;
+        min-height: 42px !important;
+        padding: 8px !important;
+        justify-content: center;
+        border-radius: 10px !important;
+    }
+    body.mdm-top-nav .mdm-tema-toggle span,
+    body.mdm-top-nav .mdm-version { display: none !important; }
+    body.mdm-top-nav .principal {
+        width: min(100%, 1480px);
+        max-width: 1480px !important;
+        margin: 0 auto;
+        padding: 30px clamp(20px, 3.3vw, 52px) 60px !important;
+    }
+    @media (max-width: 1260px) {
+        body.mdm-top-nav .sidebar {
+            grid-template-columns: 1fr auto !important;
+            gap: 8px 16px !important;
+            padding: 9px 18px 10px !important;
+        }
+        body.mdm-top-nav .nav-lateral {
+            grid-column: 1 / -1;
+            justify-content: flex-start;
+            flex-wrap: wrap;
+        }
+    }
+    @media (max-width: 720px) {
+        body.mdm-top-nav .sidebar { position: relative !important; padding: 9px 12px 12px !important; }
+        body.mdm-top-nav .mdm-marca-texto small { display: none; }
+        body.mdm-top-nav .nav-lateral { display: grid !important; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+        body.mdm-top-nav .nav-lateral > a,
+        body.mdm-top-nav .nav-grupo > summary { justify-content: center; min-width: 0; font-size: 11px !important; }
+        body.mdm-top-nav .nav-grupo { position: static; }
+        body.mdm-top-nav .nav-submenu { top: calc(100% - 8px); left: 12px; right: 12px; width: auto; max-width: none; }
+        body.mdm-top-nav .nav-submenu::before { display: none; }
+        body.mdm-top-nav .principal { padding: 22px 14px 48px !important; }
+    }
+</style>
+<style id="mdm-modern-sidebar">
+    body.mdm-modern-sidebar .app {
+        grid-template-columns: 264px minmax(0, 1fr) !important;
+    }
+    body.mdm-modern-sidebar .sidebar {
+        width: auto !important;
+        padding: 14px 12px 12px !important;
+        gap: 10px !important;
+        border-right: 1px solid #DCE5E9 !important;
+        background: linear-gradient(180deg, #F9FBFC 0%, #F3F7F8 100%) !important;
+        box-shadow: 8px 0 28px rgba(32, 60, 72, .055) !important;
+    }
+    body.mdm-modern-sidebar.tema-mdm-oscuro .sidebar {
+        border-right-color: #263740 !important;
+        background: linear-gradient(180deg, #111A20 0%, #0D151A 100%) !important;
+        box-shadow: 10px 0 30px rgba(0, 0, 0, .20) !important;
+    }
+    body.mdm-modern-sidebar .sidebar .marca {
+        min-height: 68px !important;
+        margin: 0 2px 3px !important;
+        padding: 7px 8px 15px !important;
+    }
+    body.mdm-modern-sidebar .sidebar .marca-logo {
+        width: 44px !important;
+        height: 44px !important;
+        flex-basis: 44px !important;
+        border-radius: 12px !important;
+    }
+    body.mdm-modern-sidebar .nav-lateral { gap: 3px !important; }
+    body.mdm-modern-sidebar .nav-lateral > a,
+    body.mdm-modern-sidebar .nav-grupo > summary {
+        min-height: 44px !important;
+        padding: 8px 10px !important;
+        border-radius: 10px !important;
+        transition: background .16s ease, color .16s ease, transform .16s ease !important;
+    }
+    body.mdm-modern-sidebar .nav-lateral > a:hover,
+    body.mdm-modern-sidebar .nav-grupo > summary:hover {
+        transform: translateX(2px);
+    }
+    body.mdm-modern-sidebar .nav-lateral a svg.nav-icon,
+    body.mdm-modern-sidebar .nav-grupo summary svg.nav-icon {
+        border-radius: 8px !important;
+    }
+    body.mdm-modern-sidebar .nav-lateral a.activa {
+        border-radius: 10px !important;
+        box-shadow: inset 0 0 0 1px rgba(40, 120, 181, .10) !important;
+    }
+    body.mdm-modern-sidebar .nav-lateral a.activa::after {
+        top: 9px !important;
+        bottom: 9px !important;
+        width: 3px !important;
+        border-radius: 0 4px 4px 0 !important;
+    }
+    body.mdm-modern-sidebar .nav-submenu {
+        margin: 4px 0 7px 21px !important;
+        padding: 4px 0 4px 10px !important;
+    }
+    body.mdm-modern-sidebar .nav-submenu a {
+        min-height: 37px !important;
+        border-radius: 8px !important;
+    }
+    body.mdm-modern-sidebar .mdm-tema-toggle {
+        border-radius: 10px !important;
+    }
+    @media (max-width: 900px) {
+        body.mdm-modern-sidebar .app { grid-template-columns: 1fr !important; }
+        body.mdm-modern-sidebar .sidebar {
+            position: relative !important;
+            height: auto !important;
+            max-height: none !important;
+            border-right: 0 !important;
+            border-bottom: 1px solid #DCE5E9 !important;
+            box-shadow: 0 8px 24px rgba(32, 60, 72, .07) !important;
+        }
+        body.mdm-modern-sidebar .nav-lateral { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+</style>
 <nav class="nav-lateral">
     <?php if ($usuarioClinico): ?>
         <a href="mosi_operacion.php"<?= $activo('mosi_operacion.php') ?>><i data-lucide="chart-no-axes-combined" class="nav-icon"></i>Operación MOSI</a>
@@ -70,26 +268,18 @@ $linkResurtir = static function () use ($paginaActual, $alertaResurtir): void {
             Salir
         </a>
     <?php else: ?>
-        <?php if ($alertaResurtir): ?>
-            <?php $linkResurtir(); ?>
-        <?php endif; ?>
-
         <a href="dashboard.php"<?= $activo('dashboard.php') ?>>
             <i data-lucide="layout-dashboard" class="nav-icon"></i>
             Dashboard
         </a>
-        <a href="admin.php"<?= $activo('admin.php') ?>>
-            <i data-lucide="server" class="nav-icon"></i>
-            Alta maquinas
-        </a>
-
-        <details class="nav-grupo"<?= $grupoAbierto(['stock_maquinas.php', 'abasto_maquinas.php', 'concentrado_general.php', 'planeacion.php', 'reportes.php']) ?>>
+        <details class="nav-grupo"<?= $grupoAbierto(['admin.php', 'stock_maquinas.php', 'abasto_maquinas.php', 'concentrado_general.php', 'planeacion.php', 'reportes.php']) ?>>
             <summary>
                 <i data-lucide="monitor-cog" class="nav-icon"></i>
                 <span>Maquinas</span>
                 <i data-lucide="chevron-down" class="nav-chevron"></i>
             </summary>
             <div class="nav-submenu">
+                <a href="admin.php"<?= $activo('admin.php') ?>><i data-lucide="circle-plus" class="nav-icon"></i>Alta de máquinas</a>
                 <a href="stock_maquinas.php"<?= $activo('stock_maquinas.php') ?>><i data-lucide="package-search" class="nav-icon"></i>Stock maquinas</a>
                 <?php if (Auth::isAdmin()): ?>
                     <a href="abasto_maquinas.php"<?= $activo('abasto_maquinas.php') ?>><i data-lucide="gauge" class="nav-icon"></i>Abasto por maquina</a>
@@ -100,7 +290,7 @@ $linkResurtir = static function () use ($paginaActual, $alertaResurtir): void {
             </div>
         </details>
 
-        <details class="nav-grupo"<?= $grupoAbierto(['mosi_operacion.php', 'mosi_colaboradores.php', 'telemedicina.php']) ?>>
+        <details class="nav-grupo"<?= ($grupoAbierto(['mosi_operacion.php', 'mosi_colaboradores.php', 'telemedicina.php']) || $esActualizacionMosi) ? ' open' : '' ?>>
             <summary>
                 <i data-lucide="heart-pulse" class="nav-icon"></i>
                 <span>MOSI</span>
@@ -110,6 +300,9 @@ $linkResurtir = static function () use ($paginaActual, $alertaResurtir): void {
                 <a href="mosi_operacion.php"<?= $activo('mosi_operacion.php') ?>><i data-lucide="chart-no-axes-combined" class="nav-icon"></i>Operación y llamadas</a>
                 <a href="mosi_colaboradores.php"<?= $activo('mosi_colaboradores.php') ?>><i data-lucide="user-cog" class="nav-icon"></i>Colaboradores SYBI</a>
                 <a href="telemedicina.php"<?= $activo('telemedicina.php') ?>><i data-lucide="monitor-cog" class="nav-icon"></i>Módulos MOSI</a>
+                <?php if (Auth::isAdmin()): ?>
+                    <a href="actualizaciones_app.php?canal_app=mosi"<?= $esActualizacionMosi ? ' class="activa"' : '' ?>><i data-lucide="cloud-download" class="nav-icon"></i>Actualizaciones MOSI</a>
+                <?php endif; ?>
             </div>
         </details>
 
@@ -152,16 +345,14 @@ $linkResurtir = static function () use ($paginaActual, $alertaResurtir): void {
                     <?php endif; ?>
                     <a href="productos.php"<?= $activo('productos.php') ?>><i data-lucide="pill" class="nav-icon"></i>Productos</a>
                     <a href="vencimientos.php"<?= $activo('vencimientos.php') ?>><i data-lucide="calendar-clock" class="nav-icon"></i>Caducos</a>
-                    <?php if (!$alertaResurtir): ?>
-                        <?php $linkResurtir(); ?>
-                    <?php endif; ?>
+                    <?php $linkResurtir(); ?>
                     <a href="pedidos.php"<?= $activo('pedidos.php') ?>><i data-lucide="package-check" class="nav-icon"></i>Pedidos</a>
                 <?php endif; ?>
             </div>
         </details>
 
         <?php if (Auth::isAdmin()): ?>
-            <details class="nav-grupo"<?= $grupoAbierto(['estadisticas.php', 'actualizaciones_app.php', 'actualizaciones_app_bitacora.php', 'tecnicos_android.php', 'usuarios.php']) ?>>
+            <details class="nav-grupo"<?= ($grupoAbierto(['estadisticas.php', 'tecnicos_android.php', 'usuarios.php']) || ($esPaginaActualizaciones && !$esActualizacionMosi)) ? ' open' : '' ?>>
                 <summary>
                     <i data-lucide="settings" class="nav-icon"></i>
                     <span>Administracion</span>
@@ -169,14 +360,13 @@ $linkResurtir = static function () use ($paginaActual, $alertaResurtir): void {
                 </summary>
                 <div class="nav-submenu">
                     <a href="estadisticas.php"<?= $activo('estadisticas.php') ?>><i data-lucide="chart-no-axes-column" class="nav-icon"></i>Estadisticas</a>
-                    <a href="actualizaciones_app.php"<?= in_array($paginaActual, ['actualizaciones_app.php', 'actualizaciones_app_bitacora.php'], true) ? ' class="activa"' : '' ?>><i data-lucide="smartphone" class="nav-icon"></i>Actualizaciones app</a>
+                    <a href="actualizaciones_app.php?canal_app=cliente"<?= ($esPaginaActualizaciones && !$esActualizacionMosi) ? ' class="activa"' : '' ?>><i data-lucide="smartphone" class="nav-icon"></i>Actualizaciones vending</a>
                     <a href="tecnicos_android.php"<?= $activo('tecnicos_android.php') ?>><i data-lucide="clipboard-check" class="nav-icon"></i>Tecnicos app</a>
                     <a href="usuarios.php"<?= $activo('usuarios.php') ?>><i data-lucide="users" class="nav-icon"></i>Usuarios</a>
                 </div>
             </details>
         <?php endif; ?>
 
-        <a href="ayuda.php"<?= $activo('ayuda.php') ?>><i data-lucide="circle-help" class="nav-icon"></i>Ayuda</a>
         <a href="logout.php">
             <i data-lucide="log-out" class="nav-icon"></i>
             Salir
@@ -261,4 +451,5 @@ $linkResurtir = static function () use ($paginaActual, $alertaResurtir): void {
         document.head.appendChild(mlLucideScript);
     }
     document.addEventListener('DOMContentLoaded', window.mlRenderIcons);
+
 </script>

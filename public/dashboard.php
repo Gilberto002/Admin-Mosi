@@ -22,6 +22,7 @@ if (Auth::isCliente()) {
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="assets/css/estilo.css?v=20260914-2">
+    <script src="assets/js/vendor/chart.min.js"></script>
     <style>
         /* ================================================================
            Dashboard — "sala de monitoreo clínico"
@@ -198,6 +199,11 @@ if (Auth::isCliente()) {
         a.item-compacto { color: inherit; text-decoration: none; }
         a.item-compacto:hover { background: var(--bg-hover); }
         .item-compacto:last-child { border-bottom: none; }
+        .graficas-operacion { display: grid; grid-template-columns: 1.35fr 1fr 1fr; gap: 14px; margin-bottom: 14px; }
+        .grafica-operacion { background: var(--bg-elevada); border: 1px solid var(--linea); border-radius: 8px; padding: 15px 16px; min-width: 0; }
+        .grafica-operacion h2 { margin: 0 0 3px; font-size: 14px; }
+        .grafica-operacion p { margin: 0 0 12px; color: var(--texto-tenue); font-size: 11px; }
+        .grafica-operacion__lienzo { position: relative; height: 220px; }
         .item-compacto b { display: block; color: var(--texto); font-size: 12px; }
         .item-compacto small { color: var(--texto-tenue); }
         .item-compacto .dato { color: var(--texto-suave); text-align: right; white-space: nowrap; }
@@ -379,6 +385,7 @@ if (Auth::isCliente()) {
         @media (max-width: 1000px) {
             .resumen-sistema { grid-template-columns: repeat(3, 1fr); }
             .panorama-operativo { grid-template-columns: 1fr; }
+            .graficas-operacion { grid-template-columns: 1fr; }
             .bento-superior { grid-template-columns: 1fr; }
             .bento-media { grid-template-columns: 1fr; }
         }
@@ -670,7 +677,7 @@ if (Auth::isCliente()) {
                 <div>
                     <div class="hero-pulso__etiqueta"><span class="punto-vivo"></span>Centro de operación</div>
                     <h1>Estado general del sistema</h1>
-                    <p>Conectividad, medicamentos, recetas, distribución y alertas en una sola vista.</p>
+                    <p>Conectividad, medicamentos, recetas, entregas y alertas en una sola vista.</p>
                 </div>
                 <div>
                     <div class="acciones-dashboard">
@@ -710,7 +717,7 @@ if (Auth::isCliente()) {
                     <div class="chip-estado__icono" style="color:var(--ambar);">
                         <svg width="16" height="16" viewBox="0 0 24 24" fill="none"><path d="M6 4h12a2.5 2.5 0 0 1 2.5 2.5V19A2.5 2.5 0 0 1 18 21.5H6A2.5 2.5 0 0 1 3.5 19V6.5A2.5 2.5 0 0 1 6 4Z" stroke="currentColor" stroke-width="1.6"/><path d="M8 2v4M16 2v4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
                     </div>
-                    <div><b>Distribución</b><span id="msg-reposicion">Revisando viajes activos...</span></div>
+                    <div><b>Trazabilidad</b><span id="msg-trazabilidad">Revisando entregas y recetas...</span></div>
                 </div>
                 <div class="chip-estado">
                     <div class="chip-estado__icono" style="color:var(--critico);">
@@ -747,10 +754,10 @@ if (Auth::isCliente()) {
                 <div class="metrica-sistema__valor" id="op-recetas-pendientes">—</div>
                 <div class="metrica-sistema__detalle" id="op-recetas-detalle">Esperando atención</div>
             </a>
-            <a class="metrica-sistema aviso" href="distribucion.php">
-                <div class="metrica-sistema__cabecera"><span>Viajes activos</span><i data-lucide="route"></i></div>
-                <div class="metrica-sistema__valor" id="op-viajes-activos">—</div>
-                <div class="metrica-sistema__detalle" id="op-viajes-detalle">Programados y en ruta</div>
+            <a class="metrica-sistema aviso" href="estadisticas.php">
+                <div class="metrica-sistema__cabecera"><span>Incidencias hoy</span><i data-lucide="triangle-alert"></i></div>
+                <div class="metrica-sistema__valor" id="op-incidencias-hoy">—</div>
+                <div class="metrica-sistema__detalle">Recetas parciales o fallidas</div>
             </a>
         </section>
 
@@ -787,17 +794,17 @@ if (Auth::isCliente()) {
             </div>
 
             <div class="panorama-panel">
-                <div class="panorama-panel__cabecera"><h2>Distribución activa</h2><a href="distribucion.php">Abrir distribución</a></div>
+                <div class="panorama-panel__cabecera"><h2>Últimos medicamentos entregados</h2><a href="estadisticas.php">Ver trazabilidad</a></div>
                 <div class="panorama-panel__cuerpo">
-                    <div class="resumen-lineas">
-                        <div class="resumen-linea"><span>En ruta</span><strong id="viajes-en-ruta">—</strong></div>
-                        <div class="resumen-linea"><span>Vencidos</span><strong id="viajes-vencidos">—</strong></div>
-                        <div class="resumen-linea"><span>Próximos 24 h</span><strong id="viajes-24h">—</strong></div>
-                        <div class="resumen-linea"><span>Kilómetros pendientes</span><strong id="viajes-km">—</strong></div>
-                    </div>
-                    <div class="lista-compacta" id="lista-viajes"><div class="sin-datos-compacto" style="padding:12px 16px;">Calculando...</div></div>
+                    <div class="lista-compacta" id="lista-entregas" style="margin-top:-14px;"><div class="sin-datos-compacto" style="padding:12px 16px;">Calculando...</div></div>
                 </div>
             </div>
+        </section>
+
+        <section class="graficas-operacion" aria-label="Gráficas de dispensación">
+            <div class="grafica-operacion"><h2>Entregas de los últimos 14 días</h2><p>Piezas dispensadas por día</p><div class="grafica-operacion__lienzo"><canvas id="grafica-entregas"></canvas></div></div>
+            <div class="grafica-operacion"><h2>Medicamentos más entregados</h2><p>Top de piezas en los últimos 30 días</p><div class="grafica-operacion__lienzo"><canvas id="grafica-medicamentos"></canvas></div></div>
+            <div class="grafica-operacion"><h2>Estatus de recetas</h2><p>Distribución de los últimos 30 días</p><div class="grafica-operacion__lienzo"><canvas id="grafica-estatus"></canvas></div></div>
         </section>
 
         <!-- Fila superior: donut de salud global + 2 KPIs -->
@@ -922,6 +929,7 @@ if (Auth::isCliente()) {
     let filtroEstadoMaquinas = 'atencion';
     let ordenProductos = '30d';
     let kpisActuales = null;
+    let graficaEntregas = null, graficaMedicamentos = null, graficaEstatus = null;
 
     function badgeCaducidad(dias) {
         if (dias < 0) return '<span class="badge badge-danger">Caducado</span>';
@@ -983,11 +991,45 @@ if (Auth::isCliente()) {
         return `Hace ${Math.floor(valor / 1440)} d`;
     }
 
-    function estadoLimiteViaje(minutos) {
-        const valor = Number(minutos);
-        if (valor < 0) return `Vencido hace ${Math.max(1, Math.abs(Math.floor(valor / 60)))} h`;
-        if (valor < 60) return `${Math.max(1, Math.floor(valor))} min restantes`;
-        return `${Math.floor(valor / 60)} h restantes`;
+    function renderGraficasOperacion(analitica) {
+        const tendenciaMap = new Map((analitica.tendencia_14d || []).map(x => [x.dia, Number(x.piezas) || 0]));
+        const labels = [], piezas = [];
+        for (let i = 13; i >= 0; i--) {
+            const fecha = new Date();
+            fecha.setHours(12, 0, 0, 0);
+            fecha.setDate(fecha.getDate() - i);
+            const clave = fecha.toISOString().slice(0, 10);
+            labels.push(fecha.toLocaleDateString('es-MX', { day: '2-digit', month: 'short' }));
+            piezas.push(tendenciaMap.get(clave) || 0);
+        }
+        const baseOptions = {
+            responsive: true, maintainAspectRatio: false,
+            plugins: { legend: { display: false } },
+            scales: {
+                x: { ticks: { color: '#9FB2BC', maxRotation: 0 }, grid: { display: false } },
+                y: { beginAtZero: true, ticks: { color: '#9FB2BC', precision: 0 }, grid: { color: 'rgba(120,140,160,.12)' } },
+            },
+        };
+        if (graficaEntregas) graficaEntregas.destroy();
+        graficaEntregas = new Chart(document.getElementById('grafica-entregas'), {
+            type: 'line', data: { labels, datasets: [{ data: piezas, label: 'Piezas', borderColor: '#3971B8', backgroundColor: 'rgba(57,113,184,.16)', fill: true, tension: .32 }] }, options: baseOptions,
+        });
+
+        const top = analitica.medicamentos_top_30d || [];
+        if (graficaMedicamentos) graficaMedicamentos.destroy();
+        graficaMedicamentos = new Chart(document.getElementById('grafica-medicamentos'), {
+            type: 'bar',
+            data: { labels: top.map(x => x.nombre), datasets: [{ data: top.map(x => Number(x.piezas) || 0), backgroundColor: '#2CD9BE', borderRadius: 4 }] },
+            options: { ...baseOptions, indexAxis: 'y' },
+        });
+
+        const estatus = analitica.estatus_recetas_30d || [];
+        if (graficaEstatus) graficaEstatus.destroy();
+        graficaEstatus = new Chart(document.getElementById('grafica-estatus'), {
+            type: 'doughnut',
+            data: { labels: estatus.map(x => x.nombre), datasets: [{ data: estatus.map(x => Number(x.total) || 0), backgroundColor: ['#2CD9BE', '#3971B8', '#E4AC4F', '#F1707E', '#9FB2BC'], borderWidth: 0 }] },
+            options: { responsive: true, maintainAspectRatio: false, cutout: '62%', plugins: { legend: { position: 'bottom', labels: { color: '#9FB2BC', boxWidth: 10, font: { size: 10 } } } } },
+        });
     }
 
     async function cargarOperacion() {
@@ -997,7 +1039,7 @@ if (Auth::isCliente()) {
             const m = d.maquinas || {};
             const r = d.recetas || {};
             const s = d.salidas || {};
-            const dist = d.distribucion || {};
+            const analitica = d.analitica || {};
             const total = Number(m.total) || 0;
             const online = Number(m.online) || 0;
             const offline = Number(m.offline) || 0;
@@ -1012,8 +1054,7 @@ if (Auth::isCliente()) {
             document.getElementById('op-piezas-hoy').textContent = fmt(Number(s.piezas_hoy) || 0);
             document.getElementById('op-recetas-pendientes').textContent = fmt(Number(r.pendientes) || 0);
             document.getElementById('op-recetas-detalle').textContent = `${fmt(Number(r.en_proceso) || 0)} en proceso`;
-            document.getElementById('op-viajes-activos').textContent = fmt(Number(dist.activos) || 0);
-            document.getElementById('op-viajes-detalle').textContent = `${fmt(Number(dist.vencidos) || 0)} vencidos · ${fmt(Number(dist.en_ruta) || 0)} en ruta`;
+            document.getElementById('op-incidencias-hoy').textContent = fmt(Number(r.incidencias_hoy) || 0);
 
             document.getElementById('conexion-online').textContent = fmt(online);
             document.getElementById('conexion-offline').textContent = fmt(offline);
@@ -1038,24 +1079,21 @@ if (Auth::isCliente()) {
             document.getElementById('piezas-7d').textContent = fmt(Number(s.piezas_7d) || 0);
             document.getElementById('mermas-hoy').textContent = fmt(Number(s.mermas_hoy) || 0);
 
-            document.getElementById('viajes-en-ruta').textContent = fmt(Number(dist.en_ruta) || 0);
-            document.getElementById('viajes-vencidos').textContent = fmt(Number(dist.vencidos) || 0);
-            document.getElementById('viajes-24h').textContent = fmt(Number(dist.proximas_24h) || 0);
-            document.getElementById('viajes-km').textContent = `${Number(dist.km_pendientes || 0).toLocaleString('es-MX', { maximumFractionDigits: 1 })} km`;
-            document.getElementById('msg-reposicion').textContent = Number(dist.activos) > 0
-                ? `${fmt(Number(dist.activos))} viaje(s) activo(s), ${fmt(Number(dist.vencidos))} vencido(s).`
-                : 'Sin viajes activos.';
-
-            const listaViajes = document.getElementById('lista-viajes');
-            listaViajes.innerHTML = (dist.viajes || []).length
-                ? dist.viajes.map(v => `<a class="item-compacto" href="distribucion.php">
-                    <span><b>${escapeHtml(v.destino_nombre)}</b><small class="mono">${escapeHtml(v.numero_serie)} · ${escapeHtml(v.estatus)}</small></span>
-                    <span class="dato">${escapeHtml(estadoLimiteViaje(v.minutos_restantes))}</span>
+            const recientes = analitica.entregas_recientes || [];
+            document.getElementById('msg-trazabilidad').textContent = recientes.length
+                ? `${fmt(recientes.length)} movimientos recientes con detalle.`
+                : 'Aún no hay entregas registradas.';
+            const listaEntregas = document.getElementById('lista-entregas');
+            listaEntregas.innerHTML = recientes.length
+                ? recientes.map(x => `<a class="item-compacto" href="estadisticas.php">
+                    <span><b>${escapeHtml(x.medicamento)}</b><small>${escapeHtml(x.nombre_paciente) || 'Paciente no registrado'} · ${escapeHtml(x.folio) || 'Sin receta'}</small></span>
+                    <span class="dato">${fmt(Number(x.cantidad) || 0)} pza. · ${escapeHtml(x.numero_serie)}</span>
                 </a>`).join('')
-                : '<div class="sin-datos-compacto" style="padding:12px 16px;">No hay rutas pendientes.</div>';
+                : '<div class="sin-datos-compacto" style="padding:12px 16px;">No hay medicamentos entregados.</div>';
+            renderGraficasOperacion(analitica);
         } catch (e) {
             document.getElementById('msg-operacion').textContent = 'No se pudo actualizar conectividad.';
-            document.getElementById('msg-reposicion').textContent = 'No se pudo actualizar distribución.';
+            document.getElementById('msg-trazabilidad').textContent = 'No se pudo actualizar la trazabilidad.';
         }
     }
 
@@ -1341,8 +1379,8 @@ if (Auth::isCliente()) {
                 ['Piezas entregadas hoy', op.salidas?.piezas_hoy ?? 0],
                 ['Recetas pendientes', op.recetas?.pendientes ?? 0],
                 ['Recetas en proceso', op.recetas?.en_proceso ?? 0],
-                ['Viajes activos', op.distribucion?.activos ?? 0],
-                ['Viajes vencidos', op.distribucion?.vencidos ?? 0],
+                ['Incidencias de recetas hoy', op.recetas?.incidencias_hoy ?? 0],
+                ['Piezas entregadas ultimos 7 dias', op.salidas?.piezas_7d ?? 0],
                 [],
                 ['Maquinas que requieren atencion'],
                 ['Serie', 'Carriles', 'Caducados', 'Vacios', 'Estado'],

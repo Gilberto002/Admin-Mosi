@@ -84,7 +84,7 @@ try {
     }
 
     $stmtDetalle = $pdo->prepare(
-        "SELECT COALESCE(dr.id_maquina, :id_maquina) AS id_maquina,
+        "SELECT dr.id_detalle_receta, COALESCE(dr.id_maquina, :id_maquina) AS id_maquina,
                 dr.numero_carril, dr.id_producto, dr.cantidad_solicitada, dr.cantidad_entregada
          FROM vendingm.detalle_receta dr
          WHERE dr.id_receta = :id_receta"
@@ -179,7 +179,9 @@ try {
                 $deltaEntregado,
                 SalidaRegistrador::TIPO_VENTA,
                 "Receta {$folio}",
-                'android'
+                'android',
+                (int) $receta['id_receta'],
+                (int) $detalle[$claveDetalle]['id_detalle_receta']
             );
         } else {
             if (!$carrilMovimiento['id_lote']) {

@@ -14,6 +14,7 @@ use App\Database\Connection;
 use App\Auth\Auth;
 use App\Http\JsonResponse;
 use App\Security\Security;
+use App\Dispensacion\SalidaRegistrador;
 
 Auth::requireAdmin();
 header('Content-Type: application/json; charset=utf-8');
@@ -94,6 +95,7 @@ function construirFiltros(PDO $pdo): array
 
 try {
     $pdo = Connection::get();
+    SalidaRegistrador::asegurarTablas($pdo);
     $accion = (string) ($_GET['accion'] ?? '');
 
     if ($accion === 'maquinas') {
@@ -122,12 +124,16 @@ try {
                 ms.id_movimiento, ms.fecha_movimiento, ms.cantidad, ms.usuario, ms.observaciones,
                 ms.id_tipo_movimiento, tm.nombre AS tipo_nombre,
                 p.nombre AS producto_nombre, p.codigo_barras, p.clave,
-                m.numero_serie, m.nombre_ubicacion, ca.numero_carril
+                m.numero_serie, m.nombre_ubicacion, ca.numero_carril,
+                ms.id_receta, COALESCE(r.codigo_receta, CONVERT(varchar(36), r.folio)) AS folio_receta,
+                r.nombre_paciente, er.nombre AS estatus_receta
              FROM vendingm.movimientos_salida ms
              INNER JOIN vendingm.maquinas m ON m.id_maquina = ms.id_maquina
              INNER JOIN vendingm.carriles ca ON ca.id_carril = ms.id_carril
              LEFT JOIN vendingm.productos p ON p.id_producto = ms.id_producto
              LEFT JOIN vendingm.tipos_movimiento tm ON tm.id_tipo_movimiento = ms.id_tipo_movimiento
+             LEFT JOIN vendingm.recetas r ON r.id_receta = ms.id_receta
+             LEFT JOIN vendingm.estatus_receta er ON er.id_estatus = r.id_estatus
              WHERE 1 = 1{$filtrosSql}
              ORDER BY ms.fecha_movimiento DESC"
         );
@@ -151,12 +157,17 @@ try {
                 m.nombre_ubicacion,
                 ca.numero_carril,
                 ms.usuario,
-                ms.observaciones
+                ms.observaciones,
+                COALESCE(r.codigo_receta, CONVERT(varchar(36), r.folio)) AS folio_receta,
+                r.nombre_paciente,
+                er.nombre AS estatus_receta
              FROM vendingm.movimientos_salida ms
              INNER JOIN vendingm.maquinas m ON m.id_maquina = ms.id_maquina
              INNER JOIN vendingm.carriles ca ON ca.id_carril = ms.id_carril
              LEFT JOIN vendingm.productos p ON p.id_producto = ms.id_producto
              LEFT JOIN vendingm.tipos_movimiento tm ON tm.id_tipo_movimiento = ms.id_tipo_movimiento
+             LEFT JOIN vendingm.recetas r ON r.id_receta = ms.id_receta
+             LEFT JOIN vendingm.estatus_receta er ON er.id_estatus = r.id_estatus
              WHERE 1 = 1{$filtrosSql}
              ORDER BY ms.fecha_movimiento DESC"
         );
@@ -165,7 +176,7 @@ try {
         header('Content-Type: text/csv; charset=utf-8');
         header('Content-Disposition: attachment; filename="estadisticas-maquina-dispensadora-' . date('Y-m-d') . '.csv"');
         $out = fopen('php://output', 'w');
-        fputcsv($out, ['fecha', 'tipo', 'codigo_barras', 'clave', 'producto', 'cantidad', 'maquina', 'ubicacion', 'carril', 'usuario', 'observaciones']);
+        fputcsv($out, ['fecha', 'tipo', 'codigo_barras', 'clave', 'producto', 'cantidad', 'maquina', 'ubicacion', 'carril', 'usuario', 'observaciones', 'folio_receta', 'paciente', 'estatus_receta']);
         foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $fila) {
             fputcsv($out, $fila);
         }
@@ -173,9 +184,8 @@ try {
     }
 
     if ($accion === 'recetas_surtidas') {
-        // Recetas realmente entregadas (fecha_entregada solo se marca cuando
-        // total_entregado >= total_solicitado, ver android_receta_finalizar.php)
-        // -- no incluye parciales. El filtro de maquina cubre tanto la maquina
+        // Trazabilidad de todas las recetas, incluidas pendientes, parciales y
+        // fallidas. El filtro de maquina cubre tanto la maquina
         // que recibio la receta (r.id_maquina) como cualquier maquina que haya
         // dispensado al menos un medicamento de ella (dr.id_maquina, que puede
         // diferir por item cuando la receta abarca varias unidades).
@@ -184,13 +194,13 @@ try {
 
         $fechaDesde = $_GET['fechaDesde'] ?? null;
         if (esFechaValida($fechaDesde)) {
-            $sql .= ' AND r.fecha_entregada >= :fechaDesde';
+            $sql .= ' AND COALESCE(r.fecha_entregada, r.fecha_creacion) >= :fechaDesde';
             $params['fechaDesde'] = $fechaDesde . ' 00:00:00';
         }
 
         $fechaHasta = $_GET['fechaHasta'] ?? null;
         if (esFechaValida($fechaHasta)) {
-            $sql .= ' AND r.fecha_entregada <= :fechaHasta';
+            $sql .= ' AND COALESCE(r.fecha_entregada, r.fecha_creacion) <= :fechaHasta';
             $params['fechaHasta'] = $fechaHasta . ' 23:59:59';
         }
 
@@ -219,13 +229,22 @@ try {
 
         $stmt = $pdo->prepare(
             "SELECT TOP 500
-                r.id_receta, r.folio, r.nombre_paciente, r.fecha_entregada,
+                r.id_receta, COALESCE(r.codigo_receta, CONVERT(varchar(36), r.folio)) AS folio,
+                r.nombre_paciente, r.fecha_creacion, r.fecha_entregada,
+                r.id_estatus, COALESCE(er.nombre, 'Sin estatus') AS estatus_nombre,
                 r.id_maquina, m.numero_serie, m.nombre_ubicacion,
-                (SELECT COUNT(*) FROM vendingm.detalle_receta dc WHERE dc.id_receta = r.id_receta) AS num_medicamentos
+                COUNT(dr.id_detalle_receta) AS num_medicamentos,
+                SUM(ISNULL(dr.cantidad_solicitada, 0)) AS cantidad_solicitada,
+                SUM(ISNULL(dr.cantidad_entregada, 0)) AS cantidad_entregada
              FROM vendingm.recetas r
              INNER JOIN vendingm.maquinas m ON m.id_maquina = r.id_maquina
-             WHERE r.fecha_entregada IS NOT NULL{$sql}
-             ORDER BY r.fecha_entregada DESC"
+             LEFT JOIN vendingm.estatus_receta er ON er.id_estatus = r.id_estatus
+             LEFT JOIN vendingm.detalle_receta dr ON dr.id_receta = r.id_receta
+             WHERE 1 = 1{$sql}
+             GROUP BY r.id_receta, r.codigo_receta, r.folio, r.nombre_paciente,
+                      r.fecha_creacion, r.fecha_entregada, r.id_estatus, er.nombre,
+                      r.id_maquina, m.numero_serie, m.nombre_ubicacion
+             ORDER BY COALESCE(r.fecha_entregada, r.fecha_creacion) DESC"
         );
         $stmt->execute($params);
         echo json_encode(['ok' => true, 'data' => $stmt->fetchAll(PDO::FETCH_ASSOC)], JSON_UNESCAPED_UNICODE);

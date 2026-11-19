@@ -89,7 +89,7 @@
     }
     function renderNotice(legacy) {
         const notice = $('op-notice');
-        const hide = legacy?.available && legacy?.precision === 'mosi';
+        const hide = legacy?.available && ['mosi', 'eventos_mosi'].includes(legacy?.precision);
         notice.hidden = hide;
         notice.textContent = hide ? '' : (legacy?.message || 'No se pudo determinar el origen de las llamadas.');
     }

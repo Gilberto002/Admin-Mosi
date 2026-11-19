@@ -43,7 +43,9 @@ final class SalidaRegistrador
         int $cantidadSolicitada,
         int $idTipoMovimiento = self::TIPO_VENTA,
         ?string $observaciones = null,
-        ?string $usuario = null
+        ?string $usuario = null,
+        ?int $idReceta = null,
+        ?int $idDetalleReceta = null
     ): array {
         if ($cantidadSolicitada <= 0) {
             throw new \InvalidArgumentException('La cantidad a dispensar debe ser mayor a 0');
@@ -114,13 +116,7 @@ final class SalidaRegistrador
                 );
                 $updLote->execute(['cant' => $tomar, 'id' => $lote['id_lote']]);
 
-                $ins = $this->pdo->prepare(
-                    'INSERT INTO vendingm.movimientos_salida
-                     (id_maquina, id_carril, id_producto, id_lote, cantidad, id_tipo_movimiento, usuario, observaciones)
-                     OUTPUT INSERTED.id_movimiento
-                     VALUES (:maquina, :carril, :producto, :lote, :cantidad, :tipo, :usuario, :observaciones)'
-                );
-                $ins->execute([
+                $parametrosMovimiento = [
                     'maquina'      => $idMaquina,
                     'carril'       => $idCarril,
                     'producto'     => $lote['id_producto'],
@@ -129,7 +125,29 @@ final class SalidaRegistrador
                     'tipo'         => $idTipoMovimiento,
                     'usuario'      => $usuario,
                     'observaciones'=> $observaciones,
-                ]);
+                ];
+                if (self::tieneColumnasTrazabilidad($this->pdo)) {
+                    $ins = $this->pdo->prepare(
+                        'INSERT INTO vendingm.movimientos_salida
+                         (id_maquina, id_carril, id_producto, id_lote, cantidad, id_tipo_movimiento, usuario, observaciones,
+                          id_receta, id_detalle_receta)
+                         OUTPUT INSERTED.id_movimiento
+                         VALUES (:maquina, :carril, :producto, :lote, :cantidad, :tipo, :usuario, :observaciones,
+                                 :id_receta, :id_detalle_receta)'
+                    );
+                    $parametrosMovimiento['id_receta'] = $idReceta;
+                    $parametrosMovimiento['id_detalle_receta'] = $idDetalleReceta;
+                } else {
+                    // Compatibilidad durante el despliegue: la dispensacion no debe
+                    // detenerse si la migracion de trazabilidad aun no fue aplicada.
+                    $ins = $this->pdo->prepare(
+                        'INSERT INTO vendingm.movimientos_salida
+                         (id_maquina, id_carril, id_producto, id_lote, cantidad, id_tipo_movimiento, usuario, observaciones)
+                         OUTPUT INSERTED.id_movimiento
+                         VALUES (:maquina, :carril, :producto, :lote, :cantidad, :tipo, :usuario, :observaciones)'
+                    );
+                }
+                $ins->execute($parametrosMovimiento);
 
                 $movimientos[] = [
                     'id_movimiento'   => (int) $ins->fetchColumn(),
@@ -207,7 +225,9 @@ final class SalidaRegistrador
         ?int $numeroCarril = null,
         int $idTipoMovimiento = self::TIPO_VENTA,
         ?string $observaciones = null,
-        ?string $usuario = null
+        ?string $usuario = null,
+        ?int $idReceta = null,
+        ?int $idDetalleReceta = null
     ): array {
         $sql = 'SELECT DISTINCT c.id_carril, c.numero_carril
                 FROM vendingm.carriles c
@@ -241,7 +261,9 @@ final class SalidaRegistrador
             $cantidadSolicitada,
             $idTipoMovimiento,
             $observaciones,
-            $usuario
+            $usuario,
+            $idReceta,
+            $idDetalleReceta
         );
     }
 
@@ -313,5 +335,18 @@ final class SalidaRegistrador
                 );
             END
         ");
+
+    }
+
+    private static function tieneColumnasTrazabilidad(PDO $pdo): bool
+    {
+        $stmt = $pdo->query(
+            "SELECT CASE
+                 WHEN COL_LENGTH('vendingm.movimientos_salida', 'id_receta') IS NOT NULL
+                  AND COL_LENGTH('vendingm.movimientos_salida', 'id_detalle_receta') IS NOT NULL
+                 THEN 1 ELSE 0 END"
+        );
+
+        return (int) $stmt->fetchColumn() === 1;
     }
 }

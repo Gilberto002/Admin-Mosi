@@ -6,6 +6,7 @@ require_once dirname(__DIR__, 2) . '/config/bootstrap.php';
 use App\Auth\Auth;
 use App\Database\Connection;
 use App\Maquinas\ConexionMaquina;
+use App\Dispensacion\SalidaRegistrador;
 
 Auth::requireLogin();
 header('Content-Type: application/json; charset=utf-8');
@@ -13,6 +14,7 @@ header('Content-Type: application/json; charset=utf-8');
 try {
     $pdo = Connection::get();
     ConexionMaquina::asegurarColumnas($pdo);
+    SalidaRegistrador::asegurarTablas($pdo);
 
     $paramsMaquinas = [];
     $scopeMaquinas = Auth::machineScope('m', $paramsMaquinas);
@@ -73,47 +75,62 @@ try {
     $stmtSalidas->execute($paramsSalidas);
     $salidas = $stmtSalidas->fetch(PDO::FETCH_ASSOC) ?: [];
 
-    $distribucion = [
-        'activos' => 0,
-        'en_ruta' => 0,
-        'vencidos' => 0,
-        'proximas_24h' => 0,
-        'km_pendientes' => 0.0,
-        'viajes' => [],
-    ];
-    $existeDistribucion = (bool) $pdo->query("SELECT CASE WHEN OBJECT_ID('vendingm.distribucion_viajes', 'U') IS NULL THEN 0 ELSE 1 END")->fetchColumn();
-    if ($existeDistribucion) {
-        $paramsDistribucion = [];
-        $scopeDistribucion = Auth::machineScope('m', $paramsDistribucion);
-        $stmtDistribucion = $pdo->prepare(
-            "SELECT
-                COUNT(*) AS activos,
-                SUM(CASE WHEN dv.estatus = 'en_ruta' THEN 1 ELSE 0 END) AS en_ruta,
-                SUM(CASE WHEN dv.fecha_limite < SYSDATETIME() THEN 1 ELSE 0 END) AS vencidos,
-                SUM(CASE WHEN dv.fecha_limite >= SYSDATETIME() AND dv.fecha_limite <= DATEADD(hour, 24, SYSDATETIME()) THEN 1 ELSE 0 END) AS proximas_24h,
-                SUM(ISNULL(dv.distancia_km, 0)) AS km_pendientes
-             FROM vendingm.distribucion_viajes dv
-             INNER JOIN vendingm.maquinas m ON m.id_maquina = dv.id_maquina
-             WHERE dv.estatus IN ('programado', 'en_ruta') {$scopeDistribucion}"
-        );
-        $stmtDistribucion->execute($paramsDistribucion);
-        $resumenDistribucion = $stmtDistribucion->fetch(PDO::FETCH_ASSOC) ?: [];
-        $distribucion = array_merge($distribucion, $resumenDistribucion);
+    $paramsTendencia = [];
+    $scopeTendencia = Auth::machineScope('m', $paramsTendencia);
+    $stmtTendencia = $pdo->prepare(
+        "SELECT CONVERT(varchar(10), ms.fecha_movimiento, 23) AS dia,
+                SUM(ms.cantidad) AS piezas,
+                COUNT(DISTINCT ms.id_receta) AS recetas
+         FROM vendingm.movimientos_salida ms
+         INNER JOIN vendingm.maquinas m ON m.id_maquina = ms.id_maquina
+         WHERE ms.id_tipo_movimiento = 1
+           AND ms.fecha_movimiento >= DATEADD(day, -13, CAST(SYSDATETIME() AS date)) {$scopeTendencia}
+         GROUP BY CONVERT(varchar(10), ms.fecha_movimiento, 23)
+         ORDER BY dia"
+    );
+    $stmtTendencia->execute($paramsTendencia);
 
-        $paramsViajes = [];
-        $scopeViajes = Auth::machineScope('m', $paramsViajes);
-        $stmtViajes = $pdo->prepare(
-            "SELECT TOP 5 dv.id_viaje, dv.id_maquina, m.numero_serie, dv.destino_nombre,
-                    dv.estatus, dv.fecha_limite, dv.distancia_km,
-                    DATEDIFF(minute, SYSDATETIME(), dv.fecha_limite) AS minutos_restantes
-             FROM vendingm.distribucion_viajes dv
-             INNER JOIN vendingm.maquinas m ON m.id_maquina = dv.id_maquina
-             WHERE dv.estatus IN ('programado', 'en_ruta') {$scopeViajes}
-             ORDER BY CASE WHEN dv.fecha_limite < SYSDATETIME() THEN 0 ELSE 1 END, dv.fecha_limite ASC"
-        );
-        $stmtViajes->execute($paramsViajes);
-        $distribucion['viajes'] = $stmtViajes->fetchAll(PDO::FETCH_ASSOC);
-    }
+    $paramsTop = [];
+    $scopeTop = Auth::machineScope('m', $paramsTop);
+    $stmtTop = $pdo->prepare(
+        "SELECT TOP 8 p.nombre, SUM(ms.cantidad) AS piezas
+         FROM vendingm.movimientos_salida ms
+         INNER JOIN vendingm.maquinas m ON m.id_maquina = ms.id_maquina
+         INNER JOIN vendingm.productos p ON p.id_producto = ms.id_producto
+         WHERE ms.id_tipo_movimiento = 1
+           AND ms.fecha_movimiento >= DATEADD(day, -30, SYSDATETIME()) {$scopeTop}
+         GROUP BY p.id_producto, p.nombre
+         ORDER BY piezas DESC, p.nombre"
+    );
+    $stmtTop->execute($paramsTop);
+
+    $paramsEstatus = [];
+    $scopeEstatus = Auth::machineScope('m', $paramsEstatus);
+    $stmtEstatus = $pdo->prepare(
+        "SELECT COALESCE(er.nombre, 'Sin estatus') AS nombre, COUNT(*) AS total
+         FROM vendingm.recetas r
+         INNER JOIN vendingm.maquinas m ON m.id_maquina = r.id_maquina
+         LEFT JOIN vendingm.estatus_receta er ON er.id_estatus = r.id_estatus
+         WHERE r.fecha_creacion >= DATEADD(day, -30, SYSDATETIME()) {$scopeEstatus}
+         GROUP BY r.id_estatus, er.nombre
+         ORDER BY total DESC"
+    );
+    $stmtEstatus->execute($paramsEstatus);
+
+    $paramsRecientes = [];
+    $scopeRecientes = Auth::machineScope('m', $paramsRecientes);
+    $stmtRecientes = $pdo->prepare(
+        "SELECT TOP 8 ms.fecha_movimiento, ms.cantidad, p.nombre AS medicamento,
+                COALESCE(r.codigo_receta, CONVERT(varchar(36), r.folio)) AS folio,
+                r.nombre_paciente, m.numero_serie
+         FROM vendingm.movimientos_salida ms
+         INNER JOIN vendingm.maquinas m ON m.id_maquina = ms.id_maquina
+         INNER JOIN vendingm.productos p ON p.id_producto = ms.id_producto
+         LEFT JOIN vendingm.recetas r ON r.id_receta = ms.id_receta
+         WHERE ms.id_tipo_movimiento = 1 {$scopeRecientes}
+         ORDER BY ms.fecha_movimiento DESC, ms.id_movimiento DESC"
+    );
+    $stmtRecientes->execute($paramsRecientes);
 
     echo json_encode([
         'ok' => true,
@@ -122,7 +139,12 @@ try {
             'maquinas_desconectadas' => $stmtDesconectadas->fetchAll(PDO::FETCH_ASSOC),
             'recetas' => normalizarEnteros($recetas),
             'salidas' => normalizarNumeros($salidas),
-            'distribucion' => normalizarNumeros($distribucion),
+            'analitica' => [
+                'tendencia_14d' => $stmtTendencia->fetchAll(PDO::FETCH_ASSOC),
+                'medicamentos_top_30d' => $stmtTop->fetchAll(PDO::FETCH_ASSOC),
+                'estatus_recetas_30d' => $stmtEstatus->fetchAll(PDO::FETCH_ASSOC),
+                'entregas_recientes' => $stmtRecientes->fetchAll(PDO::FETCH_ASSOC),
+            ],
             'generado_en' => date(DATE_ATOM),
         ],
     ], JSON_UNESCAPED_UNICODE);
@@ -142,7 +164,7 @@ function normalizarEnteros(array $datos): array
 function normalizarNumeros(array $datos): array
 {
     foreach ($datos as $clave => $valor) {
-        if ($clave === 'viajes' || is_array($valor)) {
+        if (is_array($valor)) {
             continue;
         }
         $datos[$clave] = (float) ($valor ?? 0);

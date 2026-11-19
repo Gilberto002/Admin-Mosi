@@ -33,22 +33,30 @@ $esAdmin = Auth::isAdmin() && !Auth::isUsuarioMaquinasDashboard();
         .btn:hover { border-color:var(--petroleo); color:var(--petroleo); }
         .btn.primario { background:var(--petroleo); border-color:var(--petroleo); color:#06201F; }
         .btn.primario:hover { background:#49E8D0; color:#06201F; }
-        .stats { display:grid; grid-template-columns:repeat(4,1fr); gap:12px; margin-bottom:16px; }
-        .stat { background:var(--bg-elevada); border:1px solid var(--linea); border-radius:13px; padding:15px 16px; }
-        .stat small { display:block; text-transform:uppercase; letter-spacing:.06em; color:var(--texto-tenue); font-size:10px; font-weight:700; margin-bottom:7px; }
-        .stat strong { font:700 27px 'Space Grotesk',sans-serif; }
-        .stat.online strong { color:var(--petroleo); } .stat.offline strong { color:var(--critico); } .stat.mant strong { color:var(--ambar); }
+        .stats { display:grid; grid-template-columns:repeat(4,1fr); margin-bottom:18px; background:var(--bg-elevada); border:1px solid var(--linea); border-radius:12px; overflow:hidden; }
+        .stat { min-width:0; padding:15px 17px; display:flex; align-items:center; gap:12px; border-right:1px solid var(--linea-suave); border-bottom:1px solid var(--linea-suave); }
+        .stat:nth-child(4n) { border-right:0; }
+        .stat:nth-child(n+5) { border-bottom:0; }
+        .stat-icon { width:34px; height:34px; border-radius:9px; display:grid; place-items:center; flex:none; background:var(--bg); color:var(--texto-tenue); }
+        .stat-icon svg { width:16px; height:16px; }
+        .stat small { display:block; color:var(--texto-tenue); font-size:10.5px; font-weight:650; margin-bottom:2px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+        .stat strong { display:block; font:700 22px 'Space Grotesk',sans-serif; line-height:1; }
+        .stat.online .stat-icon,.stat.online strong { color:var(--petroleo); } .stat.offline .stat-icon,.stat.offline strong { color:var(--critico); } .stat.mant .stat-icon,.stat.mant strong { color:var(--ambar); }
         .toolbar { background:var(--bg-elevada); border:1px solid var(--linea); border-radius:13px; padding:13px; display:grid; grid-template-columns:minmax(240px,1fr) 210px 190px auto; gap:10px; margin-bottom:15px; }
         input, select, textarea { box-sizing:border-box; width:100%; background:var(--bg); border:1px solid var(--linea); border-radius:8px; color:var(--texto); padding:10px 12px; font:13px Inter,sans-serif; }
         input:focus, select:focus, textarea:focus { outline:none; border-color:var(--petroleo-fuerte); box-shadow:0 0 0 3px var(--petroleo-wash); }
         .contador { color:var(--texto-tenue); font-size:12px; display:flex; align-items:center; justify-content:flex-end; }
-        .grid-mosi { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:14px; }
-        .mosi { position:relative; background:var(--bg-elevada); border:1px solid var(--linea); border-radius:14px; padding:17px; cursor:pointer; transition:transform .15s,border-color .15s; min-width:0; }
-        .mosi:hover { transform:translateY(-2px); border-color:#35505c; }
-        .mosi-top { display:flex; justify-content:space-between; gap:12px; align-items:flex-start; }
-        .mosi-icon { width:38px; height:38px; display:grid; place-items:center; border-radius:10px; background:var(--petroleo-wash); color:var(--petroleo); flex:none; }
+        .grid-mosi { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:14px; }
+        .mosi { position:relative; overflow:hidden; background:var(--bg-elevada); border:1px solid var(--linea); border-radius:12px; cursor:pointer; transition:border-color .15s,box-shadow .15s; min-width:0; }
+        .mosi::before { content:""; position:absolute; inset:0 auto 0 0; width:3px; background:var(--texto-tenue); }
+        .mosi.estado-online::before { background:var(--petroleo); }
+        .mosi.estado-offline::before { background:var(--critico); }
+        .mosi:hover,.mosi:focus-visible { border-color:var(--petroleo-fuerte); box-shadow:0 8px 24px rgba(2,12,18,.12); outline:none; }
+        .mosi-top { display:flex; gap:12px; align-items:center; padding:16px 17px 13px 19px; }
+        .mosi-icon { width:40px; height:40px; display:grid; place-items:center; border-radius:10px; background:var(--petroleo-wash); color:var(--petroleo); flex:none; }
+        .mosi-icon svg { width:19px; height:19px; }
         .mosi-titulo { min-width:0; flex:1; }
-        .mosi h3 { margin:0 0 4px; font-size:15px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+        .mosi h3 { margin:0 0 3px; font:700 15px 'Space Grotesk',sans-serif; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
         .mono { font-family:'JetBrains Mono',monospace; }
         .serie { color:var(--texto-tenue); font-size:11px; }
         .badge { display:inline-flex; align-items:center; gap:6px; border-radius:999px; padding:4px 8px; white-space:nowrap; font-size:10.5px; font-weight:700; }
@@ -56,11 +64,19 @@ $esAdmin = Auth::isAdmin() && !Auth::isUsuarioMaquinasDashboard();
         .badge.online { color:var(--petroleo); background:var(--petroleo-wash); }
         .badge.offline { color:var(--critico); background:var(--critico-wash); }
         .badge.nunca { color:var(--texto-tenue); background:var(--bg); border:1px solid var(--linea); }
-        .mosi-meta { display:grid; grid-template-columns:1fr 1fr; gap:10px; border-top:1px solid var(--linea-suave); margin-top:14px; padding-top:13px; }
+        .mosi-ubicacion { margin:0 17px 0 19px; padding:11px 12px; border:1px solid var(--linea-suave); border-radius:9px; background:var(--bg); display:flex; align-items:center; gap:9px; color:var(--texto-suave); font-size:12px; min-width:0; }
+        .mosi-ubicacion svg { width:14px; height:14px; color:var(--texto-tenue); flex:none; }
+        .mosi-ubicacion span { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+        .mosi-meta { display:grid; grid-template-columns:repeat(3,1fr); gap:0; margin:13px 17px 0 19px; border-top:1px solid var(--linea-suave); border-bottom:1px solid var(--linea-suave); }
+        .mosi-meta .dato { padding:11px 10px; border-right:1px solid var(--linea-suave); min-width:0; }
+        .mosi-meta .dato:first-child { padding-left:0; }
+        .mosi-meta .dato:last-child { border-right:0; padding-right:0; }
         .dato small { display:block; color:var(--texto-tenue); text-transform:uppercase; font-size:9px; letter-spacing:.05em; margin-bottom:4px; }
         .dato span { color:var(--texto-suave); font-size:12px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; display:block; }
-        .links { display:flex; align-items:center; gap:6px; margin-top:13px; min-height:25px; flex-wrap:wrap; }
-        .vending-chip { border:1px solid var(--linea); background:var(--bg); border-radius:999px; padding:4px 8px; color:var(--texto-suave); font-size:10.5px; }
+        .mosi-footer { padding:12px 17px 13px 19px; }
+        .mosi-footer-label { display:block; color:var(--texto-tenue); font-size:9px; font-weight:750; text-transform:uppercase; letter-spacing:.06em; margin-bottom:7px; }
+        .links { display:flex; align-items:center; gap:6px; min-height:25px; flex-wrap:wrap; }
+        .vending-chip { border:1px solid var(--linea); background:var(--bg); border-radius:7px; padding:4px 8px; color:var(--texto-suave); font-size:10.5px; }
         .vending-chip b { color:var(--petroleo); }
         .vending-chip.alerta { color:var(--critico); border-color:rgba(241,112,126,.35); }
         .vending-chip.pendiente { color:var(--ambar); border-color:rgba(228,172,79,.35); }
@@ -99,39 +115,190 @@ $esAdmin = Auth::isAdmin() && !Auth::isUsuarioMaquinasDashboard();
         .evento { border-left:3px solid var(--linea); padding:8px 11px; margin-bottom:8px; background:var(--bg); border-radius:0 8px 8px 0; }
         .evento.error { border-color:var(--critico); } .evento.warning { border-color:var(--ambar); }
         .evento small { display:block; color:var(--texto-tenue); margin-top:3px; }
-        @media(max-width:1050px){.grid-mosi{grid-template-columns:repeat(2,1fr)}.stats{grid-template-columns:repeat(3,1fr)}}
-        @media(max-width:700px){.grid-mosi{grid-template-columns:1fr}.stats{grid-template-columns:repeat(2,1fr)}.toolbar{grid-template-columns:1fr}.contador{justify-content:flex-start}.form-grid,.detalle-grid{grid-template-columns:1fr}.campo.completo{grid-column:auto}.detalle-hero{grid-template-columns:48px 1fr}.detalle-hero>.badge{grid-column:1/-1}}
+        @media(max-width:1050px){.stats{grid-template-columns:repeat(2,1fr)}.stat:nth-child(4n){border-right:1px solid var(--linea-suave)}.stat:nth-child(2n){border-right:0}.stat:nth-child(n+5){border-bottom:1px solid var(--linea-suave)}.stat:nth-child(n+7){border-bottom:0}}
+        @media(max-width:780px){.grid-mosi{grid-template-columns:1fr}}
+        @media(max-width:700px){.stats{grid-template-columns:1fr}.stat,.stat:nth-child(2n),.stat:nth-child(4n),.stat:nth-child(n+7){border-right:0;border-bottom:1px solid var(--linea-suave)}.stat:last-child{border-bottom:0}.toolbar{grid-template-columns:1fr}.contador{justify-content:flex-start}.form-grid,.detalle-grid{grid-template-columns:1fr}.campo.completo{grid-column:auto}.detalle-hero{grid-template-columns:48px 1fr}.detalle-hero>.badge{grid-column:1/-1}.mosi-meta{grid-template-columns:1fr}.mosi-meta .dato,.mosi-meta .dato:first-child,.mosi-meta .dato:last-child{padding:9px 0;border-right:0;border-bottom:1px solid var(--linea-suave)}.mosi-meta .dato:last-child{border-bottom:0}}
+
+        /* Consola MOSI: jerarquía clínica, lectura rápida y superficies limpias. */
+        body.telemedicina-page { --bg:#F3F7F6;--bg-elevada:#FFF;--bg-elevada-2:#F7FAF9;--bg-hover:#EEF5F3;--linea:#D9E5E2;--linea-suave:#E8EFED;--texto:#16312F;--texto-suave:#607471;--texto-tenue:#849591;--petroleo:#128577;--petroleo-fuerte:#0D6D62;--petroleo-wash:#E3F4F0;--ambar:#B7791F;--ambar-wash:#FFF4DA;--critico:#C94F61;--critico-wash:#FCEAED;color:var(--texto);background:radial-gradient(circle at 8% 0,rgba(31,151,134,.1),transparent 28%),var(--bg); }
+        body.telemedicina-page.tema-mdm-oscuro { --bg:#091411;--bg-elevada:#101E1B;--bg-elevada-2:#142521;--bg-hover:#1A2D29;--linea:#273C37;--linea-suave:#20332E;--texto:#F0F8F6;--texto-suave:#A9BDB8;--texto-tenue:#708781;--petroleo:#45D6C0;--petroleo-fuerte:#2AB9A5;--petroleo-wash:rgba(69,214,192,.13);--ambar:#F0BC5E;--ambar-wash:rgba(240,188,94,.13);--critico:#F17D8D;--critico-wash:rgba(241,125,141,.14);background:radial-gradient(circle at 8% 0,rgba(42,185,165,.1),transparent 30%),var(--bg)!important; }
+        .telemedicina-page .principal { width:min(100%,1480px); }
+        .tele-hero { position:relative;overflow:hidden;display:grid;grid-template-columns:minmax(0,1.35fr) minmax(300px,.65fr);min-height:260px;margin-bottom:20px;border:1px solid rgba(119,219,203,.18);border-radius:24px;color:#F5FFFD;background:linear-gradient(125deg,#0A3733 0%,#0D5A51 58%,#147D70 100%);box-shadow:0 24px 55px rgba(13,76,69,.18); }
+        .tele-hero::after { content:"";position:absolute;width:330px;height:330px;right:-85px;top:-150px;border:1px solid rgba(255,255,255,.13);border-radius:50%;box-shadow:0 0 0 55px rgba(255,255,255,.035),0 0 0 110px rgba(255,255,255,.025); }
+        .tele-hero__copy { position:relative;z-index:2;display:flex;flex-direction:column;justify-content:center;padding:38px 42px; }
+        .tele-hero .eyebrow { color:#9AF0E2;margin-bottom:13px; }.tele-hero .eyebrow::before { background:#69E6D2;box-shadow:0 0 0 5px rgba(105,230,210,.15); }
+        .tele-hero h1 { max-width:720px;margin:0 0 10px;color:#FFF;font:700 clamp(29px,3vw,43px)/1.04 'Space Grotesk',sans-serif;letter-spacing:-.035em; }
+        .tele-hero p { max-width:690px;margin:0;color:#CBE9E4;font-size:14px;line-height:1.65; }.tele-hero .acciones { margin-top:24px; }
+        .tele-hero .btn { border-color:rgba(255,255,255,.24);color:#F5FFFD;background:rgba(255,255,255,.09);backdrop-filter:blur(8px); }.tele-hero .btn:hover { border-color:#8CE9DA;color:#FFF;background:rgba(255,255,255,.15); }.tele-hero .btn.primario { border-color:#FFF;color:#0A5149;background:#FFF; }
+        .tele-hero__visual { position:relative;z-index:2;display:grid;place-items:center;padding:28px;background:linear-gradient(90deg,rgba(4,35,32,.12),rgba(4,35,32,.38)); }
+        .network-console { width:min(280px,100%);padding:22px;border:1px solid rgba(255,255,255,.16);border-radius:20px;background:rgba(4,37,34,.38);box-shadow:inset 0 1px 0 rgba(255,255,255,.08);backdrop-filter:blur(12px); }
+        .network-live { display:flex;align-items:center;gap:8px;color:#BDF7ED;font-size:10px;font-weight:800;letter-spacing:.09em;text-transform:uppercase; }.network-live i { width:8px;height:8px;border-radius:50%;background:#62E5C8;box-shadow:0 0 0 5px rgba(98,229,200,.13);animation:networkPulse 2s ease-in-out infinite; }
+        .network-symbol { display:flex;align-items:center;justify-content:center;gap:13px;margin:26px 0 20px; }.network-symbol span { width:48px;height:48px;display:grid;place-items:center;border:1px solid rgba(255,255,255,.15);border-radius:14px;background:rgba(255,255,255,.08); }.network-symbol span.central { width:64px;height:64px;color:#7AF0DC;background:rgba(122,240,220,.13); }.network-symbol svg { width:22px;height:22px; }.network-symbol .central svg { width:29px;height:29px; }
+        .network-console strong { display:block;color:#FFF;font:700 16px 'Space Grotesk',sans-serif; }.network-console small { display:block;margin-top:5px;color:#A9D3CC;line-height:1.45; } @keyframes networkPulse { 50% { opacity:.45;transform:scale(.82); } }
+        .telemedicina-page .stats { display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:11px;margin-bottom:20px;border:0;border-radius:0;overflow:visible;background:transparent; }
+        .telemedicina-page .stat,.telemedicina-page .stat:nth-child(2n),.telemedicina-page .stat:nth-child(4n),.telemedicina-page .stat:nth-child(n+5),.telemedicina-page .stat:nth-child(n+7) { position:relative;min-height:92px;padding:17px;border:1px solid var(--linea);border-radius:15px;background:var(--bg-elevada);box-shadow:0 8px 24px rgba(23,65,59,.055); }
+        .telemedicina-page .stat::after { content:"";position:absolute;inset:auto 16px 0;height:3px;border-radius:4px 4px 0 0;background:var(--linea); }.telemedicina-page .stat.online::after { background:var(--petroleo); }.telemedicina-page .stat.offline::after { background:var(--critico); }.telemedicina-page .stat.mant::after { background:var(--ambar); }
+        .telemedicina-page .stat-icon { width:42px;height:42px;border-radius:12px;background:var(--bg-elevada-2); }.telemedicina-page .stat-icon svg { width:19px;height:19px; }.telemedicina-page .stat small { margin-bottom:5px;color:var(--texto-suave);font-size:10px;text-transform:uppercase;letter-spacing:.055em; }.telemedicina-page .stat strong { color:var(--texto);font-size:25px; }.telemedicina-page .stat.online strong { color:var(--petroleo-fuerte); }.telemedicina-page .stat.offline strong { color:var(--critico); }.telemedicina-page .stat.mant strong { color:var(--ambar); }
+        .telemedicina-page .toolbar { grid-template-columns:minmax(280px,1.4fr) minmax(180px,.65fr) minmax(180px,.65fr) auto;align-items:end;padding:16px;border-radius:16px;box-shadow:0 8px 28px rgba(23,65,59,.05); }.filter-field { min-width:0; }.filter-field>span { display:block;margin:0 0 7px 2px;color:var(--texto-tenue);font-size:9px;font-weight:800;letter-spacing:.08em;text-transform:uppercase; }.search-field { position:relative; }.search-field svg { position:absolute;left:13px;bottom:12px;width:17px;height:17px;color:var(--texto-tenue);pointer-events:none; }.search-field input { padding-left:40px; }
+        .telemedicina-page input,.telemedicina-page select,.telemedicina-page textarea { min-height:42px;border-radius:10px;background:var(--bg-elevada-2); }.telemedicina-page .contador { min-height:42px;padding:0 13px;justify-content:center;border-radius:10px;color:var(--petroleo-fuerte);background:var(--petroleo-wash);font-weight:750;white-space:nowrap; }
+        .telemedicina-page .grid-mosi { grid-template-columns:repeat(3,minmax(0,1fr));gap:16px; }.telemedicina-page .mosi { border-radius:17px;box-shadow:0 10px 26px rgba(23,65,59,.055);transition:transform .18s ease,border-color .18s ease,box-shadow .18s ease; }.telemedicina-page .mosi::before { inset:0 0 auto;width:auto;height:4px; }.telemedicina-page .mosi:hover,.telemedicina-page .mosi:focus-visible { transform:translateY(-3px);box-shadow:0 18px 40px rgba(23,65,59,.12); }.telemedicina-page .mosi-top { padding:20px 18px 14px; }.telemedicina-page .mosi-icon { width:46px;height:46px;border-radius:14px; }.telemedicina-page .mosi h3 { font-size:16px; }.telemedicina-page .mosi-ubicacion { margin:0 18px;border:0;background:var(--bg-elevada-2); }.telemedicina-page .mosi-meta { margin:15px 18px 0; }.telemedicina-page .mosi-footer { padding:14px 18px 17px; }.telemedicina-page .badge { padding:5px 9px; }.telemedicina-page .modal { border-radius:20px; }
+        @media(max-width:1180px){.telemedicina-page .grid-mosi{grid-template-columns:repeat(2,minmax(0,1fr))}.telemedicina-page .stats{grid-template-columns:repeat(2,minmax(0,1fr))}}
+        @media(max-width:820px){.tele-hero{grid-template-columns:1fr}.tele-hero__copy{padding:30px 26px}.tele-hero__visual{display:none}.telemedicina-page .toolbar{grid-template-columns:1fr 1fr}.search-field,.telemedicina-page .contador{grid-column:1/-1}}
+        @media(max-width:650px){.telemedicina-page .stats,.telemedicina-page .grid-mosi,.telemedicina-page .toolbar{grid-template-columns:1fr}.search-field,.telemedicina-page .contador{grid-column:auto}.telemedicina-page .stat{min-height:80px}.tele-hero{border-radius:18px}.tele-hero h1{font-size:29px}}
+
+        /* Ajuste minimalista: superficies planas y color únicamente como acento. */
+        body.telemedicina-page { background:#F5F7F7; }
+        body.telemedicina-page.tema-mdm-oscuro { background:#0D1416 !important; }
+        .telemedicina-page .tele-hero {
+            display:block; min-height:0; margin:0 0 28px; overflow:visible;
+            border:0; border-radius:0; color:var(--texto); background:transparent; box-shadow:none;
+        }
+        .telemedicina-page .tele-hero::after,
+        .telemedicina-page .tele-hero__visual { display:none; }
+        .telemedicina-page .tele-hero__copy { display:block; padding:4px 0 0; }
+        .telemedicina-page .tele-hero .eyebrow { margin-bottom:9px; color:var(--petroleo-fuerte); }
+        .telemedicina-page .tele-hero .eyebrow::before { width:6px; height:6px; background:var(--petroleo); box-shadow:none; }
+        .telemedicina-page .tele-hero h1 { margin-bottom:8px; color:var(--texto); font-size:clamp(27px,3vw,36px); line-height:1.12; letter-spacing:-.025em; }
+        .telemedicina-page .tele-hero p { max-width:760px; color:var(--texto-suave); font-size:13.5px; line-height:1.6; }
+        .telemedicina-page .tele-hero .acciones { position:absolute; top:30px; right:clamp(20px,3.3vw,52px); margin:0; }
+        .telemedicina-page .tele-hero .btn { border-color:var(--linea); color:var(--texto); background:var(--bg-elevada); backdrop-filter:none; }
+        .telemedicina-page .tele-hero .btn:hover { border-color:var(--petroleo); color:var(--petroleo-fuerte); background:var(--bg-elevada); }
+        .telemedicina-page .tele-hero .btn.primario { border-color:var(--petroleo-fuerte); color:#FFF; background:var(--petroleo-fuerte); }
+        .telemedicina-page .stats { gap:10px; }
+        .telemedicina-page .stat,
+        .telemedicina-page .stat:nth-child(2n),.telemedicina-page .stat:nth-child(4n),.telemedicina-page .stat:nth-child(n+5),.telemedicina-page .stat:nth-child(n+7) {
+            min-height:82px; padding:14px 15px; border-radius:11px; box-shadow:none;
+        }
+        .telemedicina-page .stat::after { display:none; }
+        .telemedicina-page .stat-icon { width:36px; height:36px; border-radius:9px; }
+        .telemedicina-page .stat strong { font-size:22px; }
+        .telemedicina-page .toolbar { padding:14px; border-radius:12px; box-shadow:none; }
+        .telemedicina-page .grid-mosi { grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; }
+        .telemedicina-page .mosi { border-radius:12px; box-shadow:none; }
+        .telemedicina-page .mosi::before { width:3px; height:auto; inset:0 auto 0 0; }
+        .telemedicina-page .mosi:hover,.telemedicina-page .mosi:focus-visible { transform:none; border-color:var(--petroleo-fuerte); box-shadow:0 8px 24px rgba(23,65,59,.07); }
+        .telemedicina-page .mosi-top { padding:17px 17px 13px 19px; }
+        .telemedicina-page .mosi-icon { width:40px; height:40px; border-radius:10px; }
+        .telemedicina-page .mosi-ubicacion { margin:0 17px 0 19px; }
+        .telemedicina-page .mosi-meta { margin:13px 17px 0 19px; }
+        .telemedicina-page .mosi-footer { padding:12px 17px 14px 19px; }
+        @media(max-width:900px){.telemedicina-page .tele-hero .acciones{position:static;margin-top:18px}.telemedicina-page .grid-mosi{grid-template-columns:1fr}}
+
+        /* Directorio operativo: presentación compacta, sin mosaico de cards. */
+        .telemedicina-page .principal { width:min(100%,1360px); }
+        .telemedicina-page .tele-hero {
+            margin-bottom:18px; padding:24px 26px; border:1px solid var(--linea);
+            border-radius:14px; background:var(--bg-elevada); box-shadow:none;
+        }
+        .telemedicina-page .tele-hero__copy { padding:0; }
+        .telemedicina-page .tele-hero h1 { font-size:clamp(24px,2.6vw,32px); }
+        .telemedicina-page .tele-hero .acciones { top:24px; right:26px; }
+        .telemedicina-page .stats {
+            grid-template-columns:repeat(8,minmax(0,1fr)); gap:0; margin-bottom:16px;
+            border:1px solid var(--linea); border-radius:12px; overflow:hidden; background:var(--bg-elevada);
+        }
+        .telemedicina-page .stat,
+        .telemedicina-page .stat:nth-child(2n),.telemedicina-page .stat:nth-child(4n),.telemedicina-page .stat:nth-child(n+5),.telemedicina-page .stat:nth-child(n+7) {
+            min-height:76px; padding:13px 12px; border:0; border-right:1px solid var(--linea-suave);
+            border-radius:0; background:transparent;
+        }
+        .telemedicina-page .stat:last-child { border-right:0; }
+        .telemedicina-page .stat-icon { width:31px; height:31px; border-radius:8px; }
+        .telemedicina-page .stat-icon svg { width:15px; height:15px; }
+        .telemedicina-page .stat small { font-size:8.5px; }
+        .telemedicina-page .stat strong { font-size:20px; }
+        .telemedicina-page .toolbar {
+            margin-bottom:18px; padding:12px; border-radius:11px; background:var(--bg-elevada);
+        }
+        .directorio-head { display:flex; align-items:flex-end; justify-content:space-between; gap:16px; margin:4px 1px 10px; }
+        .directorio-head h2 { margin:0 0 3px; color:var(--texto); font:700 15px 'Space Grotesk',sans-serif; }
+        .directorio-head p { margin:0; color:var(--texto-tenue); font-size:11.5px; }
+        .directorio-leyenda { color:var(--texto-tenue); font-size:10.5px; white-space:nowrap; }
+        .telemedicina-page .grid-mosi { display:flex; flex-direction:column; gap:8px; }
+        .telemedicina-page .mosi {
+            display:grid; grid-template-columns:minmax(245px,.85fr) minmax(210px,.7fr) minmax(320px,1.1fr);
+            align-items:center; border-radius:10px; box-shadow:none; overflow:hidden;
+        }
+        .telemedicina-page .mosi::before { inset:0 auto 0 0; width:3px; height:auto; }
+        .telemedicina-page .mosi:hover,.telemedicina-page .mosi:focus-visible { transform:none; box-shadow:none; background:var(--bg-elevada-2); }
+        .telemedicina-page .mosi-top { min-width:0; padding:15px 15px 15px 18px; }
+        .telemedicina-page .mosi-icon { width:36px; height:36px; border-radius:9px; }
+        .telemedicina-page .mosi h3 { font-size:14px; }
+        .telemedicina-page .mosi-ubicacion {
+            min-width:0; margin:0; padding:10px 14px; border:0; border-left:1px solid var(--linea-suave);
+            border-right:1px solid var(--linea-suave); border-radius:0; background:transparent;
+        }
+        .telemedicina-page .mosi-meta { min-width:0; margin:0; padding:0 12px; border:0; }
+        .telemedicina-page .mosi-meta .dato { padding:8px 10px; }
+        .telemedicina-page .mosi-footer {
+            grid-column:1/-1; display:grid; grid-template-columns:155px 1fr; align-items:center;
+            gap:12px; padding:9px 15px 9px 18px; border-top:1px solid var(--linea-suave); background:var(--bg-elevada-2);
+        }
+        .telemedicina-page .mosi-footer-label { margin:0; }
+        .telemedicina-page .links { min-height:22px; }
+        @media(max-width:1180px){
+            .telemedicina-page .stats{grid-template-columns:repeat(4,minmax(0,1fr))}
+            .telemedicina-page .stat:nth-child(4){border-right:0}
+            .telemedicina-page .stat:nth-child(-n+4){border-bottom:1px solid var(--linea-suave)}
+            .telemedicina-page .mosi{grid-template-columns:minmax(230px,.8fr) minmax(0,1.2fr)}
+            .telemedicina-page .mosi-ubicacion{display:none}
+        }
+        @media(max-width:760px){
+            .telemedicina-page .stats{grid-template-columns:repeat(2,minmax(0,1fr))}
+            .telemedicina-page .stat:nth-child(2n){border-right:0}
+            .telemedicina-page .stat:nth-child(-n+6){border-bottom:1px solid var(--linea-suave)}
+            .telemedicina-page .mosi{display:block}
+            .telemedicina-page .mosi-meta{margin:0 16px 12px;padding:0;border-top:1px solid var(--linea-suave);border-bottom:1px solid var(--linea-suave)}
+            .telemedicina-page .mosi-footer{display:block;padding:11px 16px 12px 18px}
+            .telemedicina-page .mosi-footer-label{margin-bottom:7px}
+            .directorio-leyenda{display:none}
+        }
     </style>
 </head>
-<body class="tema-oscuro">
+<body class="tema-oscuro telemedicina-page">
 <div class="app">
     <aside class="sidebar">
         <div class="marca"><img class="marca-logo" src="assets/img/logo.png" alt="MDM"></div>
         <?php require __DIR__ . '/partials/menu.php'; ?>
     </aside>
     <main class="principal">
-        <header class="cabecera">
-            <div><div class="eyebrow">Red clínica conectada</div><h1>Telemedicina / MOSI</h1><p>Administra los módulos de consulta, ordénalos por grupos y consulta qué vendings surten las recetas de cada unidad.</p></div>
-            <div class="acciones"><?php if ($esAdmin): ?><button class="btn" id="nuevo-grupo"><i data-lucide="folder-plus"></i>Nuevo grupo</button><button class="btn primario" id="nuevo-mosi"><i data-lucide="plus"></i>Dar de alta MOSI</button><?php endif; ?></div>
+        <header class="tele-hero">
+            <div class="tele-hero__copy">
+                <div class="eyebrow">Centro de control clínico</div>
+                <h1>Módulos MOSI y telemedicina</h1>
+                <p>Supervisa la conectividad de cada consultorio, identifica incidencias y administra las máquinas dispensadoras vinculadas desde una sola vista.</p>
+                <div class="acciones"><?php if ($esAdmin): ?><button class="btn" id="nuevo-grupo"><i data-lucide="folder-plus"></i>Crear grupo</button><button class="btn primario" id="nuevo-mosi"><i data-lucide="plus"></i>Registrar módulo MOSI</button><?php endif; ?></div>
+            </div>
+            <div class="tele-hero__visual" aria-hidden="true">
+                <div class="network-console">
+                    <div class="network-live"><i></i>Supervisión activa</div>
+                    <div class="network-symbol"><span><i data-lucide="pill"></i></span><span class="central"><i data-lucide="heart-pulse"></i></span><span><i data-lucide="stethoscope"></i></span></div>
+                    <strong>Red clínica MOSI</strong><small>Telemedicina, módulos y dispensación conectados.</small>
+                </div>
+            </div>
         </header>
 
         <section class="stats">
-            <article class="stat"><small>Total MOSI</small><strong id="s-total">—</strong></article>
-            <article class="stat online"><small>En línea</small><strong id="s-online">—</strong></article>
-            <article class="stat offline"><small>Sin conexión</small><strong id="s-offline">—</strong></article>
-            <article class="stat"><small>Sin primer latido</small><strong id="s-nunca">—</strong></article>
-            <article class="stat mant"><small>Mantenimiento</small><strong id="s-mant">—</strong></article>
-            <article class="stat mant"><small>Pendientes de sincronizar</small><strong id="s-pendientes">—</strong></article>
-            <article class="stat offline"><small>Errores recientes</small><strong id="s-errores">—</strong></article>
-            <article class="stat"><small>Actualizaciones</small><strong id="s-actualizaciones">—</strong></article>
+            <article class="stat"><span class="stat-icon"><i data-lucide="monitor-smartphone"></i></span><div><small>Total MOSI</small><strong id="s-total">—</strong></div></article>
+            <article class="stat online"><span class="stat-icon"><i data-lucide="wifi"></i></span><div><small>En línea</small><strong id="s-online">—</strong></div></article>
+            <article class="stat offline"><span class="stat-icon"><i data-lucide="wifi-off"></i></span><div><small>Sin conexión</small><strong id="s-offline">—</strong></div></article>
+            <article class="stat"><span class="stat-icon"><i data-lucide="circle-dashed"></i></span><div><small>Sin primer latido</small><strong id="s-nunca">—</strong></div></article>
+            <article class="stat mant"><span class="stat-icon"><i data-lucide="wrench"></i></span><div><small>Mantenimiento</small><strong id="s-mant">—</strong></div></article>
+            <article class="stat mant"><span class="stat-icon"><i data-lucide="refresh-cw"></i></span><div><small>Por sincronizar</small><strong id="s-pendientes">—</strong></div></article>
+            <article class="stat offline"><span class="stat-icon"><i data-lucide="triangle-alert"></i></span><div><small>Errores recientes</small><strong id="s-errores">—</strong></div></article>
+            <article class="stat"><span class="stat-icon"><i data-lucide="download"></i></span><div><small>Actualizaciones</small><strong id="s-actualizaciones">—</strong></div></article>
         </section>
 
-        <section class="toolbar">
-            <input type="search" id="buscar" placeholder="Buscar MOSI, serie, ubicación o vending…">
-            <select id="f-grupo"><option value="">Todos los grupos</option></select>
-            <select id="f-conexion"><option value="">Toda conectividad</option><option value="online">En línea</option><option value="offline">Sin conexión</option><option value="nunca">Nunca conectada</option></select>
+        <section class="toolbar" aria-label="Filtros de módulos MOSI">
+            <label class="filter-field search-field"><span>Buscar módulo</span><i data-lucide="search"></i><input type="search" id="buscar" placeholder="Nombre, serie, ubicación o vending…"></label>
+            <label class="filter-field"><span>Grupo operativo</span><select id="f-grupo"><option value="">Todos los grupos</option></select></label>
+            <label class="filter-field"><span>Conectividad</span><select id="f-conexion"><option value="">Todos los estados</option><option value="online">En línea</option><option value="offline">Sin conexión</option><option value="nunca">Nunca conectada</option></select></label>
             <div class="contador" id="contador">Cargando…</div>
         </section>
+        <div class="directorio-head">
+            <div><h2>Directorio de módulos</h2><p>Selecciona un equipo para consultar telemetría, sensores, eventos y vendings asociadas.</p></div>
+            <span class="directorio-leyenda">Estado · ubicación · conectividad · operación</span>
+        </div>
         <section class="grid-mosi" id="lista"><div class="vacio">Cargando módulos MOSI…</div></section>
         <div class="paginacion" id="paginacion" hidden><button class="btn" id="anterior">Anterior</button><span id="pag-texto"></span><button class="btn" id="siguiente">Siguiente</button></div>
     </main>
@@ -200,10 +367,12 @@ function tiempoConexion(m) {
 function tarjeta(m) {
     const chips = m.maquinas.length ? m.maquinas.slice(0,3).map(v=>`<span class="vending-chip"><b>V</b> ${escapeHtml(v.numero_serie)}</span>`).join('') : '<span class="serie">Sin vending enlazada</span>';
     const operacion = `${Number(m.pendientes_sincronizacion)>0?`<span class="vending-chip pendiente">${Number(m.pendientes_sincronizacion)} por sincronizar</span>`:''}${Number(m.errores_recientes)>0?`<span class="vending-chip alerta">${Number(m.errores_recientes)} error${Number(m.errores_recientes)===1?'':'es'}</span>`:''}`;
-    return `<article class="mosi" data-id="${m.id_mosi}" tabindex="0" role="button" aria-label="Ver ${escapeHtml(m.nombre)}">
+    const estadoClase = m.estado_conexion === 'online' ? 'online' : (m.estado_conexion === 'offline' ? 'offline' : 'nunca');
+    return `<article class="mosi estado-${estadoClase}" data-id="${m.id_mosi}" tabindex="0" role="button" aria-label="Ver ${escapeHtml(m.nombre)}">
         <div class="mosi-top"><div class="mosi-icon"><i data-lucide="heart-pulse"></i></div><div class="mosi-titulo"><h3>${escapeHtml(m.nombre)}</h3><div class="serie mono">${escapeHtml(m.numero_serie)}</div></div>${estadoBadge(m)}</div>
-        <div class="mosi-meta"><div class="dato"><small>Grupo</small><span>${escapeHtml(m.grupo_nombre)||'Sin grupo'}</span></div><div class="dato"><small>Última señal</small><span>${tiempoConexion(m)}</span></div><div class="dato"><small>Ubicación</small><span>${escapeHtml(m.ubicacion)||'Sin ubicación'}</span></div><div class="dato"><small>Conexión</small><span>${escapeHtml(m.tipo_conexion)||'No indicada'}</span></div></div>
-        <div class="links">${chips}${m.maquinas.length>3?`<span class="serie">+${m.maquinas.length-3}</span>`:''}${operacion}</div>
+        <div class="mosi-ubicacion"><i data-lucide="map-pin"></i><span>${escapeHtml(m.ubicacion)||'Ubicación no registrada'}</span></div>
+        <div class="mosi-meta"><div class="dato"><small>Grupo</small><span>${escapeHtml(m.grupo_nombre)||'Sin grupo'}</span></div><div class="dato"><small>Última señal</small><span>${tiempoConexion(m)}</span></div><div class="dato"><small>Red</small><span>${escapeHtml(m.tipo_conexion)||'No indicada'}</span></div></div>
+        <div class="mosi-footer"><span class="mosi-footer-label">Vendings y operación</span><div class="links">${chips}${m.maquinas.length>3?`<span class="serie">+${m.maquinas.length-3}</span>`:''}${operacion}</div></div>
     </article>`;
 }
 function llenarCatalogos() {
@@ -242,11 +411,44 @@ async function verDetalle(id) {
     try { const j=await obtenerJSON(`api/mosi.php?id_mosi=${id}`); seleccionada=j.data; renderDetalle(seleccionada); abrir('modal-detalle'); }
     catch(e){ mlAlert(e.message||'No se pudo abrir la ficha.'); }
 }
+function fechaEventoMosi(valor) {
+    if (!valor) return 'Sin fecha';
+    const fecha = new Date(String(valor).replace(' ', 'T'));
+    return Number.isNaN(fecha.getTime())
+        ? String(valor)
+        : fecha.toLocaleString('es-MX', { dateStyle:'medium', timeStyle:'short' });
+}
+function renderEventosMosi(lista) {
+    if (!lista?.length) return '<div class="serie">Sin eventos recientes.</div>';
+    const sesiones = new Map(), otros = [];
+    lista.forEach(e => {
+        const tipo = String(e.tipo_evento || '').toLowerCase();
+        const esTelemedicina = e.sesion_id && (['inicio','fin','cancelacion','error'].includes(tipo) || String(e.codigo || '').startsWith('TELEMEDICINA_'));
+        if (!esTelemedicina) { otros.push(e); return; }
+        const sesion = sesiones.get(e.sesion_id) || { id:e.sesion_id, inicio:null, fin:null, cancelada:false, error:false };
+        if (tipo === 'inicio' || e.codigo === 'TELEMEDICINA_INICIO') sesion.inicio = e.fecha_evento;
+        if (tipo === 'fin' || e.codigo === 'TELEMEDICINA_FIN') sesion.fin = e.fecha_evento;
+        if (tipo === 'cancelacion' || e.codigo === 'TELEMEDICINA_CANCELADA') sesion.cancelada = true;
+        if (tipo === 'error' || e.codigo === 'TELEMEDICINA_ERROR') sesion.error = true;
+        sesiones.set(e.sesion_id, sesion);
+    });
+    const consultas = [...sesiones.values()].sort((a,b)=>String(b.inicio||b.fin||'').localeCompare(String(a.inicio||a.fin||''))).map(s => {
+        const inicio = s.inicio ? new Date(String(s.inicio).replace(' ', 'T')) : null;
+        const fin = s.fin ? new Date(String(s.fin).replace(' ', 'T')) : null;
+        const segundos = inicio && fin && !Number.isNaN(inicio.getTime()) && !Number.isNaN(fin.getTime()) ? Math.max(0, Math.round((fin-inicio)/1000)) : null;
+        const duracion = segundos === null ? '' : ` · Duración ${segundos >= 60 ? Math.floor(segundos/60)+' min '+(segundos%60)+' s' : segundos+' s'}`;
+        const estado = s.error ? 'Con error' : (s.cancelada ? 'Cancelada' : (s.fin ? 'Finalizada' : 'En curso'));
+        const nivel = s.error ? 'error' : (s.cancelada || !s.fin ? 'warning' : 'info');
+        return `<div class="evento ${nivel}"><strong>Consulta de telemedicina · ${estado}</strong><small>Inicio: ${escapeHtml(fechaEventoMosi(s.inicio || s.fin))}${duracion}</small></div>`;
+    });
+    const adicionales = otros.slice(0,10).map(e => `<div class="evento ${escapeHtml(e.nivel)}"><strong>${escapeHtml(e.codigo)||escapeHtml(e.nivel)}</strong> · ${escapeHtml(e.mensaje)}<small>${escapeHtml(fechaEventoMosi(e.fecha_evento))}</small></div>`);
+    return [...consultas, ...adicionales].join('') || '<div class="serie">Sin eventos recientes.</div>';
+}
 function renderDetalle(m) {
     const enlaces=m.maquinas.length?m.maquinas.map(v=>`<a class="vinculo" href="maquina.php?id=${v.id_maquina}"><div><strong class="mono">${escapeHtml(v.numero_serie)}</strong><small>${escapeHtml(v.nombre_maquina)||'Vending'} · ${escapeHtml(v.nombre_ubicacion)||'Sin ubicación'}</small></div><i data-lucide="chevron-right"></i></a>`).join(''):'<div class="vacio" style="padding:22px">Esta MOSI todavía no tiene vendings enlazadas.</div>';
     const siNo=v=>v===null||v===''?'Sin reporte':Number(v)?'Sí':'No';
     const sensores=m.sensores?.length?`<div class="sensor-grid">${m.sensores.map(s=>`<div class="sensor"><span>${escapeHtml(s.nombre)}</span><em>${s.conectado===null?(escapeHtml(s.estado)||'Sin estado'):(Number(s.conectado)?'Conectado':'Desconectado')}</em></div>`).join('')}</div>`:'<div class="serie">La cabina aún no ha reportado sensores.</div>';
-    const eventos=m.eventos?.length?m.eventos.map(e=>`<div class="evento ${escapeHtml(e.nivel)}"><strong>${escapeHtml(e.codigo)||escapeHtml(e.nivel)}</strong> · ${escapeHtml(e.mensaje)}<small>${escapeHtml(e.fecha_evento)}</small></div>`).join(''):'<div class="serie">Sin eventos recientes.</div>';
+    const eventos=renderEventosMosi(m.eventos);
     const historial=m.historial_telemetria?.length?m.historial_telemetria.slice(0,10).map(h=>`<div class="evento"><strong>${escapeHtml(h.version_name)||'Sin versión'}${h.version_code!==null?' ('+escapeHtml(h.version_code)+')':''}</strong> · ${escapeHtml(h.tipo_conexion)||'Sin red'}<small>${escapeHtml(h.fecha_recepcion)} · ${Number(h.pendientes_sincronizacion)||0} pendientes · ${Number(h.errores_recientes)||0} errores</small></div>`).join(''):'<div class="serie">Todavía no hay historial de telemetría.</div>';
     $('detalle').innerHTML=`<div class="detalle-hero"><div class="mosi-icon"><i data-lucide="heart-pulse"></i></div><div><h2 style="margin:0 0 4px">${escapeHtml(m.nombre)}</h2><span class="mono serie">${escapeHtml(m.numero_serie)}</span></div>${estadoBadge(m)}</div>
       <div class="detalle-grid">${[['Grupo',m.grupo_nombre||'Sin grupo'],['Última conexión',tiempoConexion(m)],['App activada',Number(m.tokens_activos)>0?'Sí':'No'],['Último uso del token',m.ultimo_uso_token||'Sin uso'],['Instalada por',m.instalador_nombre||'No indicado'],['Fecha de instalación',m.fecha_instalacion||'No indicada'],['Internet',siNo(m.internet_disponible)],['Wi-Fi',siNo(m.wifi_conectado)],['Ethernet',siNo(m.ethernet_conectado)],['Nombre de red',m.nombre_red||'No indicado'],['Tipo de red',m.tipo_conexion||'No indicado'],['IP local',m.ip_local||'No indicada'],['MAC address',m.mac_address||'No indicada'],['Software',m.version_software||'No indicado'],['version_code',m.version_code??'No indicado'],['Última sincronización',m.ultima_sincronizacion||'Sin reporte'],['Device Owner',siNo(m.device_owner)],['Actualización',Number(m.actualizacion_disponible)?`Disponible${m.version_disponible?' · '+m.version_disponible:''}`:'Al día / sin reporte'],['Pendientes',String(m.pendientes_sincronizacion||0)],['Errores recientes',String(m.errores_recientes||0)],['Última medición',m.ultima_medicion||'Sin reporte'],['Cliente',m.cliente_nombre||m.id_cliente_externo||'No indicado'],['Sucursal',m.sucursal_nombre||m.id_sucursal_externa||'No indicada'],['Pantalla VideoLoop',m.videoloop_host?`${m.videoloop_host}:${m.videoloop_port||8080}`:'No configurada'],['Clave VideoLoop',Number(m.videoloop_clave_configurada)?'Configurada (protegida)':'No configurada'],['Correo VideoLoop',m.videoloop_email||'No indicado'],['Impresora IPP',m.impresora_ip?`${m.impresora_ip}:${m.impresora_puerto||631}`:'No configurada'],['Fabricante',m.fabricante||'No indicado'],['Modelo',m.modelo||'No indicado'],['Consultorio',m.consultorio||'No indicado'],['Ubicación',m.ubicacion||'No indicada'],['Estatus',m.estatus],['Vendings',String(m.maquinas.length)]].map(d=>`<div class="dato"><small>${d[0]}</small><span>${escapeHtml(d[1])}</span></div>`).join('')}</div>

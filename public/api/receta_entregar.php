@@ -70,7 +70,7 @@ try {
            AND numero_carril = :carril"
     );
     $stmtCarril = $pdo->prepare(
-        "SELECT ca.id_carril,
+        "SELECT dr.id_detalle_receta, ca.id_carril,
                 COALESCE(ca.id_producto, l.id_producto, dr.id_producto) AS id_producto,
                 COALESCE(ca.id_lote_actual, (
                     SELECT TOP 1 lx.id_lote
@@ -135,7 +135,9 @@ try {
                 $cant,
                 SalidaRegistrador::TIPO_VENTA,
                 "Receta {$folio}",
-                (string) $usuario
+                (string) $usuario,
+                (int) $receta['id_receta'],
+                (int) $carrilMovimiento['id_detalle_receta']
             );
         } else {
             $stmtCarril->execute([

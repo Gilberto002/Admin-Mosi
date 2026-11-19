@@ -102,6 +102,9 @@ final class TraspasoService
     private const MOTIVO_SALIDA_SUCURSAL = 16;   // Traspaso a Vending
     private const MOTIVO_ENTRADA_VENDING = 17;   // Recepcion de Vending
     private const MOTIVO_DEVOLUCION_VENCIMIENTO = 18; // Devolucion de Vending por Vencimiento (ambas direcciones)
+    // La carga de una vending no debe consumir la última pieza disponible
+    // del producto en su sucursal real, pues el ERP desactiva ese catálogo.
+    private const RESERVA_MINIMA_CARGA_VENDING = 1;
     private const MOTIVO_CORRECCION = 19;        // Correccion de Resurtido Vending (ambas direcciones)
     private const MOTIVO_CARGA_FISICA = 20;       // Carga Fisica a Maquina Vending (salida del almacen virtual)
     private const MOTIVO_RECEPCION_PEDIDO_CEDIS = 21; // Recepcion de Pedido CEDIS (entrada pura, sin salida real)
@@ -292,7 +295,9 @@ final class TraspasoService
      * "Carga Fisica a Maquina Vending", para distinguirla en auditoria de
      * un traspaso manual via traspaso_guardar.php) y que acepta una
      * referencia libre para tbl_ProductoSalida.st_Comentarios (ej. "Maquina
-     * 15, carril 3").
+     * 15, carril 3"). Esta ruta conserva además una pieza del producto en
+     * la sucursal real para que el proceso horario del ERP no deje en cero
+     * y desactive el último registro disponible.
      *
      * Delegado en ejecutarTraspasoCompleto().
      *
@@ -309,7 +314,8 @@ final class TraspasoService
         return self::ejecutarTraspasoCompleto(
             $pdo, $idProductoAlmacen, $cantidad, $idSucursalOrigen, $idSucursalVirtual,
             self::MOTIVO_CARGA_FISICA, self::MOTIVO_ENTRADA_VENDING, 'Carga Fisica a Maquina Vending', $idOperador,
-            $referencia !== '' ? $referencia : null
+            $referencia !== '' ? $referencia : null,
+            self::RESERVA_MINIMA_CARGA_VENDING
         );
     }
 
@@ -644,7 +650,8 @@ final class TraspasoService
      * todas formas continua y confirma su propia transaccion. Solo lanza
      * para errores genuinos (fallo SQL a medio camino) -- en ese caso
      * tambien cierra con nota antes de relanzar, para no dejar un folio
-     * abierto huerfano.
+     * abierto huerfano. $reservaMinimaOrigen solo se envía desde la carga
+     * física de vending; los demás traspasos conservan su conducta previa.
      *
      * @return array{id_traspaso:int, cantidad_solicitada:int, cantidad_movida:int, completo:bool}
      */
@@ -658,7 +665,8 @@ final class TraspasoService
         int $motivoEntrada,
         string $observaciones,
         int $idOperador,
-        ?string $referencia = null
+        ?string $referencia = null,
+        int $reservaMinimaOrigen = 0
     ): array {
         self::verificarSinCiclicoAbierto($pdo, $idSucursalOrigen, $idSucursalDestino);
 
@@ -667,13 +675,21 @@ final class TraspasoService
 
         $idTraspaso = self::abrirTraspaso($pdo, $idSucursalOrigen, $idSucursalDestino, self::ID_OPERADOR_VENDING);
 
-        $cantidadFaltante = $cantidad;
+        $totalDisponible = array_sum(array_map(
+            static fn (array $lote): int => max(0, (int) ($lote['disponibles'] ?? 0)),
+            $lotes
+        ));
+        $cantidadObjetivo = min(
+            $cantidad,
+            max(0, $totalDisponible - max(0, $reservaMinimaOrigen))
+        );
+        $cantidadFaltanteObjetivo = $cantidadObjetivo;
         try {
             foreach ($lotes as $lote) {
-                if ($cantidadFaltante <= 0) {
+                if ($cantidadFaltanteObjetivo <= 0) {
                     break;
                 }
-                $cantidadLote = min($cantidadFaltante, (int) $lote['disponibles']);
+                $cantidadLote = min($cantidadFaltanteObjetivo, (int) $lote['disponibles']);
                 if ($cantidadLote <= 0) {
                     continue;
                 }
@@ -699,19 +715,23 @@ final class TraspasoService
                     referencia: $referencia,
                 );
 
-                $cantidadFaltante -= $cantidadLote;
+                $cantidadFaltanteObjetivo -= $cantidadLote;
             }
         } catch (\Throwable $e) {
             self::cerrarTraspaso($pdo, $idTraspaso, "{$observaciones} (incompleto: " . $e->getMessage() . ')', self::ID_OPERADOR_VENDING);
             throw $e;
         }
 
-        $cantidadMovida = $cantidad - $cantidadFaltante;
+        $cantidadMovida = $cantidadObjetivo - $cantidadFaltanteObjetivo;
+        $cantidadFaltante = $cantidad - $cantidadMovida;
         $completo = $cantidadFaltante <= 0;
 
         $nota = $completo
             ? $observaciones
             : "{$observaciones} (incompleto: faltaron {$cantidadFaltante} pieza(s))" . self::diagnosticoFaltante($pdo, $idSucursalOrigen, $idProductoAlmacen);
+        if (!$completo && $reservaMinimaOrigen > 0 && $totalDisponible > 0) {
+            $nota .= " Se conserva una existencia mínima de {$reservaMinimaOrigen} pieza(s) en la sucursal origen.";
+        }
         self::cerrarTraspaso($pdo, $idTraspaso, $nota, self::ID_OPERADOR_VENDING);
 
         return [
@@ -719,6 +739,7 @@ final class TraspasoService
             'cantidad_solicitada' => $cantidad,
             'cantidad_movida' => $cantidadMovida,
             'completo' => $completo,
+            'reserva_minima_origen' => max(0, $reservaMinimaOrigen),
         ];
     }
 

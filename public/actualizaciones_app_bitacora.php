@@ -8,8 +8,8 @@ use App\Auth\Auth;
 
 Auth::requireAdmin();
 
-$canalServidor = AppActualizaciones::canalServidor();
-$canalEtiqueta = 'Clientes';
+$canalServidor = AppActualizaciones::canalServidor($_GET['canal_app'] ?? null);
+$canalEtiqueta = $canalServidor === AppActualizaciones::CANAL_MOSI ? 'MOSI' : 'Vending';
 ?>
 <!DOCTYPE html>
 <html lang="es">
@@ -106,9 +106,25 @@ $canalEtiqueta = 'Clientes';
         .estado-tabla { padding: 42px 18px; color: var(--muted); text-align: center; }
         @media (max-width: 900px) { .resumen { grid-template-columns: 1fr 1fr; } .hero-bitacora, .filtros { align-items: stretch; flex-direction: column; } .acciones .btn-bitacora { flex: 1; } .buscar { width: 100%; } }
         @media (max-width: 560px) { .hero-bitacora { padding: 18px; } .hero-icon { display: none; } .resumen { grid-template-columns: 1fr 1fr; gap: 8px; } .stat { min-height: 82px; padding: 13px 15px; } .stat .num { font-size: 26px; } }
+        body.bitacora-page.canal-mosi { --blue:#17645E; --blue-soft:#E4F4F0; --green:#168174; --green-soft:#E1F4EF; background:#EDF4F3 !important; }
+        body.bitacora-page.canal-mosi .hero-bitacora { background:linear-gradient(118deg,#103C3A,#17645E 68%,#238579); box-shadow:0 12px 30px rgba(16,60,58,.18); }
+        body.bitacora-page.canal-mosi .scope { color:#BCEDE5; }
+        body.bitacora-page.canal-mosi .panel-bitacora { border-radius:13px; border-color:#C9DDD9; box-shadow:0 8px 24px rgba(18,65,61,.07); }
+        body.bitacora-page.canal-mosi { background:#F5F7F7 !important; }
+        body.bitacora-page.canal-mosi .hero-bitacora { padding:3px 0 22px; border-bottom:1px solid #D9E4E1; border-radius:0; color:#173633; background:transparent; box-shadow:none; }
+        body.bitacora-page.canal-mosi .hero-icon { color:#14776D; background:#E6F3F0; }
+        body.bitacora-page.canal-mosi .scope { color:#14776D; }
+        body.bitacora-page.canal-mosi .scope::before { background:#168174; box-shadow:none; }
+        body.bitacora-page.canal-mosi h1 { color:#173633; }
+        body.bitacora-page.canal-mosi .hero-bitacora p { color:#657976; }
+        body.bitacora-page.canal-mosi .btn-bitacora { border-color:#D2DFDC; color:#31534F; background:#FFF; }
+        body.bitacora-page.canal-mosi .btn-bitacora:hover { border-color:#14776D; color:#14776D; }
+        body.bitacora-page.canal-mosi .btn-bitacora.primario { border-color:#14776D; color:#FFF; background:#14776D; }
+        body.bitacora-page.canal-mosi .stat,
+        body.bitacora-page.canal-mosi .panel-bitacora { border-radius:11px; border-color:#D9E4E1; box-shadow:none; }
     </style>
 </head>
-<body class="bitacora-page">
+<body class="bitacora-page <?= $canalServidor === AppActualizaciones::CANAL_MOSI ? 'canal-mosi' : 'canal-vending' ?>">
 <div class="app">
     <aside class="sidebar">
         <div class="marca"><img class="marca-logo" src="assets/img/logo.png" alt="MDM"></div>
@@ -126,7 +142,7 @@ $canalEtiqueta = 'Clientes';
                 </div>
             </div>
             <div class="acciones">
-                <a class="btn-bitacora" href="actualizaciones_app.php"><i data-lucide="arrow-left"></i>Volver</a>
+                <a class="btn-bitacora" href="actualizaciones_app.php?canal_app=<?= rawurlencode($canalServidor) ?>"><i data-lucide="arrow-left"></i>Volver</a>
                 <button class="btn-bitacora primario" id="btn-recargar" type="button"><i data-lucide="refresh-cw"></i>Actualizar</button>
             </div>
         </header>
@@ -233,7 +249,7 @@ async function cargar() {
     contenedor.textContent = 'Cargando eventos...';
     $('#btn-recargar').disabled = true;
     try {
-        const json = await obtenerJSON('api/app_actualizaciones_eventos.php?limite=200');
+        const json = await obtenerJSON('api/app_actualizaciones_eventos.php?limite=200&canal_app=<?= rawurlencode($canalServidor) ?>');
         estado.eventos = Array.isArray(json.data) ? json.data : [];
         renderKpis(estado.eventos);
         renderEventos();

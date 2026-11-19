@@ -481,10 +481,94 @@ Auth::requireLogin();
         }
         #panel-unidad > .card .card-encabezado { background: var(--bg-elevada-2); }
 
+        /* -------- Inicio de la unidad: resumen antes del detalle -------- */
+        .resumen-inicio { display: flex; flex-direction: column; gap: 16px; }
+        .resumen-inicio__hero {
+            display: flex; align-items: flex-start; justify-content: space-between; gap: 18px;
+            padding: 4px 2px 2px;
+        }
+        .resumen-inicio__hero h2 { margin: 0 0 5px; font-size: 19px; }
+        .resumen-inicio__hero p { margin: 0; color: var(--texto-suave); font-size: 13px; line-height: 1.55; }
+        .resumen-kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+        .resumen-kpi {
+            min-width: 0; padding: 15px; border: 1px solid var(--linea-suave); border-radius: 8px;
+            background: var(--bg); position: relative; overflow: hidden;
+        }
+        .resumen-kpi::before { content: ''; position: absolute; inset: 0 auto 0 0; width: 3px; background: var(--kpi-color, var(--petroleo)); }
+        .resumen-kpi span { display: block; color: var(--texto-tenue); font-size: 10px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; }
+        .resumen-kpi b { display: block; margin-top: 8px; color: var(--texto); font: 700 25px 'Space Grotesk', sans-serif; }
+        .resumen-kpi small { display: block; margin-top: 5px; color: var(--texto-tenue); font-size: 10.5px; }
+        .resumen-graficas { display: grid; grid-template-columns: 220px minmax(280px, .9fr) minmax(320px, 1.25fr); gap: 10px; margin-top: 10px; }
+        .resumen-grafica { min-width: 0; padding: 15px; border: 1px solid var(--linea-suave); border-radius: 8px; background: var(--bg); }
+        .resumen-grafica__head { display: flex; justify-content: space-between; gap: 10px; align-items: flex-start; margin-bottom: 14px; }
+        .resumen-grafica__head h3 { margin: 0 0 3px; font-size: 12.5px; }
+        .resumen-grafica__head p { margin: 0; color: var(--texto-tenue); font-size: 10px; }
+        .ocupacion-grafica { display: flex; align-items: center; justify-content: center; gap: 14px; }
+        .ocupacion-donut {
+            --porcentaje: 0; width: 108px; height: 108px; flex: none; border-radius: 50%;
+            display: grid; place-items: center;
+            background: conic-gradient(var(--petroleo) calc(var(--porcentaje) * 1%), var(--linea-suave) 0);
+            position: relative;
+        }
+        .ocupacion-donut::after { content: ''; position: absolute; inset: 13px; border-radius: 50%; background: var(--bg); border: 1px solid var(--linea-suave); }
+        .ocupacion-donut__valor { position: relative; z-index: 1; text-align: center; font: 700 20px 'Space Grotesk',sans-serif; }
+        .ocupacion-donut__valor small { display: block; margin-top: 1px; color: var(--texto-tenue); font: 500 8.5px Inter,sans-serif; text-transform: uppercase; }
+        .ocupacion-leyenda { color: var(--texto-suave); font-size: 10.5px; line-height: 1.65; }
+        .ocupacion-leyenda b { color: var(--texto); font-size: 12px; }
+        .estatus-barra { display: flex; height: 12px; overflow: hidden; border-radius: 999px; background: var(--linea-suave); }
+        .estatus-barra span { min-width: 0; transition: width .4s ease; }
+        .estatus-barra .completas { background: var(--petroleo); }
+        .estatus-barra .proceso { background: #4C8FD9; }
+        .estatus-barra .parciales { background: var(--ambar); }
+        .estatus-barra .pendientes { background: #8899A6; }
+        .estatus-barra .fallidas { background: var(--critico); }
+        .estatus-leyenda { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 8px 12px; margin-top: 15px; }
+        .estatus-leyenda div { display: grid; grid-template-columns: 7px 1fr auto; align-items: center; gap: 6px; color: var(--texto-tenue); font-size: 10px; }
+        .estatus-leyenda i { width: 7px; height: 7px; border-radius: 50%; background: var(--color); }
+        .estatus-leyenda b { color: var(--texto-suave); font-size: 11px; }
+        .actividad-barras { height: 112px; display: flex; align-items: flex-end; gap: 7px; padding-top: 6px; }
+        .actividad-dia { flex: 1; min-width: 0; height: 100%; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; gap: 5px; }
+        .actividad-dia b { color: var(--texto-suave); font-size: 9.5px; line-height: 1; }
+        .actividad-dia__pista { width: min(24px, 68%); height: 78px; display: flex; align-items: flex-end; border-radius: 5px; background: var(--bg-elevada); overflow: hidden; }
+        .actividad-dia__barra { display: block; width: 100%; min-height: 3px; border-radius: 5px 5px 0 0; background: linear-gradient(180deg, var(--petroleo), var(--petroleo-fuerte)); }
+        .actividad-dia small { color: var(--texto-tenue); font-size: 8.5px; text-transform: uppercase; }
+        .resumen-columnas { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(300px, .65fr); gap: 14px; }
+        .resumen-panel { border: 1px solid var(--linea-suave); border-radius: 8px; background: var(--bg); overflow: hidden; }
+        .resumen-panel__head { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 13px 15px; border-bottom: 1px solid var(--linea-suave); }
+        .resumen-panel__head h3 { margin: 0; font-size: 13px; }
+        .resumen-maquinas { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; padding: 12px; }
+        .resumen-maquina {
+            width: 100%; border: 1px solid var(--linea-suave); border-radius: 8px; background: var(--bg-elevada);
+            color: var(--texto); padding: 13px; text-align: left; cursor: pointer; transition: border-color .15s, background .15s, transform .15s;
+        }
+        .resumen-maquina:hover { border-color: var(--petroleo); background: var(--bg-hover); transform: translateY(-1px); }
+        .resumen-maquina__top { display: flex; align-items: center; justify-content: space-between; gap: 9px; margin-bottom: 11px; }
+        .resumen-maquina__top strong { font-size: 12px; }
+        .resumen-maquina__datos { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+        .resumen-maquina__datos span { color: var(--texto-tenue); font-size: 9px; text-transform: uppercase; letter-spacing: .04em; }
+        .resumen-maquina__datos b { display: block; margin-top: 3px; color: var(--texto-suave); font-size: 13px; }
+        .resumen-recetas { display: flex; flex-direction: column; }
+        .resumen-receta { padding: 12px 15px; border-bottom: 1px solid var(--linea-suave); }
+        .resumen-receta:last-child { border-bottom: 0; }
+        .resumen-receta__top { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; }
+        .resumen-receta strong { font-size: 12px; }
+        .resumen-receta p { margin: 4px 0 0; color: var(--texto-tenue); font-size: 10.5px; line-height: 1.45; }
+        .resumen-receta .receta-avance__pista { margin-top: 8px; }
+
         @media (max-width: 920px) {
             .analitica-inventario { grid-template-columns: 1fr; }
             .surtido-grid { grid-template-columns: 1fr; }
             .surtido-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+            .resumen-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+            .resumen-graficas { grid-template-columns: 1fr 1fr; }
+            .resumen-graficas .resumen-grafica:last-child { grid-column: 1 / -1; }
+            .resumen-columnas { grid-template-columns: 1fr; }
+        }
+        @media (max-width: 620px) {
+            .resumen-inicio__hero { flex-direction: column; }
+            .resumen-graficas { grid-template-columns: 1fr; }
+            .resumen-graficas .resumen-grafica:last-child { grid-column: auto; }
+            .resumen-maquinas { grid-template-columns: 1fr; }
         }
 
         @media (prefers-reduced-motion: reduce) {
@@ -577,7 +661,7 @@ Auth::requireLogin();
     const idSolicitado = parseInt(params.get('id'), 10);
 
     let unidades = [];      // [{ id_maquina, numero_serie, rol_maquina, ... }]
-    let pestanaActiva = null;
+    let pestanaActiva = 'resumen';
     let filasCarrilesCache = {};   // { id_maquina: [filas de detalle_maquina] }
     let filtroCarriles = { texto: '', categoria: '' };
     let catalogoEstatusMant = null; // cache del catálogo de estatus
@@ -607,7 +691,7 @@ Auth::requireLogin();
                 id_maquina: Number(u.id_maquina),
                 rol_maquina: Number(u.id_maquina) === Number(m.id_maquina) ? 1 : 2,
             }));
-            pestanaActiva = unidades[0].id_maquina;
+            pestanaActiva = 'resumen';
 
             renderCabecera(m);
             renderTabs();
@@ -630,7 +714,12 @@ Auth::requireLogin();
     }
 
     function renderTabs() {
-        document.getElementById('tabs').innerHTML = unidades.map(u => `
+        document.getElementById('tabs').innerHTML = `
+            <button class="tab rol-maestra ${pestanaActiva === 'resumen' ? 'activa' : ''}" data-vista="resumen">
+                <span class="rol-punto"></span>
+                <span>Resumen de la unidad</span>
+            </button>
+        ` + unidades.map(u => `
             <button class="tab ${u.rol_maquina === 1 ? 'rol-maestra' : ''} ${u.id_maquina === pestanaActiva ? 'activa' : ''}" data-id="${u.id_maquina}">
                 <span class="rol-punto"></span>
                 <span class="mono">${escapeHtml(u.numero_serie)}</span>
@@ -640,7 +729,7 @@ Auth::requireLogin();
 
         document.querySelectorAll('.tab').forEach(btn => {
             btn.addEventListener('click', () => {
-                cambiarUnidad(parseInt(btn.dataset.id, 10));
+                cambiarUnidad(btn.dataset.vista === 'resumen' ? 'resumen' : parseInt(btn.dataset.id, 10));
             });
         });
     }
@@ -688,6 +777,10 @@ Auth::requireLogin();
     }
 
     function renderPanel() {
+        if (pestanaActiva === 'resumen') {
+            renderResumenUnidad();
+            return;
+        }
         const u = unidades.find(x => x.id_maquina === pestanaActiva);
         const cont = document.getElementById('panel-unidad');
         if (refrescoSurtidos) clearInterval(refrescoSurtidos);
@@ -811,6 +904,188 @@ Auth::requireLogin();
         }
     }
 
+    function renderResumenUnidad() {
+        const cont = document.getElementById('panel-unidad');
+        if (refrescoSurtidos) clearInterval(refrescoSurtidos);
+        cont.innerHTML = `
+            <div class="resumen-inicio panel-animado">
+                <div class="resumen-inicio__hero">
+                    <div>
+                        <h2>Resumen operativo de la unidad</h2>
+                        <p>Recetas, dispensaciones, incidencias e inventario de la máquina principal y sus esclavas.</p>
+                    </div>
+                    <button type="button" class="btn-encabezado" id="btn-actualizar-resumen">Actualizar información</button>
+                </div>
+                <div id="resumen-unidad-contenido"><p class="cargando">Preparando el resumen de la unidad…</p></div>
+            </div>
+        `;
+        document.getElementById('btn-actualizar-resumen')?.addEventListener('click', () => cargarResumenUnidad());
+        cargarResumenUnidad();
+        refrescoSurtidos = setInterval(() => {
+            if (!document.hidden && pestanaActiva === 'resumen') cargarResumenUnidad(true);
+        }, 30000);
+    }
+
+    async function cargarResumenUnidad(silencioso = false) {
+        const cont = document.getElementById('resumen-unidad-contenido');
+        if (!cont) return;
+        if (!silencioso) cont.innerHTML = '<p class="cargando">Consultando recetas, carriles y eventos…</p>';
+
+        const idsUnidad = unidades.map(u => u.id_maquina).join(',');
+        const [surtidosUnidad, resultados] = await Promise.all([
+            obtenerJSON(`api/maquina_surtidos.php?ids_maquina=${encodeURIComponent(idsUnidad)}`).then(x => x.data || {}).catch(() => null),
+            Promise.all(unidades.map(async u => {
+                const [surtidos, carriles] = await Promise.all([
+                    obtenerJSON(`api/maquina_surtidos.php?id_maquina=${u.id_maquina}`).then(x => x.data || {}).catch(() => null),
+                    obtenerJSON(`api/detalle_maquina.php?id_maquina=${u.id_maquina}`).then(x => x.data || []).catch(() => null),
+                ]);
+                return { unidad: u, surtidos, carriles };
+            }))
+        ]);
+        if (document.getElementById('resumen-unidad-contenido') !== cont) return;
+
+        const resumen = {
+            recetas: 0, entregadas: 0, solicitadas: 0, pendientes: 0, errores: 0,
+            stock: 0, capacidad: 0, vacios: 0, enProceso: 0, parciales: 0,
+            recetasPendientes: 0, fallidas: 0
+        };
+        const resumenUnidad = surtidosUnidad?.resumen || {};
+        const recetas = [...(surtidosUnidad?.recetas || [])];
+        resumen.recetas = Number(resumenUnidad.total_recetas || 0);
+        resumen.entregadas = Number(resumenUnidad.piezas_entregadas || 0);
+        resumen.solicitadas = Number(resumenUnidad.piezas_solicitadas || 0);
+        resumen.enProceso = Number(resumenUnidad.en_proceso || 0);
+        resumen.parciales = Number(resumenUnidad.parciales || 0);
+        resumen.recetasPendientes = Number(resumenUnidad.pendientes || 0);
+        resumen.fallidas = Number(resumenUnidad.fallidas || 0);
+        resumen.errores = (surtidosUnidad?.errores || []).length;
+        resultados.forEach(x => {
+            (x.carriles || []).forEach(c => {
+                resumen.stock += Number(c.cantidad_actual || 0);
+                resumen.capacidad += Number(c.capacidad_maxima || 0);
+                if (Number(c.cantidad_actual || 0) <= 0) resumen.vacios++;
+            });
+        });
+        resumen.pendientes = Math.max(0, resumen.solicitadas - resumen.entregadas);
+        recetas.sort((a, b) => String(b.fecha_creacion || '').localeCompare(String(a.fecha_creacion || '')));
+        const enLinea = unidades.filter(u => u.estado_conexion === 'online').length;
+        const ocupacion = resumen.capacidad > 0 ? Math.round((resumen.stock / resumen.capacidad) * 100) : 0;
+        const completas = Math.max(0, resumen.recetas - resumen.enProceso - resumen.parciales - resumen.recetasPendientes - resumen.fallidas);
+        const porcentajeEstatus = valor => resumen.recetas > 0 ? (valor / resumen.recetas) * 100 : 0;
+
+        const claveFecha = fecha => [
+            fecha.getFullYear(),
+            String(fecha.getMonth() + 1).padStart(2, '0'),
+            String(fecha.getDate()).padStart(2, '0')
+        ].join('-');
+        const actividad = Array.from({ length: 7 }, (_, indice) => {
+            const fecha = new Date();
+            fecha.setHours(0, 0, 0, 0);
+            fecha.setDate(fecha.getDate() - (6 - indice));
+            return {
+                clave: claveFecha(fecha),
+                etiqueta: fecha.toLocaleDateString('es-MX', { weekday: 'short' }).replace('.', ''),
+                cantidad: 0
+            };
+        });
+        const actividadPorFecha = Object.fromEntries(actividad.map(dia => [dia.clave, dia]));
+        recetas.forEach(receta => {
+            if (!receta.fecha_creacion) return;
+            const fecha = new Date(String(receta.fecha_creacion).replace(' ', 'T'));
+            if (!Number.isNaN(fecha.getTime()) && actividadPorFecha[claveFecha(fecha)]) {
+                actividadPorFecha[claveFecha(fecha)].cantidad++;
+            }
+        });
+        const actividadMaxima = Math.max(1, ...actividad.map(dia => dia.cantidad));
+        const htmlActividad = actividad.map(dia => `
+            <div class="actividad-dia" title="${dia.cantidad} receta(s) el ${dia.clave}">
+                <b>${dia.cantidad}</b>
+                <span class="actividad-dia__pista"><i class="actividad-dia__barra" style="height:${Math.max(4, Math.round((dia.cantidad / actividadMaxima) * 100))}%"></i></span>
+                <small>${escapeHtml(dia.etiqueta)}</small>
+            </div>
+        `).join('');
+
+        const htmlMaquinas = resultados.map(x => {
+            const r = x.surtidos?.resumen || {};
+            const stock = (x.carriles || []).reduce((n, c) => n + Number(c.cantidad_actual || 0), 0);
+            const capacidad = (x.carriles || []).reduce((n, c) => n + Number(c.capacidad_maxima || 0), 0);
+            return `
+                <button type="button" class="resumen-maquina" data-maquina="${x.unidad.id_maquina}">
+                    <div class="resumen-maquina__top"><strong class="mono">${escapeHtml(x.unidad.numero_serie)}</strong>${estadoConexion(x.unidad)}</div>
+                    <div class="resumen-maquina__datos">
+                        <div><span>Recetas</span><b>${Number(r.total_recetas || 0)}</b></div>
+                        <div><span>Piezas</span><b>${Number(r.piezas_entregadas || 0)}</b></div>
+                        <div><span>Inventario</span><b>${stock}/${capacidad}</b></div>
+                    </div>
+                </button>
+            `;
+        }).join('');
+
+        const htmlRecetas = recetas.slice(0, 8).map(x => `
+            <article class="resumen-receta">
+                <div class="resumen-receta__top">
+                    <div><strong>${escapeHtml(x.folio)}</strong><p>${escapeHtml(x.nombre_paciente || 'Paciente no registrado')} · Unidad completa<br>${fechaSurtido(x.fecha_creacion)} · ${Number(x.cantidad_entregada)}/${Number(x.cantidad_solicitada)} piezas</p></div>
+                    <span class="estado-surtido e${Number(x.id_estatus)}">${escapeHtml(x.estatus_nombre)}</span>
+                </div>
+                <div class="receta-avance__pista"><i class="receta-avance__barra" style="width:${Math.max(0, Math.min(100, Number(x.porcentaje) || 0))}%"></i></div>
+            </article>
+        `).join('') || '<p class="vacio">Todavía no hay recetas registradas para esta unidad.</p>';
+
+        cont.innerHTML = `
+            <div class="resumen-kpis">
+                <div class="resumen-kpi"><span>Recetas registradas</span><b>${resumen.recetas}</b><small>En toda la unidad</small></div>
+                <div class="resumen-kpi"><span>Piezas surtidas</span><b>${resumen.entregadas}</b><small>De ${resumen.solicitadas} solicitadas</small></div>
+                <div class="resumen-kpi" style="--kpi-color:var(--ambar)"><span>Piezas pendientes</span><b>${resumen.pendientes}</b><small>Requieren completar entrega</small></div>
+                <div class="resumen-kpi" style="--kpi-color:var(--critico)"><span>Errores recientes</span><b>${resumen.errores}</b><small>En los últimos eventos consultados</small></div>
+                <div class="resumen-kpi"><span>Máquinas en línea</span><b>${enLinea}/${unidades.length}</b><small>Principal y esclavas</small></div>
+                <div class="resumen-kpi"><span>Inventario físico</span><b>${resumen.stock}</b><small>${ocupacion}% de ocupación</small></div>
+                <div class="resumen-kpi" style="--kpi-color:var(--ambar)"><span>Carriles vacíos</span><b>${resumen.vacios}</b><small>En toda la unidad</small></div>
+                <div class="resumen-kpi"><span>Capacidad total</span><b>${resumen.capacidad}</b><small>Piezas configuradas</small></div>
+            </div>
+            <div class="resumen-graficas">
+                <section class="resumen-grafica">
+                    <div class="resumen-grafica__head"><div><h3>Ocupación de inventario</h3><p>Existencia contra capacidad configurada</p></div></div>
+                    <div class="ocupacion-grafica">
+                        <div class="ocupacion-donut" style="--porcentaje:${Math.max(0, Math.min(100, ocupacion))}"><div class="ocupacion-donut__valor">${ocupacion}%<small>ocupado</small></div></div>
+                        <div class="ocupacion-leyenda"><b>${resumen.stock}</b> piezas<br>de ${resumen.capacidad} espacios<br>${resumen.vacios} carriles vacíos</div>
+                    </div>
+                </section>
+                <section class="resumen-grafica">
+                    <div class="resumen-grafica__head"><div><h3>Estado de las recetas</h3><p>Distribución acumulada de la unidad</p></div><span class="contador-mini">${resumen.recetas} total</span></div>
+                    <div class="estatus-barra" aria-label="Distribución de estatus de recetas">
+                        <span class="completas" style="width:${porcentajeEstatus(completas)}%" title="Completadas: ${completas}"></span>
+                        <span class="proceso" style="width:${porcentajeEstatus(resumen.enProceso)}%" title="En proceso: ${resumen.enProceso}"></span>
+                        <span class="parciales" style="width:${porcentajeEstatus(resumen.parciales)}%" title="Parciales: ${resumen.parciales}"></span>
+                        <span class="pendientes" style="width:${porcentajeEstatus(resumen.recetasPendientes)}%" title="Pendientes: ${resumen.recetasPendientes}"></span>
+                        <span class="fallidas" style="width:${porcentajeEstatus(resumen.fallidas)}%" title="Fallidas: ${resumen.fallidas}"></span>
+                    </div>
+                    <div class="estatus-leyenda">
+                        <div style="--color:var(--petroleo)"><i></i><span>Completadas</span><b>${completas}</b></div>
+                        <div style="--color:#4C8FD9"><i></i><span>En proceso</span><b>${resumen.enProceso}</b></div>
+                        <div style="--color:var(--ambar)"><i></i><span>Parciales</span><b>${resumen.parciales}</b></div>
+                        <div style="--color:#8899A6"><i></i><span>Pendientes</span><b>${resumen.recetasPendientes}</b></div>
+                        <div style="--color:var(--critico)"><i></i><span>Fallidas</span><b>${resumen.fallidas}</b></div>
+                    </div>
+                </section>
+                <section class="resumen-grafica">
+                    <div class="resumen-grafica__head"><div><h3>Actividad reciente</h3><p>Recetas registradas durante los últimos 7 días</p></div></div>
+                    <div class="actividad-barras">${htmlActividad}</div>
+                </section>
+            </div>
+            <div class="resumen-columnas" style="margin-top:14px">
+                <section class="resumen-panel">
+                    <div class="resumen-panel__head"><h3>Máquinas de la unidad</h3><span class="contador-mini">Selecciona una para ver su detalle</span></div>
+                    <div class="resumen-maquinas">${htmlMaquinas}</div>
+                </section>
+                <section class="resumen-panel">
+                    <div class="resumen-panel__head"><h3>Recetas recientes</h3><span class="contador-mini">Últimas ${Math.min(8, recetas.length)}</span></div>
+                    <div class="resumen-recetas">${htmlRecetas}</div>
+                </section>
+            </div>
+        `;
+        cont.querySelectorAll('[data-maquina]').forEach(btn => btn.addEventListener('click', () => cambiarUnidad(Number(btn.dataset.maquina))));
+    }
+
     function fechaSurtido(valor) {
         if (!valor) return 'Sin fecha';
         const fecha = new Date(String(valor).replace(' ', 'T'));
@@ -826,11 +1101,16 @@ Auth::requireLogin();
         const htmlRecetas = recetas.length ? recetas.map(x => `
             <article class="receta-avance">
                 <div class="receta-avance__top">
-                    <div><strong>${escapeHtml(x.folio)}</strong><div class="receta-avance__meta">${fechaSurtido(x.fecha_creacion)} · ${escapeHtml(x.origen || 'administrador')} · ${Number(x.cantidad_entregada)}/${Number(x.cantidad_solicitada)} piezas</div></div>
+                    <div><strong>${escapeHtml(x.folio)}</strong><div class="receta-avance__meta">${escapeHtml(x.nombre_paciente || 'Paciente no registrado')} · ${fechaSurtido(x.fecha_creacion)} · ${escapeHtml(x.origen || 'administrador')} · ${Number(x.cantidad_entregada)}/${Number(x.cantidad_solicitada)} piezas</div></div>
                     <span class="estado-surtido e${Number(x.id_estatus)}">${escapeHtml(x.estatus_nombre)}</span>
                 </div>
                 <div class="receta-avance__pista"><i class="receta-avance__barra" style="width:${Math.max(0, Math.min(100, Number(x.porcentaje) || 0))}%"></i></div>
-                <div class="receta-avance__items">${(x.items || []).map(it => `<span>C${Number(it.numero_carril)} · ${escapeHtml(it.producto_nombre || it.codigo_barras || 'Producto')} · ${Number(it.cantidad_entregada)}/${Number(it.cantidad_solicitada)}</span>`).join('')}</div>
+                <div class="receta-avance__items">${(x.items || []).map(it => {
+                    const entregada = Number(it.cantidad_entregada) || 0;
+                    const solicitada = Number(it.cantidad_solicitada) || 0;
+                    const estado = entregada >= solicitada && solicitada > 0 ? 'Entregado' : (entregada > 0 ? 'Parcial' : 'Pendiente');
+                    return `<span>C${Number(it.numero_carril)} · ${escapeHtml(it.producto_nombre || it.codigo_barras || 'Producto')} · ${entregada}/${solicitada} · ${estado}</span>`;
+                }).join('')}</div>
             </article>`).join('') : '<p class="vacio">Esta máquina aún no tiene recetas registradas.</p>';
 
         const eventos = [

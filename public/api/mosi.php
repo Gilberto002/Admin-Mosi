@@ -134,7 +134,7 @@ try {
 
     if ($idMosi && $data) {
         $eventos = $pdo->prepare(
-            'SELECT TOP 20 id_evento, nivel, codigo, mensaje, fecha_evento
+            'SELECT TOP 40 id_evento, nivel, codigo, mensaje, fecha_evento, sesion_id, tipo_evento
              FROM vendingm.telemedicina_mosi_eventos
              WHERE id_mosi = :id ORDER BY fecha_evento DESC, id_evento DESC'
         );

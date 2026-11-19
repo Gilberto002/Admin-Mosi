@@ -9,6 +9,7 @@ use App\Auth\Auth;
 Auth::requireAdmin();
 $canalServidor = AppActualizaciones::canalServidor($_GET['canal_app'] ?? null);
 $canalEtiqueta = $canalServidor === AppActualizaciones::CANAL_MOSI ? 'MOSI' : 'Clientes';
+$esCanalMosi = $canalServidor === AppActualizaciones::CANAL_MOSI;
 ?>
 <!DOCTYPE html>
 <html lang="es">
@@ -609,7 +610,7 @@ $canalEtiqueta = $canalServidor === AppActualizaciones::CANAL_MOSI ? 'MOSI' : 'C
         .vacio, .cargando { color: #89A5A2 !important; }
     </style>
 </head>
-<body class="tema-oscuro tema-mdm-oscuro" data-mdm-theme-lock="oscuro">
+<body class="tema-oscuro tema-mdm-oscuro <?= $esCanalMosi ? 'canal-actualizacion-mosi' : 'canal-actualizacion-vending' ?>" data-mdm-theme-lock="oscuro">
 <div class="app">
     <aside class="sidebar">
         <div class="marca">
@@ -621,16 +622,14 @@ $canalEtiqueta = $canalServidor === AppActualizaciones::CANAL_MOSI ? 'MOSI' : 'C
     <main class="principal actualizaciones-principal">
         <div class="hero-copy">
             <div>
-                <div class="encabezado-pagina__etiqueta">Android · <?= htmlspecialchars($canalEtiqueta, ENT_QUOTES, 'UTF-8') ?></div>
-                <h1>Actualizaciones de la app</h1>
-                <p>Servidor exclusivo para <?= htmlspecialchars($canalEtiqueta, ENT_QUOTES, 'UTF-8') ?>: publica el APK y revisa el avance de sus maquinas.</p>
+                <div class="encabezado-pagina__etiqueta"><?= $esCanalMosi ? 'MOSI · Aplicación clínica' : 'Vending · Aplicación Android' ?></div>
+                <h1><?= $esCanalMosi ? 'Actualizaciones MOSI' : 'Actualizaciones vending' ?></h1>
+                <p><?= $esCanalMosi ? 'Publica versiones para los módulos de telemedicina y supervisa su instalación sin mezclar equipos vending.' : 'Publica versiones para las máquinas dispensadoras y supervisa su instalación.' ?></p>
             </div>
             <div class="acciones-encabezado">
-                <a class="btn <?= $canalServidor === AppActualizaciones::CANAL_CLIENTES ? 'primario' : '' ?>" href="actualizaciones_app.php?canal_app=cliente">Clientes</a>
-                <a class="btn <?= $canalServidor === AppActualizaciones::CANAL_MOSI ? 'primario' : '' ?>" href="actualizaciones_app.php?canal_app=mosi">MOSI</a>
                 <div class="android-brand">
-                    <img src="assets/img/android-actualizaciones-mdm.png" alt="Android MDM">
-                    <span><b>Android</b><small>Canal de despliegue</small></span>
+                    <i data-lucide="<?= $esCanalMosi ? 'stethoscope' : 'package' ?>"></i>
+                    <span><b><?= htmlspecialchars($canalEtiqueta, ENT_QUOTES, 'UTF-8') ?></b><small>Canal aislado</small></span>
                 </div>
                 <button class="btn" id="btn-recargar" type="button"><i data-lucide="refresh-cw"></i>Actualizar</button>
                 <?php if ($canalServidor === AppActualizaciones::CANAL_CLIENTES): ?><button class="btn peligro" id="btn-limpiar-apks-maquinas" type="button"><i data-lucide="send"></i>Limpiar APKs en maquinas</button><?php endif; ?>
@@ -640,9 +639,9 @@ $canalEtiqueta = $canalServidor === AppActualizaciones::CANAL_MOSI ? 'MOSI' : 'C
 
         <section class="update-showcase" aria-label="Gestion de actualizaciones Android">
             <div class="update-showcase__copy">
-                <span class="update-showcase__eyebrow"><i data-lucide="cloud-download"></i>Despliegue Android MDM</span>
-                <h2>Actualizaciones seguras para toda la red</h2>
-                <p>Publica, distribuye y monitorea cada version desde un flujo centralizado.</p>
+                <span class="update-showcase__eyebrow"><i data-lucide="cloud-download"></i><?= $esCanalMosi ? 'Despliegue clínico MOSI' : 'Despliegue Android vending' ?></span>
+                <h2><?= $esCanalMosi ? 'Una versión, todos tus módulos MOSI' : 'Actualizaciones seguras para la red vending' ?></h2>
+                <p><?= $esCanalMosi ? 'Controla el APK clínico, su adopción y cualquier incidencia desde una sola consola.' : 'Publica, distribuye y monitorea cada versión desde un flujo centralizado.' ?></p>
                 <div class="update-showcase__features">
                     <span><i data-lucide="badge-check"></i>APK verificado</span>
                     <span><i data-lucide="shield-check"></i>Entrega controlada</span>
@@ -650,7 +649,14 @@ $canalEtiqueta = $canalServidor === AppActualizaciones::CANAL_MOSI ? 'MOSI' : 'C
                 </div>
             </div>
             <div class="update-showcase__art">
-                <img src="assets/img/android-actualizaciones-mdm.png" alt="Android actualizando una maquina expendedora MDM" loading="eager" decoding="async">
+                <?php if ($esCanalMosi): ?>
+                    <div class="mosi-update-visual" aria-hidden="true">
+                        <div class="mosi-update-device"><i data-lucide="monitor-smartphone"></i><span>MOSI</span><b>Actualización clínica</b></div>
+                        <div class="mosi-update-route"><span><i data-lucide="shield-check"></i>APK validado</span><span><i data-lucide="radio-tower"></i>Distribución</span><span><i data-lucide="badge-check"></i>Instalación</span></div>
+                    </div>
+                <?php else: ?>
+                    <img src="assets/img/android-actualizaciones-mdm.png" alt="Android actualizando una maquina expendedora MDM" loading="eager" decoding="async">
+                <?php endif; ?>
             </div>
         </section>
 
@@ -821,7 +827,7 @@ $canalEtiqueta = $canalServidor === AppActualizaciones::CANAL_MOSI ? 'MOSI' : 'C
                     <p>Los ultimos 200 eventos de consulta, descarga, instalacion y error viven en una pantalla aparte para revisarlos con calma.</p>
                     <div class="bitacora-preview" id="bitacora-preview"></div>
                 </div>
-                <a class="btn oscuro" href="actualizaciones_app_bitacora.php"><i data-lucide="external-link"></i>Consultar bitacora</a>
+                <a class="btn oscuro" href="actualizaciones_app_bitacora.php?canal_app=<?= rawurlencode($canalServidor) ?>"><i data-lucide="external-link"></i>Consultar bitacora</a>
             </div>
         </section>
     </main>
@@ -2419,6 +2425,167 @@ $canalEtiqueta = $canalServidor === AppActualizaciones::CANAL_MOSI ? 'MOSI' : 'C
         background: #E8F1FD !important;
         border-color: #BDD1EC !important;
     }
+
+    /* Identidad propia del canal MOSI: clínica, limpia y separada de vending. */
+    body.canal-actualizacion-mosi[data-mdm-theme-lock="oscuro"].tema-mdm-oscuro,
+    body.canal-actualizacion-mosi[data-mdm-theme-lock="oscuro"] .principal.actualizaciones-principal {
+        background: #EDF4F3 !important;
+    }
+    body.canal-actualizacion-mosi[data-mdm-theme-lock="oscuro"] .principal.actualizaciones-principal .hero-copy {
+        padding: 22px 24px !important;
+        color: #F3FFFD !important;
+        background: linear-gradient(118deg,#103C3A 0%,#17645E 68%,#238579 100%) !important;
+        border: 0 !important;
+        border-radius: 16px !important;
+        box-shadow: 0 14px 36px rgba(16,60,58,.18) !important;
+    }
+    body.canal-actualizacion-mosi[data-mdm-theme-lock="oscuro"] .principal.actualizaciones-principal .hero-copy h1 { color:#FFFFFF !important; }
+    body.canal-actualizacion-mosi[data-mdm-theme-lock="oscuro"] .principal.actualizaciones-principal .hero-copy p { color:#D5EFEB !important; }
+    body.canal-actualizacion-mosi[data-mdm-theme-lock="oscuro"] .principal.actualizaciones-principal .encabezado-pagina__etiqueta { color:#84E6D7 !important; }
+    body.canal-actualizacion-mosi[data-mdm-theme-lock="oscuro"] .principal.actualizaciones-principal .encabezado-pagina__etiqueta::before { background:#84E6D7; box-shadow:0 0 0 5px rgba(132,230,215,.14); }
+    .android-brand > i { width:20px; height:20px; color:currentColor; }
+
+    body.canal-actualizacion-mosi[data-mdm-theme-lock="oscuro"] .principal.actualizaciones-principal .update-showcase {
+        height: 280px;
+        min-height: 280px;
+        background: #102C31 !important;
+        border: 0 !important;
+        border-radius: 16px !important;
+        box-shadow: 0 16px 40px rgba(16,44,49,.18) !important;
+    }
+    body.canal-actualizacion-mosi[data-mdm-theme-lock="oscuro"] .principal.actualizaciones-principal .update-showcase__copy {
+        width: 48%;
+        padding: 34px 38px;
+        background: linear-gradient(130deg,#102C31 0%,#174B4C 100%) !important;
+    }
+    body.canal-actualizacion-mosi[data-mdm-theme-lock="oscuro"] .principal.actualizaciones-principal .update-showcase__art {
+        inset: 0 0 0 47%;
+        display:grid;
+        place-items:center;
+        background: radial-gradient(circle at 50% 45%,#E8FAF5 0%,#CFEDE5 66%,#B9DED5 100%) !important;
+    }
+    body.canal-actualizacion-mosi[data-mdm-theme-lock="oscuro"] .principal.actualizaciones-principal .update-showcase__art::before { background:linear-gradient(90deg,#174B4C,rgba(23,75,76,.24),transparent); }
+    .mosi-update-visual { width:min(520px,88%); display:grid; grid-template-columns:1.1fr .9fr; gap:14px; align-items:stretch; color:#153E3B; }
+    .mosi-update-device { min-height:155px; padding:22px; border:1px solid rgba(21,62,59,.12); border-radius:18px; background:rgba(255,255,255,.78); box-shadow:0 18px 40px rgba(21,62,59,.13); display:flex; flex-direction:column; justify-content:center; }
+    .mosi-update-device svg { width:34px; height:34px; margin-bottom:18px; color:#168174; }
+    .mosi-update-device span { color:#168174; font:800 11px 'JetBrains Mono',monospace; letter-spacing:.1em; }
+    .mosi-update-device b { margin-top:5px; font:700 20px 'Space Grotesk',sans-serif; }
+    .mosi-update-route { display:grid; gap:9px; }
+    .mosi-update-route span { display:flex; align-items:center; gap:9px; padding:12px 13px; border:1px solid rgba(21,62,59,.10); border-radius:11px; background:rgba(255,255,255,.70); font-size:11px; font-weight:800; }
+    .mosi-update-route svg { width:16px; height:16px; color:#168174; }
+
+    body.canal-actualizacion-mosi[data-mdm-theme-lock="oscuro"] .principal.actualizaciones-principal .panel,
+    body.canal-actualizacion-mosi[data-mdm-theme-lock="oscuro"] .principal.actualizaciones-principal .stat,
+    body.canal-actualizacion-mosi[data-mdm-theme-lock="oscuro"] .principal.actualizaciones-principal .version-activa {
+        border-radius: 13px !important;
+        border-color:#D3E2DF !important;
+        box-shadow:0 8px 24px rgba(18,65,61,.07) !important;
+    }
+    body.canal-actualizacion-mosi[data-mdm-theme-lock="oscuro"] .principal.actualizaciones-principal .btn.primario { background:#167A70 !important; border-color:#167A70 !important; color:#FFFFFF !important; }
+    body.canal-actualizacion-mosi[data-mdm-theme-lock="oscuro"] .principal.actualizaciones-principal .panel-subida label { color:#17645E !important; }
+
+    @media(max-width:900px){
+        body.canal-actualizacion-mosi[data-mdm-theme-lock="oscuro"] .principal.actualizaciones-principal .update-showcase { height:auto; min-height:0; }
+        body.canal-actualizacion-mosi[data-mdm-theme-lock="oscuro"] .principal.actualizaciones-principal .update-showcase__copy,
+        body.canal-actualizacion-mosi[data-mdm-theme-lock="oscuro"] .principal.actualizaciones-principal .update-showcase__art { position:relative; inset:auto; width:100%; }
+        .mosi-update-visual { width:min(560px,90%); margin:26px auto; }
+    }
+    @media(max-width:560px){ .mosi-update-visual{grid-template-columns:1fr}.mosi-update-route{grid-template-columns:1fr}.mosi-update-device{min-height:120px} }
+
+    /* MOSI minimalista: menos decoración, mayor claridad operativa. */
+    body.canal-actualizacion-mosi[data-mdm-theme-lock="oscuro"].tema-mdm-oscuro,
+    body.canal-actualizacion-mosi[data-mdm-theme-lock="oscuro"] .principal.actualizaciones-principal {
+        background:#F5F7F7 !important;
+    }
+    body.canal-actualizacion-mosi[data-mdm-theme-lock="oscuro"] .principal.actualizaciones-principal .hero-copy {
+        min-height:0 !important;
+        padding:2px 0 24px !important;
+        border:0 !important;
+        border-bottom:1px solid #DDE6E4 !important;
+        border-radius:0 !important;
+        color:#173633 !important;
+        background:transparent !important;
+        box-shadow:none !important;
+    }
+    body.canal-actualizacion-mosi[data-mdm-theme-lock="oscuro"] .principal.actualizaciones-principal .hero-copy h1 {
+        margin-top:5px !important;
+        color:#173633 !important;
+        font-size:30px !important;
+        letter-spacing:-.025em !important;
+    }
+    body.canal-actualizacion-mosi[data-mdm-theme-lock="oscuro"] .principal.actualizaciones-principal .hero-copy p { color:#657976 !important; }
+    body.canal-actualizacion-mosi[data-mdm-theme-lock="oscuro"] .principal.actualizaciones-principal .encabezado-pagina__etiqueta { color:#14776D !important; }
+    body.canal-actualizacion-mosi[data-mdm-theme-lock="oscuro"] .principal.actualizaciones-principal .encabezado-pagina__etiqueta::before { background:#168174; box-shadow:none; }
+    body.canal-actualizacion-mosi[data-mdm-theme-lock="oscuro"] .principal.actualizaciones-principal .android-brand {
+        min-height:40px !important;
+        border:1px solid #D8E3E0 !important;
+        border-radius:10px !important;
+        color:#31534F !important;
+        background:#FFFFFF !important;
+        box-shadow:none !important;
+    }
+    body.canal-actualizacion-mosi[data-mdm-theme-lock="oscuro"] .principal.actualizaciones-principal .hero-copy .btn {
+        min-height:40px !important;
+        border-color:#D8E3E0 !important;
+        border-radius:10px !important;
+        color:#31534F !important;
+        background:#FFFFFF !important;
+        box-shadow:none !important;
+    }
+    body.canal-actualizacion-mosi[data-mdm-theme-lock="oscuro"] .principal.actualizaciones-principal .update-showcase {
+        display:block !important;
+        height:auto !important;
+        min-height:0 !important;
+        margin:20px 0 !important;
+        border:1px solid #D9E4E1 !important;
+        border-radius:12px !important;
+        background:#FFFFFF !important;
+        box-shadow:none !important;
+    }
+    body.canal-actualizacion-mosi[data-mdm-theme-lock="oscuro"] .principal.actualizaciones-principal .update-showcase__copy {
+        position:relative !important;
+        inset:auto !important;
+        width:100% !important;
+        min-height:0 !important;
+        padding:23px 25px !important;
+        color:#173633 !important;
+        background:transparent !important;
+    }
+    body.canal-actualizacion-mosi[data-mdm-theme-lock="oscuro"] .principal.actualizaciones-principal .update-showcase__copy h2 {
+        max-width:none !important;
+        margin:9px 0 6px !important;
+        color:#173633 !important;
+        font-size:22px !important;
+        letter-spacing:-.02em !important;
+    }
+    body.canal-actualizacion-mosi[data-mdm-theme-lock="oscuro"] .principal.actualizaciones-principal .update-showcase__copy p { max-width:720px !important; color:#657976 !important; }
+    body.canal-actualizacion-mosi[data-mdm-theme-lock="oscuro"] .principal.actualizaciones-principal .update-showcase__eyebrow { color:#14776D !important; }
+    body.canal-actualizacion-mosi[data-mdm-theme-lock="oscuro"] .principal.actualizaciones-principal .update-showcase__features span {
+        border:1px solid #DCE8E5 !important;
+        border-radius:8px !important;
+        color:#456560 !important;
+        background:#F7FAF9 !important;
+    }
+    body.canal-actualizacion-mosi[data-mdm-theme-lock="oscuro"] .principal.actualizaciones-principal .update-showcase__art { display:none !important; }
+    body.canal-actualizacion-mosi[data-mdm-theme-lock="oscuro"] .principal.actualizaciones-principal .panel,
+    body.canal-actualizacion-mosi[data-mdm-theme-lock="oscuro"] .principal.actualizaciones-principal .stat,
+    body.canal-actualizacion-mosi[data-mdm-theme-lock="oscuro"] .principal.actualizaciones-principal .version-activa {
+        border:1px solid #D9E4E1 !important;
+        border-radius:11px !important;
+        box-shadow:none !important;
+    }
+    body.canal-actualizacion-mosi[data-mdm-theme-lock="oscuro"] .principal.actualizaciones-principal .stat:hover,
+    body.canal-actualizacion-mosi[data-mdm-theme-lock="oscuro"] .principal.actualizaciones-principal .panel:hover { transform:none !important; box-shadow:none !important; }
+    body.canal-actualizacion-mosi[data-mdm-theme-lock="oscuro"] .principal.actualizaciones-principal .btn.primario {
+        border-radius:9px !important;
+        background:#14776D !important;
+        border-color:#14776D !important;
+    }
+    @media(max-width:760px){
+        body.canal-actualizacion-mosi[data-mdm-theme-lock="oscuro"] .principal.actualizaciones-principal .hero-copy { gap:18px !important; }
+        body.canal-actualizacion-mosi[data-mdm-theme-lock="oscuro"] .principal.actualizaciones-principal .acciones-encabezado { justify-content:flex-start !important; }
+        body.canal-actualizacion-mosi[data-mdm-theme-lock="oscuro"] .principal.actualizaciones-principal .update-showcase__copy { padding:20px !important; }
+    }
 </style>
 <script>
 const CANAL_APP = <?= json_encode($canalServidor, JSON_UNESCAPED_UNICODE) ?>;
@@ -2432,7 +2599,7 @@ function badge(texto, clase) {
 }
 
 function canalEtiqueta(canal) {
-    return 'Clientes';
+    return canal === 'mosi' ? 'MOSI' : 'Vending';
 }
 
 function estaPublicada(a) {

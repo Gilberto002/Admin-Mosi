@@ -58,6 +58,7 @@ Auth::requireAdmin();
         .barra label { font-size: 11px; color: var(--texto-tenue); text-transform: uppercase; letter-spacing: .04em; }
         .barra input, .barra select { padding: 9px 11px; border: 1px solid var(--linea); border-radius: 8px; font-size: 13px; background: var(--bg); color: var(--texto); font-family: inherit; }
         .barra button { border: none; background: var(--petroleo); color: #06201F; font-family: inherit; font-weight: 600; font-size: 13px; padding: 10px 16px; border-radius: 8px; cursor: pointer; }
+        .barra button.peligro { margin-left: auto; background: var(--critico); color: #fff; }
 
         .tira-stats { display: grid; grid-template-columns: repeat(2, 1fr); gap: 14px; margin-bottom: 18px; }
         .stat { background: var(--bg-elevada); border: 1px solid var(--linea); border-radius: 14px; padding: 16px 18px; }
@@ -125,8 +126,8 @@ Auth::requireAdmin();
 
     <main class="principal">
         <div class="encabezado-pagina">
-            <h1>Estadísticas de Máquinas dispensadoras</h1>
-            <p>Ventas y mermas (caducado/dañado/merma) por máquina. Sin exportación.</p>
+            <h1>Estadísticas y trazabilidad de dispensación</h1>
+            <p>Consulta cada receta, paciente, medicamento, cantidad entregada, estatus y movimiento físico por máquina.</p>
         </div>
 
         <div class="toolbar-card">
@@ -137,6 +138,7 @@ Auth::requireAdmin();
                 <div class="campo"><label>Tipo de salida</label><select id="f-tipo"><option value="">Todos</option></select></div>
                 <button type="button" id="btn-filtrar">Filtrar</button>
                 <button type="button" id="btn-exportar">Exportar CSV</button>
+                <button type="button" class="peligro" id="btn-limpiar-registros">Limpiar historial</button>
             </div>
         </div>
 
@@ -167,7 +169,7 @@ Auth::requireAdmin();
         <div class="card card-tabla">
             <div class="tabs-folder">
                 <button type="button" class="tab-folder activa" data-tab="medicamentos">Medicamentos surtidos</button>
-                <button type="button" class="tab-folder" data-tab="recetas">Recetas surtidas</button>
+                <button type="button" class="tab-folder" data-tab="recetas">Trazabilidad de recetas</button>
             </div>
             <div class="tab-panel" data-panel="medicamentos">
                 <div id="tabla-kardex" class="cargando">Cargando…</div>
@@ -295,6 +297,7 @@ Auth::requireAdmin();
             <td>${escapeHtml(m.producto_nombre) || '—'}</td>
             <td>${m.cantidad}</td>
             <td><b class="mono">${escapeHtml(m.numero_serie)}</b> <span style="color:var(--texto-tenue)">C${escapeHtml(m.numero_carril)}${m.nombre_ubicacion ? ' · ' + escapeHtml(m.nombre_ubicacion) : ''}</span></td>
+            <td>${m.folio_receta ? `<b class="mono">${escapeHtml(m.folio_receta)}</b><br><span class="muted">${escapeHtml(m.nombre_paciente) || 'Paciente no registrado'} · ${escapeHtml(m.estatus_receta) || 'Sin estatus'}</span>` : '<span class="muted">Sin receta</span>'}</td>
             <td>${escapeHtml(m.usuario) || '—'}</td>
         </tr>`;
     }
@@ -312,7 +315,7 @@ Auth::requireAdmin();
             }
             cont.className = '';
             cont.innerHTML = `<table class="tabla-kardex">
-                <thead><tr><th>Fecha</th><th>Tipo</th><th>Motivo</th><th>Código</th><th>Producto</th><th>Cantidad</th><th>Máquina</th><th>Usuario</th></tr></thead>
+                <thead><tr><th>Fecha</th><th>Tipo</th><th>Motivo</th><th>Código</th><th>Producto</th><th>Cantidad</th><th>Máquina</th><th>Receta / paciente</th><th>Usuario</th></tr></thead>
                 <tbody>${json.data.map(filaKardex).join('')}</tbody>
             </table>`;
         } catch (e) {
@@ -327,24 +330,33 @@ Auth::requireAdmin();
     }
 
     function filaReceta(r) {
+        const entregado = Number(r.cantidad_entregada) || 0;
+        const solicitado = Number(r.cantidad_solicitada) || 0;
         return `<tr class="fila-receta" data-id="${r.id_receta}">
             <td class="mono"><span class="ind-expandir">▸</span>${escapeHtml(r.folio)}</td>
-            <td>${fechaCorta(r.fecha_entregada)}</td>
+            <td>${fechaCorta(r.fecha_entregada || r.fecha_creacion)}</td>
             <td><b class="mono">${escapeHtml(r.numero_serie)}</b>${r.nombre_ubicacion ? ' <span style="color:var(--texto-tenue)">· ' + escapeHtml(r.nombre_ubicacion) + '</span>' : ''}</td>
-            <td>${escapeHtml(r.nombre_paciente) || '—'}</td>
+            <td>${escapeHtml(r.nombre_paciente) || 'Paciente no registrado'}</td>
+            <td><span class="badge ${Number(r.id_estatus) === 2 ? 'badge-entrada' : 'badge-salida'}">${escapeHtml(r.estatus_nombre)}</span></td>
             <td>${r.num_medicamentos}</td>
+            <td>${entregado} / ${solicitado}</td>
         </tr>
         <tr class="fila-receta-detalle" data-detalle-de="${r.id_receta}" style="display:none;">
-            <td colspan="5"><div class="detalle-receta-cont">Cargando…</div></td>
+            <td colspan="7"><div class="detalle-receta-cont">Cargando…</div></td>
         </tr>`;
     }
 
     function filaMedicamento(it) {
+        const solicitado = Number(it.cantidad_solicitada) || 0;
+        const entregado = Number(it.cantidad_entregada) || 0;
+        const pendiente = Math.max(0, solicitado - entregado);
+        const estado = entregado >= solicitado && solicitado > 0 ? 'Entregado' : (entregado > 0 ? 'Parcial' : 'Pendiente');
         return `<tr>
             <td><b class="mono">${escapeHtml(it.clave) || '—'}</b></td>
             <td>${escapeHtml(it.producto_nombre) || '—'}</td>
             <td><b class="mono">${escapeHtml(it.numero_serie_maquina)}</b> <span style="color:var(--texto-tenue)">C${escapeHtml(it.numero_carril)}</span></td>
-            <td>${it.cantidad_entregada}</td>
+            <td>${solicitado}</td><td>${entregado}</td><td>${pendiente}</td>
+            <td><span class="badge ${estado === 'Entregado' ? 'badge-entrada' : 'badge-salida'}">${estado}</span></td>
         </tr>`;
     }
 
@@ -367,7 +379,7 @@ Auth::requireAdmin();
             const items = json.data.items || [];
             cont.dataset.cargado = '1';
             cont.innerHTML = items.length
-                ? `<div class="tabla-kardex-scroll"><table class="tabla-kardex"><thead><tr><th>Clave</th><th>Producto</th><th>Máquina</th><th>Cantidad</th></tr></thead>
+                ? `<div class="tabla-kardex-scroll"><table class="tabla-kardex"><thead><tr><th>Clave</th><th>Producto</th><th>Máquina</th><th>Solicitado</th><th>Entregado</th><th>Pendiente</th><th>Estatus</th></tr></thead>
                    <tbody>${items.map(filaMedicamento).join('')}</tbody></table></div>`
                 : '<p class="vacio">Sin medicamentos registrados.</p>';
         } catch (e) {
@@ -388,7 +400,7 @@ Auth::requireAdmin();
             }
             cont.className = '';
             cont.innerHTML = `<table class="tabla-kardex">
-                <thead><tr><th>Folio</th><th>Fecha entregada</th><th>Máquina</th><th>Paciente</th><th># Medicamentos</th></tr></thead>
+                <thead><tr><th>Folio / receta</th><th>Fecha</th><th>Máquina</th><th>Paciente</th><th>Estatus</th><th># Medicamentos</th><th>Piezas entregadas</th></tr></thead>
                 <tbody>${json.data.map(filaReceta).join('')}</tbody>
             </table>`;
             cont.querySelectorAll('.fila-receta').forEach(function (tr) {
@@ -409,6 +421,30 @@ Auth::requireAdmin();
     document.getElementById('btn-filtrar').addEventListener('click', cargarTodo);
     document.getElementById('btn-exportar').addEventListener('click', () => {
         window.location.href = `api/estadisticas.php?accion=exportar&${filtros()}`;
+    });
+
+    document.getElementById('btn-limpiar-registros').addEventListener('click', async () => {
+        const continuar = await mlConfirm(
+            'Se borrarán recetas, entregas, movimientos y errores de surtido. El stock, lotes, carriles, productos y máquinas no cambiarán.',
+            'Limpiar historial operativo',
+            'Continuar'
+        );
+        if (!continuar) return;
+        const confirmacion = window.prompt('Escribe LIMPIAR para confirmar:');
+        if (confirmacion !== 'LIMPIAR') return;
+        try {
+            const res = await fetch('api/estadisticas_limpiar.php', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ confirmacion }),
+            });
+            const json = await res.json();
+            if (!json.ok) throw new Error(json.error || 'No se pudo limpiar el historial');
+            await mlAlert('Historial eliminado. El inventario no fue modificado.', 'success', 'Limpieza completada');
+            cargarTodo();
+        } catch (e) {
+            await mlAlert(e.message || 'No se pudo limpiar el historial.');
+        }
     });
 
     document.querySelectorAll('.tab-folder').forEach(function (btn) {

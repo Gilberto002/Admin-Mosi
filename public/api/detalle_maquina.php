@@ -28,7 +28,7 @@ try {
         exit;
     }
     $stmt = $pdo->prepare(
-        "SELECT ca.numero_carril, ca.cantidad_actual, p.id_producto, p.nombre, p.codigo_barras,
+        "SELECT ca.numero_carril, ca.cantidad_actual, ca.capacidad_maxima, p.id_producto, p.nombre, p.codigo_barras,
                 p.presentacion, p.descripcion, p.precio, p.imagen_path,
                 l.numero_lote, l.fecha_caducidad,
                 sol.id_solicitud, sol.fecha_creacion AS solicitud_fecha
@@ -55,6 +55,7 @@ try {
     $data = array_map(static function (array $fila): array {
         $fila['numero_carril'] = (int) $fila['numero_carril'];
         $fila['cantidad_actual'] = (int) $fila['cantidad_actual'];
+        $fila['capacidad_maxima'] = (int) ($fila['capacidad_maxima'] ?? 0);
         $fila['id_producto'] = $fila['id_producto'] !== null ? (int) $fila['id_producto'] : null;
         $fila['precio'] = $fila['precio'] !== null ? (float) $fila['precio'] : null;
         $fila['imagen_url'] = ProductoCatalogo::urlPublica($fila['imagen_path'] ?? null);

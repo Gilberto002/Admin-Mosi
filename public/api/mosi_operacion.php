@@ -59,6 +59,84 @@ function alcanceLegacy(array $medicos, array $dispositivos, ?string $sucursal, s
     return [implode(' AND ', $partes), $params];
 }
 
+/**
+ * Reconstruye consultas reales a partir de los eventos que reporta la cabina.
+ * Un inicio y un fin con el mismo sesion_id representan una sola consulta.
+ *
+ * @return array{stats:array<string,mixed>,tendencia:list<array<string,mixed>>,llamadas:list<array<string,mixed>>}
+ */
+function operacionDesdeEventosMosi(PDO $pdo, int $idMosi, string $desde, string $hasta, string $origen): array
+{
+    $stmt = $pdo->prepare(
+        "WITH sesiones AS (
+            SELECT sesion_id,
+                   MIN(CASE WHEN tipo_evento = 'inicio' OR codigo = 'TELEMEDICINA_INICIO' THEN fecha_evento END) AS fecha_inicio,
+                   MAX(CASE WHEN tipo_evento = 'fin' OR codigo = 'TELEMEDICINA_FIN' THEN fecha_evento END) AS fecha_fin,
+                   MAX(CASE WHEN tipo_evento = 'cancelacion' OR codigo = 'TELEMEDICINA_CANCELADA' THEN 1 ELSE 0 END) AS cancelada,
+                   MAX(CASE WHEN tipo_evento = 'error' OR codigo = 'TELEMEDICINA_ERROR' THEN 1 ELSE 0 END) AS con_error
+            FROM vendingm.telemedicina_mosi_eventos
+            WHERE id_mosi = :id
+              AND sesion_id IS NOT NULL AND LTRIM(RTRIM(sesion_id)) <> ''
+              AND fecha_evento >= CONVERT(date, :desde, 23)
+              AND fecha_evento < DATEADD(day, 1, CONVERT(date, :hasta, 23))
+              AND (tipo_evento IN ('inicio','fin','cancelacion','error') OR codigo LIKE 'TELEMEDICINA[_]%')
+            GROUP BY sesion_id
+        )
+        SELECT sesion_id, fecha_inicio, fecha_fin, cancelada, con_error,
+               CASE WHEN fecha_inicio IS NOT NULL AND fecha_fin IS NOT NULL
+                    THEN ABS(DATEDIFF(second, fecha_inicio, fecha_fin)) END AS duracion_segundos
+        FROM sesiones
+        WHERE fecha_inicio IS NOT NULL OR fecha_fin IS NOT NULL
+        ORDER BY COALESCE(fecha_inicio, fecha_fin) DESC"
+    );
+    $stmt->execute(['id' => $idMosi, 'desde' => $desde, 'hasta' => $hasta]);
+    $filas = $stmt->fetchAll(PDO::FETCH_ASSOC);
+
+    $stats = [
+        'total' => count($filas), 'atendidas' => 0, 'perdidas' => 0, 'reasignadas' => 0,
+        'tasa_atencion' => 0, 'espera_promedio_segundos' => null, 'duracion_promedio_segundos' => null,
+    ];
+    $llamadas = [];
+    $tendencia = [];
+    $duraciones = [];
+
+    foreach ($filas as $fila) {
+        $atendida = $fila['fecha_inicio'] !== null && $fila['fecha_fin'] !== null
+            && (int) $fila['cancelada'] === 0 && (int) $fila['con_error'] === 0;
+        $estado = $atendida ? 'atendida' : 'perdida';
+        $stats[$atendida ? 'atendidas' : 'perdidas']++;
+        $fecha = (string) ($fila['fecha_inicio'] ?? $fila['fecha_fin']);
+        $dia = substr($fecha, 0, 10);
+        if (!isset($tendencia[$dia])) {
+            $tendencia[$dia] = ['fecha' => $dia, 'total' => 0, 'atendidas' => 0, 'perdidas' => 0];
+        }
+        $tendencia[$dia]['total']++;
+        $tendencia[$dia][$atendida ? 'atendidas' : 'perdidas']++;
+        $duracion = $fila['duracion_segundos'] !== null ? (int) $fila['duracion_segundos'] : null;
+        if ($duracion !== null && $atendida) {
+            $duraciones[] = $duracion;
+        }
+        $llamadas[] = [
+            'medico' => 'Consulta en cabina',
+            'fecha' => $fecha,
+            'origen' => $origen,
+            'estado' => $estado,
+            'reasignada' => false,
+            'espera_segundos' => null,
+            'duracion_segundos' => $duracion,
+            'sesion_id' => (string) $fila['sesion_id'],
+        ];
+    }
+
+    $stats['tasa_atencion'] = $stats['total'] > 0 ? round($stats['atendidas'] * 100 / $stats['total'], 1) : 0;
+    $stats['duracion_promedio_segundos'] = $duraciones
+        ? (int) round(array_sum($duraciones) / count($duraciones))
+        : null;
+    ksort($tendencia);
+
+    return ['stats' => $stats, 'tendencia' => array_values($tendencia), 'llamadas' => $llamadas];
+}
+
 try {
     $pdo = Connection::get();
     Schema::ensure($pdo);
@@ -163,9 +241,27 @@ try {
         'tendencia' => [],
         'llamadas' => [],
     ];
+    $operacionEventos = operacionDesdeEventosMosi(
+        $pdo,
+        $idMosi,
+        $desdeTexto,
+        $hastaTexto,
+        (string) ($seleccion['numero_serie'] ?? 'MOSI')
+    );
 
     if (!$idsMedicos) {
-        echo json_encode(['ok' => true, 'data' => $respuesta, 'legacy' => ['available' => true, 'precision' => 'sin_personal', 'message' => 'Asigna personal sincronizado a esta MOSI para consultar sus llamadas.']], JSON_UNESCAPED_UNICODE);
+        if ($operacionEventos['stats']['total'] > 0) {
+            $respuesta['stats'] = $operacionEventos['stats'];
+            $respuesta['tendencia'] = $operacionEventos['tendencia'];
+            $respuesta['llamadas'] = $operacionEventos['llamadas'];
+        }
+        echo json_encode(['ok' => true, 'data' => $respuesta, 'legacy' => [
+            'available' => $operacionEventos['stats']['total'] > 0,
+            'precision' => $operacionEventos['stats']['total'] > 0 ? 'eventos_mosi' : 'sin_personal',
+            'message' => $operacionEventos['stats']['total'] > 0
+                ? 'La operación se reconstruyó con los eventos de inicio y fin reportados por la cabina.'
+                : 'Asigna personal sincronizado a esta MOSI para consultar sus llamadas.',
+        ]], JSON_UNESCAPED_UNICODE);
         exit;
     }
 
@@ -253,18 +349,32 @@ try {
             ];
         }
 
+        if ($operacionEventos['stats']['total'] > 0) {
+            $respuesta['stats'] = $operacionEventos['stats'];
+            $respuesta['tendencia'] = $operacionEventos['tendencia'];
+            $respuesta['llamadas'] = $operacionEventos['llamadas'];
+        }
         echo json_encode(['ok' => true, 'data' => $respuesta, 'legacy' => [
             'available' => true,
-            'precision' => ($dispositivos || !empty($seleccion['id_sucursal_externa'])) ? 'mosi' : 'personal',
-            'message' => ($dispositivos || !empty($seleccion['id_sucursal_externa']))
+            'precision' => $operacionEventos['stats']['total'] > 0 ? 'eventos_mosi' : (($dispositivos || !empty($seleccion['id_sucursal_externa'])) ? 'mosi' : 'personal'),
+            'message' => $operacionEventos['stats']['total'] > 0
+                ? 'Las consultas se calcularon con los eventos de inicio y fin reportados por la cabina.'
+                : (($dispositivos || !empty($seleccion['id_sucursal_externa']))
                 ? 'Las llamadas se filtraron por el personal y los identificadores vinculados a esta MOSI.'
-                : 'No hay identificadores de origen vinculados; las métricas incluyen la actividad del personal asignado en el periodo.',
+                : 'No hay identificadores de origen vinculados; las métricas incluyen la actividad del personal asignado en el periodo.'),
         ]], JSON_UNESCAPED_UNICODE);
     } catch (Throwable $legacyError) {
+        if ($operacionEventos['stats']['total'] > 0) {
+            $respuesta['stats'] = $operacionEventos['stats'];
+            $respuesta['tendencia'] = $operacionEventos['tendencia'];
+            $respuesta['llamadas'] = $operacionEventos['llamadas'];
+        }
         echo json_encode(['ok' => true, 'data' => $respuesta, 'legacy' => [
-            'available' => false,
-            'precision' => 'unavailable',
-            'message' => 'El inventario está disponible, pero no fue posible consultar Mosy.SYBI. Revisa TELEMEDICINA_DB_* y las tablas heredadas.',
+            'available' => $operacionEventos['stats']['total'] > 0,
+            'precision' => $operacionEventos['stats']['total'] > 0 ? 'eventos_mosi' : 'unavailable',
+            'message' => $operacionEventos['stats']['total'] > 0
+                ? 'La base heredada no respondió; la operación se calculó con los eventos reportados por la cabina.'
+                : 'El inventario está disponible, pero no fue posible consultar Mosy.SYBI. Revisa TELEMEDICINA_DB_* y las tablas heredadas.',
         ]], JSON_UNESCAPED_UNICODE);
     }
 } catch (InvalidArgumentException $e) {

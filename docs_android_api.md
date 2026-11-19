@@ -146,6 +146,14 @@ completados por carril: si antes giro 1 vez y despues gira otra, la app envia 2.
 no vuelve a descontar. Cada evento nuevo usa otro `request_id`; sus reintentos
 usan el mismo.
 
+Para que la trazabilidad quede completa, la app debe enviar en `items` todos
+los medicamentos de la receta, incluso los que terminaron con
+`cantidad_entregada: 0`. Cada item debe incluir `id_maquina` y
+`numero_carril`; no debe enviar solo un total global. El nombre del paciente y
+el numero de receta ya se toman de la receta consultada, por lo que no se deben
+inventar ni duplicar en este endpoint. La respuesta devuelve el estatus final
+de la receta (`Entregada` o `Parcial`) y los movimientos de inventario creados.
+
 ## Reportar error
 
 ```http

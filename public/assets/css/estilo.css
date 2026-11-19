@@ -1312,41 +1312,6 @@ body.tema-oscuro .kpi-glass .num .unidad {
     color: #C7D7D4 !important;
 }
 
-/* ============================================================
-   Alerta pulsante de "Resurtir" en el menu lateral (ver
-   partials/menu.php) -- aparece cuando algun carril ocupado de
-   cualquier maquina esta por debajo del 60% de capacidad. !important
-   para ganarle a cualquier regla de tema (oscuro/claro) que ya exista
-   sobre .nav-lateral a/.nav-lateral a.activa.
-   ============================================================ */
-.nav-lateral a.nav-alerta-pulso,
-body.tema-oscuro .nav-lateral a.nav-alerta-pulso {
-    background: rgba(241, 112, 126, .16) !important;
-    border-color: rgba(241, 112, 126, .4) !important;
-    color: #F1707E !important;
-    font-weight: 800 !important;
-    animation: nav-alerta-pulso-anim 1.6s ease-in-out infinite;
-}
-
-.nav-lateral a.nav-alerta-pulso svg,
-body.tema-oscuro .nav-lateral a.nav-alerta-pulso svg {
-    color: #F1707E !important;
-}
-
-.nav-alerta-texto {
-    display: block;
-    font-size: 10px;
-    font-weight: 700;
-    text-transform: uppercase;
-    letter-spacing: .04em;
-    opacity: .9;
-}
-
-@keyframes nav-alerta-pulso-anim {
-    0%, 100% { box-shadow: 0 0 0 0 rgba(241, 112, 126, .5); }
-    50% { box-shadow: 0 0 0 7px rgba(241, 112, 126, 0); }
-}
-
 @media (max-width: 900px) {
     .nav-lateral .nav-grupo {
         flex: 0 0 auto;
