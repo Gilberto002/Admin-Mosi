@@ -272,6 +272,10 @@ $linkResurtir = static function () use ($paginaActual): void {
             <i data-lucide="layout-dashboard" class="nav-icon"></i>
             Dashboard
         </a>
+        <a href="torre_control.php"<?= $activo('torre_control.php') ?>>
+            <i data-lucide="radio-tower" class="nav-icon"></i>
+            Torre de control
+        </a>
         <details class="nav-grupo"<?= $grupoAbierto(['admin.php', 'stock_maquinas.php', 'abasto_maquinas.php', 'concentrado_general.php', 'planeacion.php', 'reportes.php']) ?>>
             <summary>
                 <i data-lucide="monitor-cog" class="nav-icon"></i>
