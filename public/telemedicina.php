@@ -76,6 +76,17 @@ $esAdmin = Auth::isAdmin() && !Auth::isUsuarioMaquinasDashboard();
         .mosi-footer { padding:12px 17px 13px 19px; }
         .mosi-footer-label { display:block; color:var(--texto-tenue); font-size:9px; font-weight:750; text-transform:uppercase; letter-spacing:.06em; margin-bottom:7px; }
         .links { display:flex; align-items:center; gap:6px; min-height:25px; flex-wrap:wrap; }
+        /* Pastillas de version de APK. Azules cuando el modulo ya tiene la del servidor;
+           si no, la del servidor se marca en verde y la del modulo en ambar hasta 5 versiones
+           de atraso, o en rojo si pasa de ahi. */
+        .ver-pill { display:inline-flex; align-items:center; gap:5px; border:1px solid; border-radius:999px; padding:3px 9px; font-size:10.5px; font-weight:600; letter-spacing:.2px; }
+        .ver-pill small { font-weight:500; opacity:.72; text-transform:uppercase; font-size:8.5px; letter-spacing:.5px; }
+        .ver-pill.igual     { color:var(--azul);      border-color:rgba(91,141,239,.40); background:var(--azul-wash); }
+        .ver-pill.servidor  { color:var(--petroleo);  border-color:rgba(44,183,165,.40); background:rgba(44,183,165,.12); }
+        .ver-pill.atrasada  { color:var(--ambar);     border-color:rgba(214,163,74,.40); background:rgba(214,163,74,.12); }
+        .ver-pill.obsoleta  { color:var(--critico);   border-color:rgba(224,108,120,.40);background:rgba(224,108,120,.12); }
+        .ver-pill.sinreporte{ color:var(--texto-suave); border-color:var(--linea); background:var(--bg); }
+        .mosi-versiones { display:flex; flex-wrap:wrap; gap:6px; padding:0 0 2px; }
         .vending-chip { border:1px solid var(--linea); background:var(--bg); border-radius:7px; padding:4px 8px; color:var(--texto-suave); font-size:10.5px; }
         .vending-chip b { color:var(--petroleo); }
         .vending-chip.alerta { color:var(--critico); border-color:rgba(241,112,126,.35); }
@@ -364,12 +375,49 @@ function tiempoConexion(m) {
     if (s < 86400) return `Hace ${Math.floor(s/3600)} h`;
     return `Hace ${Math.floor(s/86400)} d`;
 }
+let servidorApp = null;
+
+/**
+ * Dos pastillas: version instalada en el modulo y version publicada en el servidor.
+ * El atraso se mide en NUMERO DE PUBLICACIONES saltadas (versiones_atras, que calcula
+ * el backend), no restando version_code, porque esos numeros no son consecutivos.
+ */
+function pillsVersion(m) {
+    if (!servidorApp) return '';
+    const srv = servidorApp.version_name || ('v' + servidorApp.version_code);
+    const codigo = m.version_code === null || m.version_code === undefined ? null : Number(m.version_code);
+    const suyo = m.version_software || (codigo !== null ? 'v' + codigo : null);
+    const iguales = codigo !== null && codigo === Number(servidorApp.version_code);
+    const atras = m.versiones_atras === null || m.versiones_atras === undefined ? null : Number(m.versiones_atras);
+
+    let claseModulo, titulo;
+    if (codigo === null) {
+        claseModulo = 'sinreporte';
+        titulo = 'El modulo aun no ha reportado su version';
+    } else if (iguales) {
+        claseModulo = 'igual';
+        titulo = 'Al dia con el servidor';
+    } else if (atras !== null && atras <= 5) {
+        claseModulo = 'atrasada';
+        titulo = atras + ' version' + (atras === 1 ? '' : 'es') + ' por detras del servidor';
+    } else {
+        claseModulo = 'obsoleta';
+        titulo = (atras === null ? 'Version distinta a la del servidor' : atras + ' versiones por detras del servidor');
+    }
+
+    return `<div class="mosi-versiones">
+        <span class="ver-pill ${claseModulo}" title="${escapeHtml(titulo)}"><small>App</small>${escapeHtml(suyo || 'Sin reporte')}</span>
+        <span class="ver-pill ${iguales ? 'igual' : 'servidor'}" title="Version publicada en el canal MOSI"><small>Servidor</small>${escapeHtml(srv)}</span>
+    </div>`;
+}
+
 function tarjeta(m) {
     const chips = m.maquinas.length ? m.maquinas.slice(0,3).map(v=>`<span class="vending-chip"><b>V</b> ${escapeHtml(v.numero_serie)}</span>`).join('') : '<span class="serie">Sin vending enlazada</span>';
     const operacion = `${Number(m.pendientes_sincronizacion)>0?`<span class="vending-chip pendiente">${Number(m.pendientes_sincronizacion)} por sincronizar</span>`:''}${Number(m.errores_recientes)>0?`<span class="vending-chip alerta">${Number(m.errores_recientes)} error${Number(m.errores_recientes)===1?'':'es'}</span>`:''}`;
     const estadoClase = m.estado_conexion === 'online' ? 'online' : (m.estado_conexion === 'offline' ? 'offline' : 'nunca');
     return `<article class="mosi estado-${estadoClase}" data-id="${m.id_mosi}" tabindex="0" role="button" aria-label="Ver ${escapeHtml(m.nombre)}">
         <div class="mosi-top"><div class="mosi-icon"><i data-lucide="heart-pulse"></i></div><div class="mosi-titulo"><h3>${escapeHtml(m.nombre)}</h3><div class="serie mono">${escapeHtml(m.numero_serie)}</div></div>${estadoBadge(m)}</div>
+        ${pillsVersion(m)}
         <div class="mosi-ubicacion"><i data-lucide="map-pin"></i><span>${escapeHtml(m.ubicacion)||'Ubicación no registrada'}</span></div>
         <div class="mosi-meta"><div class="dato"><small>Grupo</small><span>${escapeHtml(m.grupo_nombre)||'Sin grupo'}</span></div><div class="dato"><small>Última señal</small><span>${tiempoConexion(m)}</span></div><div class="dato"><small>Red</small><span>${escapeHtml(m.tipo_conexion)||'No indicada'}</span></div></div>
         <div class="mosi-footer"><span class="mosi-footer-label">Vendings y operación</span><div class="links">${chips}${m.maquinas.length>3?`<span class="serie">+${m.maquinas.length-3}</span>`:''}${operacion}</div></div>
@@ -397,7 +445,7 @@ async function cargar() {
     if (valor('f-conexion')) params.set('conexion',valor('f-conexion'));
     try {
         const j = await obtenerJSON(`api/mosi.php?${params}`);
-        catalogos=j.catalogos; total=Number(j.meta.total)||0;
+        catalogos=j.catalogos; total=Number(j.meta.total)||0; servidorApp=j.servidor_app||null;
         llenarCatalogos();
         $('contador').textContent=`${total} módulo${total===1?'':'s'} MOSI`;
         $('s-total').textContent=j.stats.total||0; $('s-online').textContent=j.stats.online||0; $('s-offline').textContent=j.stats.offline||0; $('s-nunca').textContent=j.stats.nunca||0; $('s-mant').textContent=j.stats.mantenimiento||0; $('s-pendientes').textContent=j.stats.pendientes_sync||0; $('s-errores').textContent=j.stats.errores||0; $('s-actualizaciones').textContent=j.stats.actualizaciones||0;

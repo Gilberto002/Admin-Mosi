@@ -185,9 +185,41 @@ try {
         exit;
     }
 
+    // Version publicada en el canal MOSI, para contrastarla con la que reporta cada modulo.
+    // Se envia tambien cuantas versiones de atraso lleva cada uno: no basta restar
+    // version_code, porque esos numeros no son consecutivos; lo que importa es cuantas
+    // publicaciones del canal se ha saltado.
+    $servidorMosi = null;
+    try {
+        $publicadas = $pdo->query(
+            "SELECT version_code, version_name FROM vendingm.app_actualizaciones
+             WHERE canal_app = 'mosi' AND activa = 1
+               AND (fecha_publicacion IS NULL OR fecha_publicacion <= SYSDATETIME())
+             ORDER BY version_code DESC"
+        )->fetchAll(PDO::FETCH_ASSOC);
+        if ($publicadas) {
+            $servidorMosi = [
+                'version_code' => (int) $publicadas[0]['version_code'],
+                'version_name' => (string) $publicadas[0]['version_name'],
+            ];
+            $codigos = array_map(static fn($v) => (int) $v['version_code'], $publicadas);
+            foreach ($data as &$fila) {
+                $suyo = $fila['version_code'] === null ? null : (int) $fila['version_code'];
+                $fila['versiones_atras'] = $suyo === null
+                    ? null
+                    : count(array_filter($codigos, static fn($c) => $c > $suyo));
+            }
+            unset($fila);
+        }
+    } catch (Throwable $e) {
+        // Sin tabla de actualizaciones el listado sigue siendo util: solo no habra pastillas.
+        $servidorMosi = null;
+    }
+
     echo json_encode([
         'ok' => true,
         'data' => $idMosi ? $data[0] : $data,
+        'servidor_app' => $servidorMosi,
         'meta' => ['total' => $total, 'page' => $page, 'page_size' => $pageSize],
         'catalogos' => ['grupos' => $grupos, 'maquinas' => $maquinas],
         'stats' => $stats,

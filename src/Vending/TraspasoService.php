@@ -864,7 +864,7 @@ final class TraspasoService
      * Motivo 18 en ambas direcciones. Igual que registrarSalidaVending(),
      * best-effort: nunca debe bloquear el retiro real en vendingm.
      */
-    public static function registrarDevolucionPorVencimiento(PDO $pdo, int $idSucursalOrigen, int $idProductoAlmacen, int $cantidad, int $idOperador): void
+    public static function registrarDevolucionPorVencimiento(PDO $pdo, int $idSucursalOrigen, int $idProductoAlmacen, int $cantidad, int $idOperador): string
     {
         if ($cantidad <= 0) {
             throw new \InvalidArgumentException('La cantidad a devolver debe ser mayor a cero');
@@ -894,6 +894,16 @@ final class TraspasoService
         }
 
         $idTipoProductoVirtual = (int) $lote['id_TipoProducto'];
+
+        // 2026-11-30 -- Folio para almacen. Se emite ANTES de abrir el
+        // traspaso para que viaje dentro de st_Observaciones y quede visible
+        // en los reportes del ERP sin tocar su esquema. Ver FolioDevolucion:
+        // 777 lo exigio almacen, el resto (prefijo de la sucursal del
+        // catalogo + MMAA + consecutivo mensual) lo definio el usuario.
+        // La sucursal del folio es la REAL, no la virtual: identifica el
+        // punto fisico ante almacen.
+        $folio = FolioDevolucion::generar($pdo, $idSucursalOrigen);
+        $observaciones = 'Devolucion de Vending por Vencimiento - Folio ' . $folio;
 
         $idTraspaso = self::abrirTraspaso($pdo, $idSucursalVirtual, self::SUCURSAL_CUARENTENA, self::ID_OPERADOR_VENDING);
 
@@ -931,7 +941,7 @@ final class TraspasoService
                 $idTipoProductoVirtual,
                 self::SUCURSAL_CUARENTENA,
                 self::MOTIVO_DEVOLUCION_VENCIMIENTO,
-                'Devolucion de Vending por Vencimiento',
+                $observaciones,
                 $idTraspaso,
                 (float) $lote['i_Precio']
             );
@@ -950,14 +960,28 @@ final class TraspasoService
                 $costoIVA,
                 $precioMaximo,
                 $idOperador,
-                'Devolucion de Vending por Vencimiento'
+                $observaciones
             );
         } catch (\Throwable $e) {
-            self::cerrarTraspaso($pdo, $idTraspaso, 'Devolucion de Vending por Vencimiento (incompleto: ' . $e->getMessage() . ')', self::ID_OPERADOR_VENDING);
+            self::cerrarTraspaso($pdo, $idTraspaso, $observaciones . ' (incompleto: ' . $e->getMessage() . ')', self::ID_OPERADOR_VENDING);
             throw $e;
         }
 
-        self::cerrarTraspaso($pdo, $idTraspaso, 'Devolucion de Vending por Vencimiento', self::ID_OPERADOR_VENDING);
+        self::cerrarTraspaso($pdo, $idTraspaso, $observaciones, self::ID_OPERADOR_VENDING);
+
+        // El registro del folio va al final y aparte: si fallara, la
+        // devolucion ya quedo bien hecha y lo unico que se pierde es la
+        // fila de consulta, no el movimiento de inventario.
+        try {
+            FolioDevolucion::registrar(
+                $pdo, $folio, $idSucursalOrigen, $idTraspaso,
+                $idProductoAlmacen, $cantidad, 'Vencimiento'
+            );
+        } catch (\Throwable $e) {
+            // Silencio deliberado: ver comentario de arriba.
+        }
+
+        return $folio;
     }
 
     private static function resolverSucursalVirtual(PDO $pdo, int $idSucursalOrigen): int
