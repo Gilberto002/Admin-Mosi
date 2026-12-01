@@ -5,6 +5,7 @@ require_once dirname(__DIR__) . '/config/bootstrap.php';
 
 use App\Database\Connection;
 use App\Import\PlanimetriaImportador;
+use App\Import\PlanimetriaHistorial;
 use App\Vending\TraspasoService;
 
 $rutaExcel = $argv[1] ?? null;
@@ -18,7 +19,13 @@ if (!$rutaExcel || !$numeroSerial) {
 }
 
 try {
-    $resultado = (new PlanimetriaImportador(Connection::get()))->importar($rutaExcel, $numeroSerial, $usuario, $idOperador);
+    $pdo = Connection::get();
+    $resultado = (new PlanimetriaImportador($pdo))->importar(
+        $rutaExcel, $numeroSerial, $usuario, $idOperador, basename($rutaExcel), null
+    );
+    (new PlanimetriaHistorial($pdo))->guardarArchivo(
+        (int) $resultado['id_carga_planimetria'], $rutaExcel, basename($rutaExcel)
+    );
 
     echo "Importacion completa.\n";
     echo "Reabastecimiento: {$resultado['id_reabastecimiento']}\n";

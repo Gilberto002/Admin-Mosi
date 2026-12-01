@@ -8,7 +8,7 @@ use App\Database\Connection;
 use App\Security\Security;
 
 if (Auth::user()) {
-    header('Location: ' . (Auth::isCliente() ? 'cliente_dashboard.php' : 'dashboard.php'));
+    header('Location: ' . Auth::homePage());
     exit;
 }
 

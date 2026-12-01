@@ -8,6 +8,13 @@ $usuarioSoloMaquinasDashboard = Auth::isUsuarioMaquinasDashboard();
 $usuarioClinico = Auth::isClinico();
 $esPaginaActualizaciones = in_array($paginaActual, ['actualizaciones_app.php', 'actualizaciones_app_bitacora.php'], true);
 $esActualizacionMosi = $esPaginaActualizaciones && (string) ($_GET['canal_app'] ?? '') === 'mosi';
+$puedeMenu = static fn(string $clave): bool => Auth::canViewMenu($clave);
+$puedeGrupo = static function (array $claves) use ($puedeMenu): bool {
+    foreach ($claves as $clave) {
+        if ($puedeMenu($clave)) return true;
+    }
+    return false;
+};
 
 $activo = static function (string $href) use ($paginaActual): string {
     return $paginaActual === $href ? ' class="activa"' : '';
@@ -251,27 +258,34 @@ $linkResurtir = static function () use ($paginaActual): void {
 </style>
 <nav class="nav-lateral">
     <?php if ($usuarioClinico): ?>
-        <a href="mosi_operacion.php"<?= $activo('mosi_operacion.php') ?>><i data-lucide="chart-no-axes-combined" class="nav-icon"></i>Operación MOSI</a>
-        <a href="telemedicina.php"<?= $activo('telemedicina.php') ?>><i data-lucide="stethoscope" class="nav-icon"></i>Mis MOSI</a>
+        <?php if ($puedeMenu('mosi_operacion')): ?><a href="mosi_operacion.php"<?= $activo('mosi_operacion.php') ?>><i data-lucide="chart-no-axes-combined" class="nav-icon"></i>Operación MOSI</a><?php endif; ?>
+        <?php if ($puedeMenu('mosi_modulos')): ?><a href="telemedicina.php"<?= $activo('telemedicina.php') ?>><i data-lucide="stethoscope" class="nav-icon"></i>Mis MOSI</a><?php endif; ?>
         <a href="logout.php"><i data-lucide="log-out" class="nav-icon"></i>Salir</a>
     <?php elseif ($usuarioSoloMaquinasDashboard): ?>
+        <?php if ($puedeMenu('dashboard')): ?>
         <a href="dashboard.php"<?= $activo('dashboard.php') ?>>
             <i data-lucide="layout-dashboard" class="nav-icon"></i>
             Dashboard
         </a>
+        <?php endif; ?>
+        <?php if ($puedeMenu('maquinas_alta')): ?>
         <a href="admin.php"<?= $activo('admin.php') ?>>
             <i data-lucide="server" class="nav-icon"></i>
             Maquinas
         </a>
+        <?php endif; ?>
         <a href="logout.php">
             <i data-lucide="log-out" class="nav-icon"></i>
             Salir
         </a>
     <?php else: ?>
+        <?php if ($puedeMenu('dashboard')): ?>
         <a href="dashboard.php"<?= $activo('dashboard.php') ?>>
             <i data-lucide="layout-dashboard" class="nav-icon"></i>
             Dashboard
         </a>
+        <?php endif; ?>
+        <?php if ($puedeGrupo(['maquinas_alta', 'maquinas_stock', 'maquinas_concentrado', 'maquinas_planeacion', 'maquinas_reportes'])): ?>
         <details class="nav-grupo"<?= $grupoAbierto(['admin.php', 'stock_maquinas.php', 'abasto_maquinas.php', 'concentrado_general.php', 'planeacion.php', 'reportes.php']) ?>>
             <summary>
                 <i data-lucide="monitor-cog" class="nav-icon"></i>
@@ -279,17 +293,19 @@ $linkResurtir = static function () use ($paginaActual): void {
                 <i data-lucide="chevron-down" class="nav-chevron"></i>
             </summary>
             <div class="nav-submenu">
-                <a href="admin.php"<?= $activo('admin.php') ?>><i data-lucide="circle-plus" class="nav-icon"></i>Alta de máquinas</a>
-                <a href="stock_maquinas.php"<?= $activo('stock_maquinas.php') ?>><i data-lucide="package-search" class="nav-icon"></i>Stock maquinas</a>
-                <?php if (Auth::isAdmin()): ?>
+                <?php if ($puedeMenu('maquinas_alta')): ?><a href="admin.php"<?= $activo('admin.php') ?>><i data-lucide="circle-plus" class="nav-icon"></i>Alta de máquinas</a><?php endif; ?>
+                <?php if ($puedeMenu('maquinas_stock')): ?><a href="stock_maquinas.php"<?= $activo('stock_maquinas.php') ?>><i data-lucide="package-search" class="nav-icon"></i>Stock maquinas</a><?php endif; ?>
+                <?php if (Auth::isAdmin() && $puedeMenu('maquinas_abasto')): ?>
                     <a href="abasto_maquinas.php"<?= $activo('abasto_maquinas.php') ?>><i data-lucide="gauge" class="nav-icon"></i>Abasto por maquina</a>
                 <?php endif; ?>
-                <a href="concentrado_general.php"<?= $activo('concentrado_general.php') ?>><i data-lucide="layers" class="nav-icon"></i>Concentrado general</a>
-                <a href="planeacion.php"<?= $activo('planeacion.php') ?>><i data-lucide="clipboard-list" class="nav-icon"></i>Planeacion</a>
-                <a href="reportes.php"<?= $activo('reportes.php') ?>><i data-lucide="file-chart-column" class="nav-icon"></i>Reportes</a>
+                <?php if ($puedeMenu('maquinas_concentrado')): ?><a href="concentrado_general.php"<?= $activo('concentrado_general.php') ?>><i data-lucide="layers" class="nav-icon"></i>Concentrado general</a><?php endif; ?>
+                <?php if ($puedeMenu('maquinas_planeacion')): ?><a href="planeacion.php"<?= $activo('planeacion.php') ?>><i data-lucide="clipboard-list" class="nav-icon"></i>Planeacion</a><?php endif; ?>
+                <?php if ($puedeMenu('maquinas_reportes')): ?><a href="reportes.php"<?= $activo('reportes.php') ?>><i data-lucide="file-chart-column" class="nav-icon"></i>Reportes</a><?php endif; ?>
             </div>
         </details>
+        <?php endif; ?>
 
+        <?php if ($puedeGrupo(['mosi_operacion', 'mosi_modulos'])): ?>
         <details class="nav-grupo"<?= ($grupoAbierto(['mosi_operacion.php', 'mosi_colaboradores.php', 'telemedicina.php']) || $esActualizacionMosi) ? ' open' : '' ?>>
             <summary>
                 <i data-lucide="heart-pulse" class="nav-icon"></i>
@@ -297,15 +313,17 @@ $linkResurtir = static function () use ($paginaActual): void {
                 <i data-lucide="chevron-down" class="nav-chevron"></i>
             </summary>
             <div class="nav-submenu">
-                <a href="mosi_operacion.php"<?= $activo('mosi_operacion.php') ?>><i data-lucide="chart-no-axes-combined" class="nav-icon"></i>Operación y llamadas</a>
-                <a href="mosi_colaboradores.php"<?= $activo('mosi_colaboradores.php') ?>><i data-lucide="user-cog" class="nav-icon"></i>Colaboradores SYBI</a>
-                <a href="telemedicina.php"<?= $activo('telemedicina.php') ?>><i data-lucide="monitor-cog" class="nav-icon"></i>Módulos MOSI</a>
-                <?php if (Auth::isAdmin()): ?>
+                <?php if ($puedeMenu('mosi_operacion')): ?><a href="mosi_operacion.php"<?= $activo('mosi_operacion.php') ?>><i data-lucide="chart-no-axes-combined" class="nav-icon"></i>Operación y llamadas</a><?php endif; ?>
+                <?php if (Auth::isAdmin() && $puedeMenu('mosi_colaboradores')): ?><a href="mosi_colaboradores.php"<?= $activo('mosi_colaboradores.php') ?>><i data-lucide="user-cog" class="nav-icon"></i>Colaboradores SYBI</a><?php endif; ?>
+                <?php if ($puedeMenu('mosi_modulos')): ?><a href="telemedicina.php"<?= $activo('telemedicina.php') ?>><i data-lucide="monitor-cog" class="nav-icon"></i>Módulos MOSI</a><?php endif; ?>
+                <?php if (Auth::isAdmin() && $puedeMenu('mosi_actualizaciones')): ?>
                     <a href="actualizaciones_app.php?canal_app=mosi"<?= $esActualizacionMosi ? ' class="activa"' : '' ?>><i data-lucide="cloud-download" class="nav-icon"></i>Actualizaciones MOSI</a>
                 <?php endif; ?>
             </div>
         </details>
+        <?php endif; ?>
 
+        <?php if ($puedeGrupo(['logistica_abastecimiento', 'logistica_distribucion'])): ?>
         <details class="nav-grupo"<?= $grupoAbierto(['abastecimiento.php', 'distribucion.php']) ?>>
             <summary>
                 <i data-lucide="truck" class="nav-icon"></i>
@@ -313,11 +331,13 @@ $linkResurtir = static function () use ($paginaActual): void {
                 <i data-lucide="chevron-down" class="nav-chevron"></i>
             </summary>
             <div class="nav-submenu">
-                <a href="abastecimiento.php"<?= $activo('abastecimiento.php') ?>><i data-lucide="package-open" class="nav-icon"></i>Abastecimiento</a>
-                <a href="distribucion.php"<?= $activo('distribucion.php') ?>><i data-lucide="map-pinned" class="nav-icon"></i>Distribucion maquinas</a>
+                <?php if ($puedeMenu('logistica_abastecimiento')): ?><a href="abastecimiento.php"<?= $activo('abastecimiento.php') ?>><i data-lucide="package-open" class="nav-icon"></i>Abastecimiento</a><?php endif; ?>
+                <?php if ($puedeMenu('logistica_distribucion')): ?><a href="distribucion.php"<?= $activo('distribucion.php') ?>><i data-lucide="map-pinned" class="nav-icon"></i>Distribucion maquinas</a><?php endif; ?>
             </div>
         </details>
+        <?php endif; ?>
 
+        <?php if ($puedeGrupo(['mantenimiento', 'inventario'])): ?>
         <details class="nav-grupo"<?= $grupoAbierto(['mantenimiento.php', 'inventario.php']) ?>>
             <summary>
                 <i data-lucide="wrench" class="nav-icon"></i>
@@ -325,11 +345,13 @@ $linkResurtir = static function () use ($paginaActual): void {
                 <i data-lucide="chevron-down" class="nav-chevron"></i>
             </summary>
             <div class="nav-submenu">
-                <a href="mantenimiento.php"<?= $activo('mantenimiento.php') ?>><i data-lucide="wrench" class="nav-icon"></i>Mantenimientos</a>
-                <a href="inventario.php"<?= $activo('inventario.php') ?>><i data-lucide="boxes" class="nav-icon"></i>Inventario</a>
+                <?php if ($puedeMenu('mantenimiento')): ?><a href="mantenimiento.php"<?= $activo('mantenimiento.php') ?>><i data-lucide="wrench" class="nav-icon"></i>Mantenimientos</a><?php endif; ?>
+                <?php if ($puedeMenu('inventario')): ?><a href="inventario.php"<?= $activo('inventario.php') ?>><i data-lucide="boxes" class="nav-icon"></i>Inventario</a><?php endif; ?>
             </div>
         </details>
+        <?php endif; ?>
 
+        <?php if ($puedeMenu('farmacia_recetas') || Auth::isAdmin()): ?>
         <details class="nav-grupo"<?= $grupoAbierto(['receta_nueva.php', 'recetas_pruebas.php', 'carrito.php', 'productos.php', 'vencimientos.php', 'resurtir.php', 'pedidos.php']) ?>>
             <summary>
                 <i data-lucide="pill" class="nav-icon"></i>
@@ -337,19 +359,20 @@ $linkResurtir = static function () use ($paginaActual): void {
                 <i data-lucide="chevron-down" class="nav-chevron"></i>
             </summary>
             <div class="nav-submenu">
-                <a href="receta_nueva.php"<?= $activo('receta_nueva.php') ?>><i data-lucide="clipboard-plus" class="nav-icon"></i>Recetas</a>
+                <?php if ($puedeMenu('farmacia_recetas')): ?><a href="receta_nueva.php"<?= $activo('receta_nueva.php') ?>><i data-lucide="clipboard-plus" class="nav-icon"></i>Recetas</a><?php endif; ?>
                 <?php if (Auth::isAdmin()): ?>
-                    <a href="recetas_pruebas.php"<?= $activo('recetas_pruebas.php') ?>><i data-lucide="scan-line" class="nav-icon"></i>Pruebas recetas</a>
-                    <?php if (\App\Config\Features::enabled('carrito_compras')): ?>
+                    <?php if ($puedeMenu('farmacia_pruebas')): ?><a href="recetas_pruebas.php"<?= $activo('recetas_pruebas.php') ?>><i data-lucide="scan-line" class="nav-icon"></i>Pruebas recetas</a><?php endif; ?>
+                    <?php if ($puedeMenu('farmacia_carrito') && \App\Config\Features::enabled('carrito_compras')): ?>
                         <a href="carrito.php"<?= $activo('carrito.php') ?>><i data-lucide="shopping-cart" class="nav-icon"></i>Carrito</a>
                     <?php endif; ?>
-                    <a href="productos.php"<?= $activo('productos.php') ?>><i data-lucide="pill" class="nav-icon"></i>Productos</a>
-                    <a href="vencimientos.php"<?= $activo('vencimientos.php') ?>><i data-lucide="calendar-clock" class="nav-icon"></i>Caducos</a>
-                    <?php $linkResurtir(); ?>
-                    <a href="pedidos.php"<?= $activo('pedidos.php') ?>><i data-lucide="package-check" class="nav-icon"></i>Pedidos</a>
+                    <?php if ($puedeMenu('farmacia_productos')): ?><a href="productos.php"<?= $activo('productos.php') ?>><i data-lucide="pill" class="nav-icon"></i>Productos</a><?php endif; ?>
+                    <?php if ($puedeMenu('farmacia_caducos')): ?><a href="vencimientos.php"<?= $activo('vencimientos.php') ?>><i data-lucide="calendar-clock" class="nav-icon"></i>Caducos</a><?php endif; ?>
+                    <?php if ($puedeMenu('farmacia_resurtir')) $linkResurtir(); ?>
+                    <?php if ($puedeMenu('farmacia_pedidos')): ?><a href="pedidos.php"<?= $activo('pedidos.php') ?>><i data-lucide="package-check" class="nav-icon"></i>Pedidos</a><?php endif; ?>
                 <?php endif; ?>
             </div>
         </details>
+        <?php endif; ?>
 
         <?php if (Auth::isAdmin()): ?>
             <details class="nav-grupo"<?= ($grupoAbierto(['estadisticas.php', 'tecnicos_android.php', 'usuarios.php']) || ($esPaginaActualizaciones && !$esActualizacionMosi)) ? ' open' : '' ?>>
@@ -362,7 +385,7 @@ $linkResurtir = static function () use ($paginaActual): void {
                     <a href="estadisticas.php"<?= $activo('estadisticas.php') ?>><i data-lucide="chart-no-axes-column" class="nav-icon"></i>Estadisticas</a>
                     <a href="actualizaciones_app.php?canal_app=cliente"<?= ($esPaginaActualizaciones && !$esActualizacionMosi) ? ' class="activa"' : '' ?>><i data-lucide="smartphone" class="nav-icon"></i>Actualizaciones vending</a>
                     <a href="tecnicos_android.php"<?= $activo('tecnicos_android.php') ?>><i data-lucide="clipboard-check" class="nav-icon"></i>Tecnicos app</a>
-                    <a href="usuarios.php"<?= $activo('usuarios.php') ?>><i data-lucide="users" class="nav-icon"></i>Usuarios</a>
+                    <a href="usuarios.php"<?= $activo('usuarios.php') ?>><i data-lucide="users" class="nav-icon"></i>Usuarios y permisos</a>
                 </div>
             </details>
         <?php endif; ?>

@@ -3,6 +3,8 @@
 /logs/*
 !/logs/.gitkeep
 /tmp/
+/storage/planimetrias/*
+!/storage/planimetrias/.htaccess
 /public/uploads/*
 !/public/uploads/.htaccess
 !/public/uploads/**/.gitkeep

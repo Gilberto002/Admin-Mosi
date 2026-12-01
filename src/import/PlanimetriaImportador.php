@@ -35,7 +35,14 @@ final class PlanimetriaImportador
      *   errores:array
      * }
      */
-    public function importar(string $rutaExcel, string $numeroSerialPrincipal, string $usuario = 'sistema', ?int $idOperador = null): array
+    public function importar(
+        string $rutaExcel,
+        string $numeroSerialPrincipal,
+        string $usuario = 'sistema',
+        ?int $idOperador = null,
+        ?string $nombreArchivoOriginal = null,
+        ?int $idUsuario = null
+    ): array
     {
         if (!file_exists($rutaExcel)) {
             throw new \RuntimeException("Archivo no encontrado: {$rutaExcel}");
@@ -47,6 +54,9 @@ final class PlanimetriaImportador
         // catálogo, ver CatalogoUpserter).
         ProductoCatalogo::asegurarColumnas($this->pdo);
         (new StagingLoader($this->pdo))->asegurarColumnas();
+        $historial = new PlanimetriaHistorial($this->pdo);
+        $historial->asegurarEsquema();
+        $nombreArchivoOriginal = trim((string) ($nombreArchivoOriginal ?: basename($rutaExcel)));
 
         // 1. Resolver máquina principal y su esclava (si existe)
         $stmt = $this->pdo->prepare(
@@ -126,7 +136,7 @@ final class PlanimetriaImportador
         $this->pdo->beginTransaction();
         try {
             $loader = new StagingLoader($this->pdo);
-            $idReabastecimiento = $loader->crearReabastecimiento(basename($rutaExcel), $usuario);
+            $idReabastecimiento = $loader->crearReabastecimiento($nombreArchivoOriginal, $usuario);
             $loader->insertarFilas($idReabastecimiento, $filas);
 
             // 4. Upsert a catálogo de productos
@@ -204,6 +214,17 @@ final class PlanimetriaImportador
             $stmt->execute(['idr' => $idReabastecimiento]);
             $errores = $stmt->fetchAll();
 
+            // Snapshot inmutable de lo que el Excel esperaba por carril. Es
+            // la base para comparar después contra el stock vivo.
+            $idCargaPlanimetria = $historial->registrar(
+                $idReabastecimiento,
+                $idMaquinaPrincipal,
+                $idMaquinaEsclava,
+                $nombreArchivoOriginal,
+                $usuario,
+                $idUsuario
+            );
+
             $this->pdo->commit();
         } catch (\Throwable $e) {
             // El driver SQL Server de esta conexión corre con XACT_ABORT ON
@@ -227,6 +248,7 @@ final class PlanimetriaImportador
 
         return [
             'id_reabastecimiento'  => $idReabastecimiento,
+            'id_carga_planimetria' => $idCargaPlanimetria,
             'id_maquina_principal' => $idMaquinaPrincipal,
             'id_maquina_esclava'   => $idMaquinaEsclava,
             'filas_leidas'         => count($filas),

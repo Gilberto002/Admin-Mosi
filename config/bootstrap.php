@@ -29,6 +29,7 @@ date_default_timezone_set($_ENV['APP_TIMEZONE'] ?? 'America/Mexico_City');
 
 \App\Auth\Auth::start();
 \App\Security\Security::ensureCsrfToken();
+\App\Auth\Auth::enforceCurrentPageMenuPermission();
 
 $esDev = ($_ENV['APP_ENV'] ?? 'production') === 'development';
 

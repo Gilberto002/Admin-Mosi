@@ -122,13 +122,15 @@ Auth::requireAdmin();
         /* -------- Modal -------- */
         .overlay-modal {
             position: fixed; inset: 0; background: rgba(6,9,12,.72); backdrop-filter: blur(2px);
-            display: none; align-items: flex-start; justify-content: center; padding: 40px 16px; overflow-y: auto; z-index: 50;
+            display: none; align-items: center; justify-content: center; padding: 20px 16px; overflow-y: auto; z-index: 50;
         }
         .overlay-modal.abierto { display: flex; animation: aparecer-overlay .15s ease; }
         @keyframes aparecer-overlay { from { opacity: 0; } to { opacity: 1; } }
         .modal {
             background: var(--bg-elevada); border: 1px solid var(--linea); border-radius: var(--radius-lg, 14px);
-            width: 100%; max-width: 780px; box-shadow: 0 30px 60px -25px rgba(0,0,0,.7);
+            width: 100%; max-width: 1120px; max-height: calc(100vh - 40px); overflow: hidden;
+            display: flex; flex-direction: column;
+            box-shadow: 0 30px 60px -25px rgba(0,0,0,.7);
             animation: aparecer-modal .18s ease;
         }
         @keyframes aparecer-modal { from { opacity: 0; transform: translateY(6px) scale(.99); } to { opacity: 1; transform: none; } }
@@ -138,7 +140,7 @@ Auth::requireAdmin();
         }
         .modal-encabezado h2 { font-size: 16px; }
         .modal-pie { border-top: 1px solid var(--linea-suave); border-bottom: none; justify-content: flex-end; gap: 10px; }
-        .modal-cuerpo { padding: 22px; display: grid; grid-template-columns: 1fr 1fr; gap: 16px 14px; }
+        .modal-cuerpo { padding: 22px; display: grid; grid-template-columns: 1fr 1fr; gap: 16px 14px; overflow-y: auto; }
         .modal-cuerpo .completo { grid-column: 1 / -1; }
         .modal-seccion-titulo {
             grid-column: 1 / -1; font-size: 11px; text-transform: uppercase; letter-spacing: .06em;
@@ -173,6 +175,34 @@ Auth::requireAdmin();
         .check-maquina:has(input:checked) { background: var(--petroleo-wash); border-color: rgba(44,217,190,.3); color: var(--texto); }
         .check-maquina input { width: auto; accent-color: var(--petroleo); }
 
+        .bloque-permisos { padding:16px; border:1px solid var(--linea); border-radius:12px; background:rgba(255,255,255,.015); }
+        .permisos-toolbar { display:flex; align-items:flex-start; justify-content:space-between; gap:14px; margin-bottom:14px; }
+        .permisos-titulo { display:flex; flex-direction:column; gap:3px; }
+        .permisos-titulo strong { color:var(--texto); font-size:13px; }
+        .permisos-titulo span { color:var(--texto-tenue); font-size:11.5px; font-weight:400; }
+        .permisos-acciones { display:flex; gap:7px; }
+        .btn-mini { padding:5px 9px; font-size:11.5px; }
+        .permisos-grid {
+            display:grid; grid-template-columns:repeat(3, minmax(0, 1fr)); gap:10px;
+        }
+        .permisos-grupo { border:1px solid var(--linea); border-radius:10px; overflow:hidden; background:var(--bg); min-width:0; }
+        .permisos-grupo__cabecera { display:flex; align-items:center; justify-content:space-between; gap:8px; padding:9px 10px; background:rgba(255,255,255,.035); border-bottom:1px solid var(--linea-suave); }
+        .permisos-grupo__nombre { min-width:0; }
+        .permisos-grupo h3 { margin:0; font-size:11px; color:var(--texto); text-transform:uppercase; letter-spacing:.06em; }
+        .permisos-grupo small { display:block; margin-top:2px; color:var(--texto-tenue); font-size:10px; }
+        .btn-grupo { border:0; background:transparent; color:var(--petroleo); font:inherit; font-size:10.5px; font-weight:700; cursor:pointer; padding:4px; white-space:nowrap; }
+        .btn-grupo:hover { text-decoration:underline; }
+        .permisos-lista { padding:5px; }
+        .check-permiso { display:flex; align-items:center; justify-content:space-between; gap:10px; min-height:38px; padding:7px 8px; color:var(--texto-suave); font-size:11.5px; cursor:pointer; border-radius:7px; }
+        .check-permiso:hover { background:var(--bg-hover); color:var(--texto); }
+        .check-permiso--restringido { opacity:.5; cursor:not-allowed; }
+        .check-permiso input { position:absolute; opacity:0; pointer-events:none; }
+        .permiso-switch { position:relative; width:31px; height:18px; flex:0 0 31px; border-radius:999px; background:var(--linea); transition:.15s ease; }
+        .permiso-switch::after { content:""; position:absolute; top:3px; left:3px; width:12px; height:12px; border-radius:50%; background:var(--texto-tenue); transition:.15s ease; }
+        .check-permiso input:checked + .permiso-switch { background:var(--petroleo-fuerte); }
+        .check-permiso input:checked + .permiso-switch::after { left:16px; background:#fff; }
+        .permiso-aviso { margin-top:11px; color:var(--texto-tenue); font-size:11.5px; }
+
         .asignacion-toolbar { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; }
         .asignacion-toolbar input { flex: 1; }
         .pill-count {
@@ -186,7 +216,10 @@ Auth::requireAdmin();
             .modal-cuerpo { grid-template-columns: 1fr; }
             .usuarios-resumen { grid-template-columns: 1fr; }
             .encabezado-pagina { flex-wrap: wrap; }
+            .permisos-grid { grid-template-columns:1fr; }
+            .permisos-toolbar { flex-direction:column; }
         }
+        @media (min-width: 761px) and (max-width: 1050px) { .permisos-grid { grid-template-columns:repeat(2, minmax(0, 1fr)); } }
     </style>
 </head>
 <body class="tema-oscuro">
@@ -203,9 +236,9 @@ Auth::requireAdmin();
             <div>
                 <div class="encabezado-pagina__etiqueta"><span class="punto-vivo"></span>Control de acceso</div>
                 <h1>Usuarios</h1>
-                <p>Administra clientes y colaboradores, y define exactamente qué máquinas puede consultar cada uno.</p>
+                <p>Administra usuarios y define exactamente qué opciones de menú y máquinas puede consultar cada uno.</p>
             </div>
-            <button class="btn primaria" id="btn-nuevo">
+            <button class="btn primaria" id="btn-nuevo" disabled>
                 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" style="vertical-align:-2px; margin-right:6px;"><path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
                 Nuevo usuario
             </button>
@@ -247,7 +280,7 @@ Auth::requireAdmin();
         <div class="card">
             <div class="panel-cabecera-osc">
                 <h2>Todos los usuarios</h2>
-                <span class="subtle-note">Clic en "Editar" para modificar rol, estatus o máquinas asignadas</span>
+                <span class="subtle-note">Abre "Editar permisos" para configurar la matriz de menú de cada usuario</span>
             </div>
             <div id="tabla-usuarios" class="cargando">Cargando...</div>
         </div>
@@ -273,6 +306,21 @@ Auth::requireAdmin();
             <div class="form-row"><label>Rol</label><select id="rol"><option value="cliente">Cliente</option><option value="colaborador">Colaborador</option><option value="tecnico_instalador">Técnico instalador (puede activar máquinas)</option><option value="tecnico_soporte">Técnico soporte</option><option value="admin">Administrador (puede activar máquinas)</option></select></div>
             <div class="form-row"><label>Estatus</label><select id="activo"><option value="1">Activo</option><option value="0">Inactivo</option></select></div>
 
+            <div class="form-row completo bloque-permisos">
+                <div class="permisos-toolbar">
+                    <div class="permisos-titulo">
+                        <strong>Matriz detallada de permisos</strong>
+                        <span>Activa cada pantalla por separado; por ejemplo, puede ver “Stock máquinas” sin tener “Alta” ni “Abasto”.</span>
+                    </div>
+                    <div class="permisos-acciones">
+                        <button type="button" class="btn btn-mini" id="permisos-todos">Marcar todos</button>
+                        <button type="button" class="btn btn-mini" id="permisos-ninguno">Quitar todos</button>
+                    </div>
+                </div>
+                <div class="permisos-grid" id="permisos-grid"></div>
+                <div class="permiso-aviso" id="permisos-aviso"></div>
+            </div>
+
             <div class="form-row completo" id="bloque-maquinas">
                 <label>Máquinas visibles</label>
                 <div class="asignacion-toolbar">
@@ -294,6 +342,9 @@ Auth::requireAdmin();
 <script>
 let maquinas = [];
 let seleccionActual = [];
+let catalogoPermisos = [];
+let permisosPredeterminados = {};
+let permisosActuales = [];
 
 document.getElementById('rol').querySelector('option[value="tecnico_instalador"]')?.insertAdjacentHTML(
     'beforebegin',
@@ -311,6 +362,9 @@ async function cargarUsuarios() {
     cont.textContent = 'Cargando...';
     try {
         const json = await obtenerJSON('api/usuarios.php');
+        catalogoPermisos = json.permisos_menu || [];
+        permisosPredeterminados = json.permisos_predeterminados || {};
+        document.getElementById('btn-nuevo').disabled = false;
         document.getElementById('stat-activos').textContent = json.data.filter(u => Number(u.activo)).length;
         document.getElementById('stat-colaboradores').textContent = json.data.filter(u => u.rol !== 'admin').length;
         document.getElementById('stat-admins').textContent = json.data.filter(u => u.rol === 'admin').length;
@@ -327,7 +381,7 @@ async function cargarUsuarios() {
                 <td>${rolNombre(u.rol)}</td>
                 <td>${u.rol === 'admin' ? 'Todas' : (['cliente', 'colaborador'].includes(u.rol) ? u.maquinas_asignadas : 'App técnica')}</td>
                 <td>${Number(u.activo) ? '<span class="badge badge-ok">Activo</span>' : '<span class="badge badge-neutro">Inactivo</span>'}</td>
-                <td><div class="acciones-tabla"><button class="btn btn-editar" data-id="${u.id_usuario}" type="button">Editar</button></div></td>
+                <td><div class="acciones-tabla"><button class="btn btn-editar" data-id="${u.id_usuario}" type="button">Editar permisos</button></div></td>
             </tr>`).join('')}
         </tbody></table>`;
         cont.querySelectorAll('.btn-editar').forEach(btn => btn.addEventListener('click', () => abrirEditar(Number(btn.dataset.id))));
@@ -380,6 +434,57 @@ function renderMaquinas(seleccionadas = []) {
     });
 }
 
+function renderPermisos(seleccionados = permisosActuales) {
+    permisosActuales = [...new Set(seleccionados.map(String))];
+    const rol = document.getElementById('rol').value;
+    const esAdmin = rol === 'admin';
+    if (esAdmin) permisosActuales = catalogoPermisos.map(p => p.clave);
+    else permisosActuales = permisosActuales.filter(clave => !catalogoPermisos.find(p => p.clave === clave)?.solo_admin);
+    const set = new Set(permisosActuales);
+    const grupos = catalogoPermisos.reduce((acc, permiso) => {
+        (acc[permiso.grupo] ||= []).push(permiso);
+        return acc;
+    }, {});
+    document.getElementById('permisos-grid').innerHTML = Object.entries(grupos).map(([grupo, permisos]) => `
+        <section class="permisos-grupo">
+            <div class="permisos-grupo__cabecera">
+                <div class="permisos-grupo__nombre">
+                    <h3>${escapeHtml(grupo)}</h3>
+                    <small>${permisos.filter(p => set.has(p.clave)).length} de ${permisos.length} activadas</small>
+                </div>
+                ${esAdmin || !permisos.some(p => !p.solo_admin) ? '' : `<button type="button" class="btn-grupo" data-grupo="${escapeHtml(grupo)}">${permisos.filter(p => !p.solo_admin).every(p => set.has(p.clave)) ? 'Quitar grupo' : 'Activar grupo'}</button>`}
+            </div>
+            <div class="permisos-lista">
+                ${permisos.map(p => `<label class="check-permiso ${p.solo_admin && !esAdmin ? 'check-permiso--restringido' : ''}">
+                    <span>${escapeHtml(p.etiqueta)}${p.solo_admin && !esAdmin ? ' · solo administrador' : ''}</span>
+                    <span><input type="checkbox" value="${escapeHtml(p.clave)}" ${set.has(p.clave) ? 'checked' : ''} ${(esAdmin || p.solo_admin) ? 'disabled' : ''}><span class="permiso-switch"></span></span>
+                </label>`).join('')}
+            </div>
+        </section>
+    `).join('');
+    document.getElementById('permisos-aviso').textContent = esAdmin
+        ? 'Los administradores siempre conservan acceso completo.'
+        : `${set.size} opcion${set.size === 1 ? '' : 'es'} visible${set.size === 1 ? '' : 's'}.`;
+    document.querySelectorAll('#permisos-grid input').forEach(input => input.addEventListener('change', () => {
+        const clave = input.value;
+        if (input.checked && !permisosActuales.includes(clave)) permisosActuales.push(clave);
+        if (!input.checked) permisosActuales = permisosActuales.filter(item => item !== clave);
+        renderPermisos(permisosActuales);
+    }));
+    document.querySelectorAll('.btn-grupo').forEach(btn => btn.addEventListener('click', () => {
+        const clavesGrupo = catalogoPermisos
+            .filter(p => p.grupo === btn.dataset.grupo && !p.solo_admin)
+            .map(p => p.clave);
+        const todasActivas = clavesGrupo.every(clave => permisosActuales.includes(clave));
+        permisosActuales = todasActivas
+            ? permisosActuales.filter(clave => !clavesGrupo.includes(clave))
+            : [...new Set([...permisosActuales, ...clavesGrupo])];
+        renderPermisos(permisosActuales);
+    }));
+    document.getElementById('permisos-todos').disabled = esAdmin;
+    document.getElementById('permisos-ninguno').disabled = esAdmin;
+}
+
 function limpiar() {
     document.getElementById('form-usuario').reset();
     document.getElementById('id_usuario').value = '';
@@ -387,6 +492,7 @@ function limpiar() {
     document.getElementById('pass-help').textContent = '(requerida al crear)';
     document.getElementById('mensaje').textContent = '';
     renderMaquinas([]);
+    renderPermisos(permisosPredeterminados[document.getElementById('rol').value] || []);
     actualizarBloqueMaquinas();
 }
 
@@ -413,6 +519,7 @@ async function abrirEditar(id) {
     document.getElementById('rol').value = u.rol || 'colaborador';
     document.getElementById('activo').value = Number(u.activo) ? '1' : '0';
     renderMaquinas(u.maquinas || []);
+    renderPermisos(u.permisos_menu || []);
     actualizarBloqueMaquinas();
 }
 
@@ -421,8 +528,15 @@ function cerrar() { document.getElementById('overlay').classList.remove('abierto
 document.getElementById('btn-nuevo').addEventListener('click', abrirCrear);
 document.getElementById('btn-cerrar').addEventListener('click', cerrar);
 document.getElementById('btn-cancelar').addEventListener('click', cerrar);
-document.getElementById('rol').addEventListener('change', actualizarBloqueMaquinas);
+document.getElementById('rol').addEventListener('change', () => {
+    actualizarBloqueMaquinas();
+    renderPermisos(document.getElementById('rol').value === 'admin'
+        ? (permisosPredeterminados.admin || [])
+        : permisosActuales);
+});
 document.getElementById('buscar-maquina').addEventListener('input', () => renderMaquinas(seleccionActual));
+document.getElementById('permisos-todos').addEventListener('click', () => renderPermisos(catalogoPermisos.map(p => p.clave)));
+document.getElementById('permisos-ninguno').addEventListener('click', () => renderPermisos([]));
 
 document.getElementById('form-usuario').addEventListener('submit', async ev => {
     ev.preventDefault();
@@ -438,6 +552,7 @@ document.getElementById('form-usuario').addEventListener('submit', async ev => {
         rol: document.getElementById('rol').value,
         activo: document.getElementById('activo').value === '1',
         maquinas: seleccionActual,
+        permisos_menu: permisosActuales,
     };
     try {
         const res = await fetch('api/usuarios.php', { method:'POST', headers:{ 'Content-Type':'application/json' }, body:JSON.stringify(payload) });

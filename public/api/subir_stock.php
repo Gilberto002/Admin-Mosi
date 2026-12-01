@@ -6,6 +6,7 @@ require_once dirname(__DIR__, 2) . '/config/bootstrap.php';
 use App\Database\Connection;
 use App\Auth\Auth;
 use App\Import\PlanimetriaImportador;
+use App\Import\PlanimetriaHistorial;
 
 // Una carga completa de Excel puede disparar cientos de traspasos reales
 // (cada uno con varias sentencias SQL: FIFO, folio, salida, clon/entrada,
@@ -25,7 +26,8 @@ if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
 }
 
 $idMaquina = filter_input(INPUT_POST, 'id_maquina', FILTER_VALIDATE_INT);
-$usuario = trim((string) ($_POST['usuario'] ?? 'admin'));
+$sesion = Auth::user();
+$usuario = $sesion ? (string) $sesion['email'] : 'admin-web';
 
 if (!$idMaquina) {
     http_response_code(400);
@@ -66,13 +68,22 @@ try {
         $_FILES['excel']['tmp_name'],
         $numeroSerialPrincipal,
         $usuario,
+        Auth::id(),
+        (string) $_FILES['excel']['name'],
         Auth::id()
+    );
+    $archivoGuardado = (new PlanimetriaHistorial($pdo))->guardarArchivo(
+        (int) $resultado['id_carga_planimetria'],
+        (string) $_FILES['excel']['tmp_name'],
+        (string) $_FILES['excel']['name']
     );
 
     echo json_encode([
         'ok' => true,
         'data' => [
             'id_reabastecimiento' => $resultado['id_reabastecimiento'],
+            'id_carga_planimetria'=> $resultado['id_carga_planimetria'],
+            'archivo_guardado'    => $archivoGuardado,
             'filas_leidas'        => $resultado['filas_leidas'],
             'sin_fecha_caducidad' => $resultado['sin_fecha'],
             'sin_carril'          => $resultado['sin_carril'],

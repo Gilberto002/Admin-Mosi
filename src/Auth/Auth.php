@@ -10,6 +10,143 @@ use PDO;
 
 final class Auth
 {
+    /** @var array<string, bool> */
+    private static array $menuPermissionCache = [];
+
+    /**
+     * Catalogo unico de opciones configurables del menu.
+     * La clave se persiste; el grupo y la etiqueta son solo de presentacion.
+     */
+    public static function menuCatalog(): array
+    {
+        return [
+            ['clave' => 'dashboard', 'grupo' => 'General', 'etiqueta' => 'Dashboard'],
+            ['clave' => 'maquinas_alta', 'grupo' => 'Maquinas', 'etiqueta' => 'Alta de maquinas'],
+            ['clave' => 'maquinas_stock', 'grupo' => 'Maquinas', 'etiqueta' => 'Stock maquinas'],
+            ['clave' => 'maquinas_abasto', 'grupo' => 'Maquinas', 'etiqueta' => 'Abasto por maquina'],
+            ['clave' => 'maquinas_concentrado', 'grupo' => 'Maquinas', 'etiqueta' => 'Concentrado general'],
+            ['clave' => 'maquinas_planeacion', 'grupo' => 'Maquinas', 'etiqueta' => 'Planeacion'],
+            ['clave' => 'maquinas_reportes', 'grupo' => 'Maquinas', 'etiqueta' => 'Reportes'],
+            ['clave' => 'mosi_operacion', 'grupo' => 'MOSI', 'etiqueta' => 'Operacion y llamadas'],
+            ['clave' => 'mosi_colaboradores', 'grupo' => 'MOSI', 'etiqueta' => 'Colaboradores SYBI'],
+            ['clave' => 'mosi_modulos', 'grupo' => 'MOSI', 'etiqueta' => 'Modulos MOSI'],
+            ['clave' => 'mosi_actualizaciones', 'grupo' => 'MOSI', 'etiqueta' => 'Actualizaciones MOSI'],
+            ['clave' => 'logistica_abastecimiento', 'grupo' => 'Logistica', 'etiqueta' => 'Abastecimiento'],
+            ['clave' => 'logistica_distribucion', 'grupo' => 'Logistica', 'etiqueta' => 'Distribucion maquinas'],
+            ['clave' => 'mantenimiento', 'grupo' => 'Mantenimiento', 'etiqueta' => 'Mantenimientos'],
+            ['clave' => 'inventario', 'grupo' => 'Mantenimiento', 'etiqueta' => 'Inventario'],
+            ['clave' => 'farmacia_recetas', 'grupo' => 'Farmacia', 'etiqueta' => 'Recetas'],
+            ['clave' => 'farmacia_pruebas', 'grupo' => 'Farmacia', 'etiqueta' => 'Pruebas recetas'],
+            ['clave' => 'farmacia_carrito', 'grupo' => 'Farmacia', 'etiqueta' => 'Carrito'],
+            ['clave' => 'farmacia_productos', 'grupo' => 'Farmacia', 'etiqueta' => 'Productos'],
+            ['clave' => 'farmacia_caducos', 'grupo' => 'Farmacia', 'etiqueta' => 'Caducos'],
+            ['clave' => 'farmacia_resurtir', 'grupo' => 'Farmacia', 'etiqueta' => 'Resurtir'],
+            ['clave' => 'farmacia_pedidos', 'grupo' => 'Farmacia', 'etiqueta' => 'Pedidos'],
+            ['clave' => 'admin_estadisticas', 'grupo' => 'Administracion', 'etiqueta' => 'Estadisticas'],
+            ['clave' => 'admin_actualizaciones', 'grupo' => 'Administracion', 'etiqueta' => 'Actualizaciones vending'],
+            ['clave' => 'admin_tecnicos', 'grupo' => 'Administracion', 'etiqueta' => 'Tecnicos app'],
+            ['clave' => 'admin_usuarios', 'grupo' => 'Administracion', 'etiqueta' => 'Usuarios y permisos'],
+        ];
+    }
+
+    public static function canViewMenu(string $clave): bool
+    {
+        $usuario = self::user();
+        if (!$usuario) return false;
+        if (self::isAdmin()) return true;
+
+        if (array_key_exists($clave, self::$menuPermissionCache)) {
+            return self::$menuPermissionCache[$clave];
+        }
+
+        try {
+            $stmt = Connection::get()->prepare(
+                'SELECT permitido FROM vendingm.usuarios_permisos_menu WHERE id_usuario = :id AND clave_menu = :clave'
+            );
+            $stmt->execute(['id' => (int) $usuario['id_usuario'], 'clave' => $clave]);
+            $valor = $stmt->fetchColumn();
+            if ($valor !== false) {
+                return self::$menuPermissionCache[$clave] = (bool) $valor;
+            }
+        } catch (\Throwable) {
+            // Instalaciones aun no migradas conservan el comportamiento anterior.
+        }
+
+        return self::$menuPermissionCache[$clave] = self::legacyMenuPermission($clave);
+    }
+
+    public static function defaultMenuPermissions(string $rol, ?int $idUsuario = null): array
+    {
+        $todas = array_column(self::menuCatalog(), 'clave');
+        if ($rol === 'admin') return $todas;
+        if (in_array($rol, ['medico', 'psicologo', 'nutriologo'], true)) {
+            return ['mosi_operacion', 'mosi_modulos'];
+        }
+        if ($idUsuario === 3) return ['dashboard', 'maquinas_alta'];
+
+        return [
+            'dashboard', 'maquinas_alta', 'maquinas_stock', 'maquinas_concentrado',
+            'maquinas_planeacion', 'maquinas_reportes', 'mosi_operacion',
+            'mosi_modulos', 'logistica_abastecimiento',
+            'logistica_distribucion', 'mantenimiento', 'inventario', 'farmacia_recetas',
+        ];
+    }
+
+    private static function legacyMenuPermission(string $clave): bool
+    {
+        $usuario = self::user();
+        return in_array($clave, self::defaultMenuPermissions(
+            (string) ($usuario['rol'] ?? ''),
+            isset($usuario['id_usuario']) ? (int) $usuario['id_usuario'] : null
+        ), true);
+    }
+
+    /** Impide abrir por URL una pantalla que fue retirada del menu del usuario. */
+    public static function enforceCurrentPageMenuPermission(): void
+    {
+        if (!self::user() || self::isAdmin()) return;
+
+        $pagina = basename((string) ($_SERVER['SCRIPT_NAME'] ?? ''));
+        $mapa = [
+            'dashboard.php' => 'dashboard',
+            'admin.php' => 'maquinas_alta',
+            'stock_maquinas.php' => 'maquinas_stock',
+            'abasto_maquinas.php' => 'maquinas_abasto',
+            'concentrado_general.php' => 'maquinas_concentrado',
+            'planeacion.php' => 'maquinas_planeacion',
+            'reportes.php' => 'maquinas_reportes',
+            'mosi_operacion.php' => 'mosi_operacion',
+            'mosi_colaboradores.php' => 'mosi_colaboradores',
+            'telemedicina.php' => 'mosi_modulos',
+            'abastecimiento.php' => 'logistica_abastecimiento',
+            'distribucion.php' => 'logistica_distribucion',
+            'mantenimiento.php' => 'mantenimiento',
+            'inventario.php' => 'inventario',
+            'receta_nueva.php' => 'farmacia_recetas',
+            'recetas_pruebas.php' => 'farmacia_pruebas',
+            'carrito.php' => 'farmacia_carrito',
+            'productos.php' => 'farmacia_productos',
+            'vencimientos.php' => 'farmacia_caducos',
+            'resurtir.php' => 'farmacia_resurtir',
+            'pedidos.php' => 'farmacia_pedidos',
+            'estadisticas.php' => 'admin_estadisticas',
+            'tecnicos_android.php' => 'admin_tecnicos',
+            'usuarios.php' => 'admin_usuarios',
+        ];
+        if ($pagina === 'actualizaciones_app.php' || $pagina === 'actualizaciones_app_bitacora.php') {
+            $mapa[$pagina] = (string) ($_GET['canal_app'] ?? '') === 'mosi'
+                ? 'mosi_actualizaciones'
+                : 'admin_actualizaciones';
+        }
+
+        $clave = $mapa[$pagina] ?? null;
+        if ($clave === null || self::canViewMenu($clave)) return;
+
+        http_response_code(403);
+        echo 'No tienes permiso para ver esta seccion.';
+        exit;
+    }
+
     public static function start(): void
     {
         if (session_status() !== PHP_SESSION_ACTIVE) {
@@ -51,7 +188,27 @@ final class Auth
     {
         if (self::isCliente()) return 'cliente_dashboard.php';
         if (self::isClinico()) return 'personal_clinico.php';
-        return 'dashboard.php';
+        if (self::isAdmin()) return 'dashboard.php';
+
+        $rutas = [
+            'dashboard' => 'dashboard.php',
+            'maquinas_alta' => 'admin.php',
+            'maquinas_stock' => 'stock_maquinas.php',
+            'maquinas_concentrado' => 'concentrado_general.php',
+            'maquinas_planeacion' => 'planeacion.php',
+            'maquinas_reportes' => 'reportes.php',
+            'mosi_operacion' => 'mosi_operacion.php',
+            'mosi_modulos' => 'telemedicina.php',
+            'logistica_abastecimiento' => 'abastecimiento.php',
+            'logistica_distribucion' => 'distribucion.php',
+            'mantenimiento' => 'mantenimiento.php',
+            'inventario' => 'inventario.php',
+            'farmacia_recetas' => 'receta_nueva.php',
+        ];
+        foreach ($rutas as $clave => $ruta) {
+            if (self::canViewMenu($clave)) return $ruta;
+        }
+        return 'ayuda.php';
     }
 
     public static function requireCliente(): void

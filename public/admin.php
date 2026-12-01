@@ -323,6 +323,25 @@ Auth::requireLogin();
         .resultado-importacion .resumen-ok { color: var(--petroleo); font-weight: 600; }
         .resultado-importacion ul { margin: 0; padding-left: 18px; max-height: 140px; overflow-y: auto; }
         .resultado-importacion .mono { font-family: 'JetBrains Mono', monospace; font-size: 11.5px; color: var(--texto); }
+        .planimetria-auditoria { display:none; border:1px solid var(--linea); border-radius:10px; padding:13px; background:var(--bg); }
+        .planimetria-auditoria.visible { display:block; }
+        .planimetria-auditoria__cabecera { display:flex; justify-content:space-between; align-items:flex-start; gap:12px; margin-bottom:10px; }
+        .planimetria-auditoria__cabecera strong { display:block; color:var(--texto); font-size:13px; }
+        .planimetria-auditoria__meta { color:var(--texto-tenue); font-size:11.5px; margin-top:3px; line-height:1.5; }
+        .planimetria-descargar { color:var(--petroleo); font-size:11.5px; text-decoration:none; white-space:nowrap; }
+        .comparacion-resumen { display:flex; flex-wrap:wrap; gap:6px; margin:10px 0; }
+        .comparacion-chip { padding:4px 8px; border-radius:999px; font-size:10.5px; font-weight:700; background:rgba(255,255,255,.05); color:var(--texto-suave); }
+        .comparacion-chip.alerta { color:var(--ambar); background:var(--ambar-wash); }
+        .comparacion-chip.critico { color:var(--critico); background:var(--critico-wash); }
+        .comparacion-tabla-wrap { max-height:260px; overflow:auto; border:1px solid var(--linea-suave); border-radius:8px; }
+        .comparacion-tabla { width:100%; border-collapse:collapse; font-size:10.5px; }
+        .comparacion-tabla th, .comparacion-tabla td { padding:7px 8px; border-bottom:1px solid var(--linea-suave); text-align:left; white-space:nowrap; }
+        .comparacion-tabla th { position:sticky; top:0; background:var(--bg-elevada-2); color:var(--texto-tenue); z-index:1; }
+        .comparacion-tabla td.producto { max-width:210px; overflow:hidden; text-overflow:ellipsis; }
+        .estado-diferencia { font-weight:700; }
+        .estado-diferencia.ok { color:var(--petroleo); }
+        .estado-diferencia.warn { color:var(--ambar); }
+        .estado-diferencia.error { color:var(--critico); }
 
         @media (max-width: 1100px) { .tira-stats { grid-template-columns: repeat(3, 1fr); } }
         @media (max-width: 760px) {
@@ -583,6 +602,7 @@ Auth::requireLogin();
                     <label>Máquina principal (maestra)</label>
                     <select id="stock-id_maquina" required></select>
                 </div>
+                <div class="planimetria-auditoria" id="planimetria-auditoria"></div>
                 <div class="stock-guia">
                     <strong>Orden de carga:</strong> 1. Descarga la plantilla, 2. captura una fila por producto/lote/carril, 3. elige la máquina maestra y 4. importa el archivo.
                     <br>Usa cabina 1 para la maestra y cabina 2 para la esclava.
@@ -1147,6 +1167,64 @@ Auth::requireLogin();
     const stockSelectMaquina = document.getElementById('stock-id_maquina');
     const stockDropzone = document.getElementById('stock-dropzone');
     const stockInputArchivo = document.getElementById('stock-archivo');
+    const planimetriaAuditoria = document.getElementById('planimetria-auditoria');
+
+    function etiquetaEstadoComparacion(estado) {
+        return {
+            sin_cambio: ['Coincide', 'ok'],
+            faltante: ['Faltante', 'error'],
+            sobrante: ['Sobrante', 'warn'],
+            producto_distinto: ['Producto distinto', 'error'],
+            fuera_planimetria: ['Fuera de planimetría', 'warn'],
+        }[estado] || [estado, 'warn'];
+    }
+
+    async function cargarComparacionPlanimetria() {
+        const serie = stockSelectMaquina.value;
+        if (!serie) {
+            planimetriaAuditoria.className = 'planimetria-auditoria';
+            planimetriaAuditoria.innerHTML = '';
+            return;
+        }
+        planimetriaAuditoria.className = 'planimetria-auditoria visible';
+        planimetriaAuditoria.innerHTML = '<div class="cargando" style="padding:12px;">Consultando última planimetría…</div>';
+        try {
+            const json = await obtenerJSON(`api/planimetria_comparacion.php?numero_serie=${encodeURIComponent(serie)}`);
+            const data = json.data;
+            if (!data.carga) {
+                planimetriaAuditoria.innerHTML = '<strong>Sin planimetría registrada</strong><div class="planimetria-auditoria__meta">La primera importación quedará guardada aquí con archivo, usuario, fecha y detalle por carril.</div>';
+                return;
+            }
+            const c = data.carga;
+            const r = data.resumen;
+            const filas = data.detalle || [];
+            planimetriaAuditoria.innerHTML = `
+                <div class="planimetria-auditoria__cabecera">
+                    <div>
+                        <strong>Última planimetría: ${escapeHtml(c.nombre_archivo_original)}</strong>
+                        <div class="planimetria-auditoria__meta">Cargada por ${escapeHtml(c.cargado_por)} · ${escapeHtml(new Date(String(c.fecha_carga).replace(' ', 'T')).toLocaleString('es-MX'))}<br>${escapeHtml(String(c.filas_leidas))} filas · ${escapeHtml(String(c.cantidad_esperada))} piezas esperadas</div>
+                    </div>
+                    ${c.archivo_disponible ? `<a class="planimetria-descargar" href="api/planimetria_descargar.php?id_carga=${c.id_carga}">Descargar original</a>` : ''}
+                </div>
+                <div class="comparacion-resumen">
+                    <span class="comparacion-chip">${r.sin_cambio} coinciden</span>
+                    <span class="comparacion-chip critico">${r.faltante} faltantes</span>
+                    <span class="comparacion-chip alerta">${r.sobrante} sobrantes</span>
+                    <span class="comparacion-chip critico">${r.producto_distinto} producto distinto</span>
+                    <span class="comparacion-chip alerta">${r.fuera_planimetria} fuera de planimetría</span>
+                </div>
+                <div class="comparacion-tabla-wrap">
+                    <table class="comparacion-tabla"><thead><tr><th>Máquina</th><th>Carril</th><th>Producto esperado</th><th>Producto actual</th><th>Esperado</th><th>Actual</th><th>Diferencia</th><th>Estado</th></tr></thead><tbody>
+                    ${filas.map(f => {
+                        const [etiqueta, clase] = etiquetaEstadoComparacion(f.estado);
+                        return `<tr><td class="mono">${escapeHtml(f.numero_serie)}</td><td class="mono">${escapeHtml(String(f.numero_carril))}</td><td class="producto" title="${escapeHtml(f.producto_esperado || '')}">${escapeHtml(f.producto_esperado || '—')}</td><td class="producto" title="${escapeHtml(f.producto_actual || '')}">${escapeHtml(f.producto_actual || '—')}</td><td>${escapeHtml(String(f.cantidad_esperada))}</td><td>${escapeHtml(String(f.cantidad_actual))}</td><td>${f.diferencia > 0 ? '+' : ''}${escapeHtml(String(f.diferencia))}</td><td class="estado-diferencia ${clase}">${etiqueta}</td></tr>`;
+                    }).join('')}
+                    </tbody></table>
+                </div>`;
+        } catch (e) {
+            planimetriaAuditoria.innerHTML = `<div class="modal-mensaje error">${escapeHtml(e.message || 'No se pudo consultar el historial.')}</div>`;
+        }
+    }
 
     // ------------------------------------------------------------------
     // Modal generico de aviso: rojo (Excel invalido) / amarillo (capacidad
@@ -1273,6 +1351,8 @@ Auth::requireLogin();
         stockMensaje.textContent = '';
         stockMensaje.className = 'modal-mensaje';
         stockInputArchivo.value = '';
+        planimetriaAuditoria.className = 'planimetria-auditoria';
+        planimetriaAuditoria.innerHTML = '';
     }
 
     function abrirModalStock() {
@@ -1286,6 +1366,7 @@ Auth::requireLogin();
     document.getElementById('stock-cerrar').addEventListener('click', cerrarModalStock);
     document.getElementById('stock-cancelar').addEventListener('click', cerrarModalStock);
     overlayStock.addEventListener('click', (ev) => { if (ev.target === overlayStock) cerrarModalStock(); });
+    stockSelectMaquina.addEventListener('change', cargarComparacionPlanimetria);
 
     const overlayImportar = document.getElementById('overlay-importar-maquinas');
     const formImportar = document.getElementById('form-importar-maquinas');
@@ -1398,6 +1479,7 @@ Auth::requireLogin();
             `;
             await cargar();
             await cargarStats();
+            await cargarComparacionPlanimetria();
         } catch (e) {
             stockMensaje.textContent = e.message || 'No se pudo vaciar el stock.';
             stockMensaje.className = 'modal-mensaje error';
@@ -1410,6 +1492,8 @@ Auth::requireLogin();
     function renderResultadoStock(data) {
         const partes = [];
         partes.push(`<div class="resumen-ok">Importación completa: ${data.filas_leidas} fila(s) leídas del Excel.</div>`);
+        partes.push(`<div>Historial de planimetría: <span class="mono">#${escapeHtml(String(data.id_carga_planimetria || ''))}</span>${data.archivo_guardado ? ' · archivo original guardado' : ''}</div>`);
+        if (data.advertencia_archivo) partes.push(`<div style="color:var(--ambar);">${escapeHtml(data.advertencia_archivo)}</div>`);
         partes.push(`<div>id_reabastecimiento: <span class="mono">${data.id_reabastecimiento}</span></div>`);
         partes.push(`<div>Máquina principal: <span class="mono">id_maquina=${data.id_maquina_principal}</span>${data.id_maquina_esclava ? ` · Esclava: <span class="mono">id_maquina=${data.id_maquina_esclava}</span>` : ' · Sin esclava configurada'}</div>`);
 
@@ -1489,6 +1573,7 @@ Auth::requireLogin();
 
             stockMensaje.textContent = '';
             renderResultadoStock(json.data);
+            await cargarComparacionPlanimetria();
             if (json.data.capacidad_pendiente && json.data.capacidad_pendiente.length) {
                 mostrarAvisoCapacidadPendiente(json.data.capacidad_pendiente);
             }

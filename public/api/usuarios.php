@@ -11,7 +11,24 @@ header('Content-Type: application/json; charset=utf-8');
 
 $pdo = Connection::get();
 asegurarRolesTecnicos($pdo);
+asegurarPermisosMenu($pdo);
 $method = $_SERVER['REQUEST_METHOD'];
+$catalogoPermisos = Auth::menuCatalog();
+$clavesPermisos = array_column($catalogoPermisos, 'clave');
+$clavesSoloAdmin = [
+    'maquinas_abasto', 'mosi_colaboradores', 'mosi_actualizaciones',
+    'farmacia_pruebas', 'farmacia_carrito', 'farmacia_productos',
+    'farmacia_caducos', 'farmacia_resurtir', 'farmacia_pedidos',
+    'admin_estadisticas', 'admin_actualizaciones', 'admin_tecnicos', 'admin_usuarios',
+];
+foreach ($catalogoPermisos as &$permisoCatalogo) {
+    $permisoCatalogo['solo_admin'] = in_array($permisoCatalogo['clave'], $clavesSoloAdmin, true);
+}
+unset($permisoCatalogo);
+$permisosPredeterminados = [];
+foreach (['admin', 'cliente', 'colaborador', 'medico', 'psicologo', 'nutriologo', 'tecnico_instalador', 'tecnico_soporte'] as $rolCatalogo) {
+    $permisosPredeterminados[$rolCatalogo] = Auth::defaultMenuPermissions($rolCatalogo);
+}
 
 try {
     if ($method === 'GET') {
@@ -35,7 +52,25 @@ try {
             $stmtM->execute(['id' => $id]);
             $usuario['maquinas'] = array_map('intval', $stmtM->fetchAll(PDO::FETCH_COLUMN));
 
-            echo json_encode(['ok' => true, 'data' => $usuario], JSON_UNESCAPED_UNICODE);
+            $stmtP = $pdo->prepare(
+                'SELECT clave_menu FROM vendingm.usuarios_permisos_menu WHERE id_usuario = :id AND permitido = 1'
+            );
+            $stmtP->execute(['id' => $id]);
+            $permisosGuardados = $stmtP->fetchAll(PDO::FETCH_COLUMN);
+            $stmtConfigurado = $pdo->prepare(
+                'SELECT COUNT(*) FROM vendingm.usuarios_permisos_menu WHERE id_usuario = :id'
+            );
+            $stmtConfigurado->execute(['id' => $id]);
+            $usuario['permisos_menu'] = (int) $stmtConfigurado->fetchColumn() > 0
+                ? array_values(array_intersect($clavesPermisos, $permisosGuardados))
+                : Auth::defaultMenuPermissions((string) $usuario['rol'], (int) $usuario['id_usuario']);
+
+            echo json_encode([
+                'ok' => true,
+                'data' => $usuario,
+                'permisos_menu' => $catalogoPermisos,
+                'permisos_predeterminados' => $permisosPredeterminados,
+            ], JSON_UNESCAPED_UNICODE);
             exit;
         }
 
@@ -47,7 +82,12 @@ try {
              GROUP BY u.id_usuario, u.nombre, u.apellido, u.email, u.rol, u.activo, u.ultimo_acceso
              ORDER BY u.nombre, u.apellido"
         );
-        echo json_encode(['ok' => true, 'data' => $stmt->fetchAll(PDO::FETCH_ASSOC)], JSON_UNESCAPED_UNICODE);
+        echo json_encode([
+            'ok' => true,
+            'data' => $stmt->fetchAll(PDO::FETCH_ASSOC),
+            'permisos_menu' => $catalogoPermisos,
+            'permisos_predeterminados' => $permisosPredeterminados,
+        ], JSON_UNESCAPED_UNICODE);
         exit;
     }
 
@@ -70,6 +110,11 @@ try {
     $rol = (string) ($body['rol'] ?? 'colaborador');
     $activo = !empty($body['activo']) ? 1 : 0;
     $maquinas = array_values(array_unique(array_map('intval', $body['maquinas'] ?? [])));
+    $permisosMenuRecibidos = is_array($body['permisos_menu'] ?? null) ? $body['permisos_menu'] : [];
+    $permisosMenu = array_values(array_intersect(
+        $clavesPermisos,
+        array_unique(array_map('strval', $permisosMenuRecibidos))
+    ));
 
     $errores = [];
     if ($nombre === '') $errores[] = 'nombre es obligatorio';
@@ -147,6 +192,20 @@ try {
         }
     }
 
+    $pdo->prepare('DELETE FROM vendingm.usuarios_permisos_menu WHERE id_usuario = :id')->execute(['id' => $id]);
+    $permitidos = array_fill_keys($rol === 'admin' ? $clavesPermisos : $permisosMenu, true);
+    $stmtP = $pdo->prepare(
+        'INSERT INTO vendingm.usuarios_permisos_menu (id_usuario, clave_menu, permitido)
+         VALUES (:id_usuario, :clave, :permitido)'
+    );
+    foreach ($clavesPermisos as $clave) {
+        $stmtP->execute([
+            'id_usuario' => $id,
+            'clave' => $clave,
+            'permitido' => isset($permitidos[$clave]) ? 1 : 0,
+        ]);
+    }
+
     $pdo->commit();
     echo json_encode(['ok' => true, 'data' => ['id_usuario' => $id, 'accion' => $accion]], JSON_UNESCAPED_UNICODE);
 } catch (\Throwable $e) {
@@ -178,5 +237,23 @@ function asegurarRolesTecnicos(PDO $pdo): void
             ALTER TABLE vendingm.usuarios
             ADD CONSTRAINT CK_usuarios_rol
             CHECK (rol IN ('admin', 'cliente', 'colaborador', 'medico', 'psicologo', 'nutriologo', 'tecnico_instalador', 'tecnico_soporte'));
+    ");
+}
+
+function asegurarPermisosMenu(PDO $pdo): void
+{
+    $pdo->exec("
+        IF OBJECT_ID('vendingm.usuarios_permisos_menu', 'U') IS NULL
+        BEGIN
+            CREATE TABLE vendingm.usuarios_permisos_menu (
+                id_usuario INT NOT NULL,
+                clave_menu NVARCHAR(80) NOT NULL,
+                permitido BIT NOT NULL CONSTRAINT DF_usuarios_permisos_menu_permitido DEFAULT 1,
+                fecha_actualizacion DATETIME2(0) NOT NULL CONSTRAINT DF_usuarios_permisos_menu_fecha DEFAULT SYSDATETIME(),
+                CONSTRAINT PK_usuarios_permisos_menu PRIMARY KEY (id_usuario, clave_menu),
+                CONSTRAINT FK_usuarios_permisos_menu_usuario FOREIGN KEY (id_usuario)
+                    REFERENCES vendingm.usuarios(id_usuario) ON DELETE CASCADE
+            );
+        END;
     ");
 }

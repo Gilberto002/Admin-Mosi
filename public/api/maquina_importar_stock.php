@@ -9,6 +9,7 @@ require_once dirname(__DIR__, 2) . '/config/bootstrap.php';
 use App\Database\Connection;
 use App\Auth\Auth;
 use App\Import\PlanimetriaImportador;
+use App\Import\PlanimetriaHistorial;
 
 // Una carga completa de Excel puede disparar cientos de traspasos reales
 // (cada uno con varias sentencias SQL: FIFO, folio, salida, clon/entrada,
@@ -64,7 +65,23 @@ $idOperador = Auth::id();
 try {
     $pdo        = Connection::get();
     $importador = new PlanimetriaImportador($pdo);
-    $resultado  = $importador->importar($rutaTemp, $numeroSerial, $usuario, $idOperador);
+    $resultado  = $importador->importar(
+        $rutaTemp,
+        $numeroSerial,
+        $usuario,
+        $idOperador,
+        (string) $archivo['name'],
+        Auth::id()
+    );
+    $archivoGuardado = (new PlanimetriaHistorial($pdo))->guardarArchivo(
+        (int) $resultado['id_carga_planimetria'],
+        $rutaTemp,
+        (string) $archivo['name']
+    );
+    $resultado['archivo_guardado'] = $archivoGuardado;
+    if (!$archivoGuardado) {
+        $resultado['advertencia_archivo'] = 'La carga quedó registrada, pero no se pudo conservar la copia física del Excel.';
+    }
 
     echo json_encode(['ok' => true, 'data' => $resultado]);
 } catch (\PDOException $e) {
