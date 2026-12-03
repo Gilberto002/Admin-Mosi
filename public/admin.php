@@ -279,6 +279,9 @@ Auth::requireLogin();
         .aviso-lista-carriles button[data-accion="autorizar"] { background: var(--critico); color: #3A0A10; }
         .aviso-lista-carriles button[data-accion="descartar"] { background: var(--petroleo); color: #06201F; }
         .aviso-lista-carriles button:disabled { opacity: .5; cursor: default; }
+        .folios-traspaso { margin-top: 10px; }
+        .folios-traspaso summary { cursor: pointer; color: var(--texto-suave); font-size: 12px; }
+        .folios-traspaso ul { max-height: 200px; overflow-y: auto; }
         .btn-ver-pendientes { font-family: inherit; border: 1px solid var(--ambar); color: var(--ambar); background: var(--ambar-wash); border-radius: 6px; padding: 6px 12px; font-size: 12px; font-weight: 600; cursor: pointer; }
         .aviso-lista-carriles li.resuelta { opacity: .65; }
         .aviso-fila-estado { font-weight: 700; flex-shrink: 0; }
@@ -1657,6 +1660,28 @@ Auth::requireLogin();
         partes.push(`<div>Historial de planimetría: <span class="mono">#${escapeHtml(String(data.id_carga_planimetria || ''))}</span>${data.archivo_guardado ? ' · archivo original guardado' : ''}</div>`);
         if (data.advertencia_archivo) partes.push(`<div style="color:var(--ambar);">${escapeHtml(data.advertencia_archivo)}</div>`);
         partes.push(`<div>id_reabastecimiento: <span class="mono">${data.id_reabastecimiento}</span></div>`);
+
+        // Folios del ERP. Antes no se enseñaban en ningun sitio: el traspaso
+        // quedaba hecho pero su numero se perdia, y como el modulo de
+        // Pedidos/CEDIS no lista estos folios (filtra por id_PedidoCedis1, y
+        // una planimetria no nace de un pedido), la carga parecia no haber
+        // movido nada en el ERP. El detalle completo esta en
+        // reportes.php -> "Traspasos al ERP".
+        const folios = data.folios_traspaso || [];
+        if (folios.length) {
+            const unicos = [...new Set(folios.map(f => f.folio))];
+            const incompletos = folios.filter(f => f.completo === false).length;
+            partes.push(`<div>Traspasos en el ERP:
+                <span class="mono">${unicos.slice(0, 12).map(escapeHtml).join(', ')}</span>${unicos.length > 12 ? ` y ${unicos.length - 12} mas` : ''}
+                · ${unicos.length} folio(s)${incompletos ? ` · ${incompletos} parcial(es) por falta de existencia` : ''}
+                · <a href="reportes.php?tipo=traspasos_erp" target="_blank">ver detalle</a></div>`);
+            partes.push(`<details class="folios-traspaso">
+                <summary>Ver los ${folios.length} movimiento(s) con su folio</summary>
+                <ul>${folios.map(f => `<li>folio <span class="mono">${escapeHtml(String(f.folio))}</span> · carril=${escapeHtml(String(f.numero_carril))} producto_id=${escapeHtml(String(f.id_producto))} · ${escapeHtml(String(f.cantidad))} pieza(s)${f.completo === false ? ' <strong>(parcial)</strong>' : ''}</li>`).join('')}</ul>
+            </details>`);
+        } else {
+            partes.push(`<div style="color:var(--ambar);">Esta carga no generó ningún traspaso en el ERP.</div>`);
+        }
         partes.push(`<div>Máquina principal: <span class="mono">id_maquina=${data.id_maquina_principal}</span>${data.id_maquina_esclava ? ` · Esclava: <span class="mono">id_maquina=${data.id_maquina_esclava}</span>` : ' · Sin esclava configurada'}</div>`);
 
         const bloque = (titulo, items, render) => {

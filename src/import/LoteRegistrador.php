@@ -62,6 +62,22 @@ final class LoteRegistrador
      */
     private array $carrilLleno = [];
 
+    /**
+     * Folios de traspaso del ERP (tbl_ReporteTraspasoSucursalSucursal) que
+     * genero esta carga, uno por lote movido.
+     *
+     * Hasta 2026-12-03 el folio que devuelve TraspasoService::cargarStockFisico()
+     * se descartaba: el traspaso quedaba registrado en el ERP pero su numero no
+     * aparecia por ningun lado, ni en la respuesta de la carga ni en pantalla.
+     * Como ademas ninguna pantalla del modulo de Pedidos/CEDIS lista estos
+     * folios -- todas filtran por id_PedidoCedis1, y una carga de planimetria no
+     * nace de un pedido --, el movimiento era invisible de principio a fin y se
+     * leia como que el traspaso no se habia hecho.
+     *
+     * @var list<array{folio:int, numero_carril:int|string, id_producto:int, cantidad:int, completo:bool}>
+     */
+    private array $foliosTraspaso = [];
+
     public function __construct(private PDO $pdo) {}
 
     /**
@@ -89,6 +105,14 @@ final class LoteRegistrador
     }
 
     /**
+     * @return list<array{folio:int, numero_carril:int|string, id_producto:int, cantidad:int, completo:bool}>
+     */
+    public function obtenerFoliosTraspaso(): array
+    {
+        return $this->foliosTraspaso;
+    }
+
+    /**
      * Registra cada lote en vendingm.lotes/carriles como un traspaso real
      * desde $idSucursalOrigen (App\Vending\TraspasoService), no como un
      * reabastecimiento "de la nada" -- cierra la brecha de trazabilidad que
@@ -110,6 +134,7 @@ final class LoteRegistrador
         $this->capacidadAjustada = [];
         $this->capacidadPendiente = [];
         $this->carrilLleno = [];
+        $this->foliosTraspaso = [];
         $sinTraspaso = [];
 
         foreach ($lotes as $l) {
@@ -280,6 +305,19 @@ final class LoteRegistrador
                 $this->pdo, $idProductoAlmacen, $cantidadSolicitada, $idSucursalOrigen, $idOperador,
                 "Carga Excel: maquina {$idMaquina}, carril {$l['numero_carril']}, reabastecimiento {$idReabastecimiento}"
             );
+
+            // El folio se guarda aunque el traspaso haya quedado incompleto:
+            // el movimiento parcial existe en el ERP y tiene que poder
+            // rastrearse igual.
+            if (!empty($resultado['id_traspaso'])) {
+                $this->foliosTraspaso[] = [
+                    'folio'         => (int) $resultado['id_traspaso'],
+                    'numero_carril' => $l['numero_carril'],
+                    'id_producto'   => (int) $l['id_producto'],
+                    'cantidad'      => (int) $resultado['cantidad_movida'],
+                    'completo'      => (bool) $resultado['completo'],
+                ];
+            }
 
             $cantidadACargar = $resultado['cantidad_movida'];
             if ($cantidadACargar <= 0) {

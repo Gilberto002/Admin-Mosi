@@ -32,6 +32,7 @@ final class PlanimetriaImportador
      *   sin_fecha:array,
      *   sin_carril:array,
      *   sin_traspaso:array,
+     *   folios_traspaso:array,
      *   errores:array
      * }
      */
@@ -168,6 +169,7 @@ final class PlanimetriaImportador
             $capacidadAjustada = [];
             $capacidadPendiente = [];
             $carrilLleno = [];
+            $foliosTraspaso = [];
 
             foreach ([1 => $idMaquinaPrincipal, 2 => $idMaquinaEsclava] as $cabina => $idMaquina) {
                 if ($idMaquina === null) {
@@ -191,6 +193,7 @@ final class PlanimetriaImportador
                 $capacidadAjustada = array_merge($capacidadAjustada, $registrador->obtenerCapacidadAjustada());
                 $capacidadPendiente = array_merge($capacidadPendiente, $registrador->obtenerCapacidadPendiente());
                 $carrilLleno = array_merge($carrilLleno, $registrador->obtenerCarrilLleno());
+                $foliosTraspaso = array_merge($foliosTraspaso, $registrador->obtenerFoliosTraspaso());
 
                 $sinFecha = array_merge($sinFecha, $sinFechaC);
                 $sinCarril = array_merge($sinCarril, $sinCarrilC);
@@ -259,6 +262,9 @@ final class PlanimetriaImportador
             'capacidad_ajustada'   => $capacidadAjustada,
             'capacidad_pendiente'  => $capacidadPendiente,
             'carril_lleno'         => $carrilLleno,
+            // Folios del ERP generados por esta carga -- ver
+            // LoteRegistrador::$foliosTraspaso.
+            'folios_traspaso'      => $foliosTraspaso,
             'errores'              => $errores,
         ];
     }

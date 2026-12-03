@@ -226,6 +226,95 @@ try {
         exit;
     }
 
+
+    if ($tipo === 'traspasos_erp') {
+        /* Traspasos reales en el ERP generados por las maquinas.
+           Por que hace falta este reporte: TraspasoService::abrirTraspaso()
+           escribe en tbl_ReporteTraspasoSucursalSucursal solo origen, destino y
+           operador -- nunca id_PedidoCedis1, porque una carga de planimetria no
+           nace de un pedido. Y todas las pantallas del modulo de Pedidos/CEDIS
+           del sistema legado listan los traspasos filtrando justo por esa
+           columna (ver system/Farmacia/Pedidos/class.Pedidos.php, que incluso
+           anade "AND id_PedidoCedis1 != ''"), asi que estos folios no aparecen
+           en ninguna. No es un filtro de mas: en esa mitad del ERP un traspaso
+           entre sucursales solo existe como el cumplimiento de un pedido --
+           recibeTraspasoSC.php exige el pedido, lee su estatus y lo cierra al
+           recibir. Aqui se listan por lo que realmente los identifica: que una
+           de las dos puntas sea una sucursal virtual de vending
+           (cat_SucursalClinica.id_SucursalOrigenVending).
+           Incluye las dos direcciones: carga a la maquina (motivo 16/20),
+           correccion o vaciado (19) y devolucion por vencimiento (18). */
+        $cond = ['(so.id_SucursalOrigenVending IS NOT NULL OR sd.id_SucursalOrigenVending IS NOT NULL)'];
+
+        if ($desde !== '') {
+            $cond[] = 't.dt_FechaCierre >= :desde';
+            $params['desde'] = $desde;
+        }
+        if ($hasta !== '') {
+            $cond[] = 't.dt_FechaCierre < DATEADD(day, 1, :hasta)';
+            $params['hasta'] = $hasta;
+        }
+        if ($q !== '') {
+            $cond[] = '(so.st_Nombre LIKE :q1 OR sd.st_Nombre LIKE :q2 OR CAST(t.id_ReporteTraspasoSucursalSucursal AS varchar(20)) = :q3)';
+            $params['q1'] = $params['q2'] = "%{$q}%";
+            $params['q3'] = $q;
+        }
+
+        /* Alcance por usuario: estas son tablas del ERP (dbo), sin id_maquina,
+           asi que el filtro se aplica contra las maquinas cuya sucursal es una
+           de las dos puntas del traspaso. Para un administrador no se anade
+           nada, para no esconderle folios de sucursales sin maquina viva. */
+        if (!Auth::isAdmin()) {
+            $scope = Auth::machineScope('mq', $params);
+            $cond[] = "EXISTS (
+                SELECT 1 FROM vendingm.maquinas mq
+                WHERE mq.id_sucursal_clinica IN (
+                        ISNULL(so.id_SucursalOrigenVending, so.id_SucursalClinica),
+                        ISNULL(sd.id_SucursalOrigenVending, sd.id_SucursalClinica))
+                  {$scope}
+            )";
+        }
+
+        $where = 'WHERE ' . implode(' AND ', $cond);
+
+        $stmt = $pdo->prepare(
+            "SELECT TOP (:limit)
+                t.id_ReporteTraspasoSucursalSucursal AS folio,
+                CONVERT(varchar(16), t.dt_FechaCierre, 120) AS fecha,
+                CASE WHEN so.id_SucursalOrigenVending IS NULL
+                     THEN 'Sucursal -> Maquina' ELSE 'Maquina -> Sucursal' END AS sentido,
+                so.st_Nombre AS origen,
+                sd.st_Nombre AS destino,
+                COUNT(DISTINCT d.id_Producto) AS productos,
+                ISNULL(SUM(d.i_Cantidad), 0) AS piezas,
+                CASE t.id_Status WHEN 1 THEN 'Abierto' WHEN 2 THEN 'Cerrado'
+                     ELSE CAST(t.id_Status AS varchar(10)) END AS estatus,
+                /* MAX+CAST y no la columna cruda: si st_Observaciones fuera de
+                   tipo text, SQL Server no la deja agrupar. */
+                MAX(CAST(t.st_Observaciones AS varchar(400))) AS observaciones
+             FROM tbl_ReporteTraspasoSucursalSucursal t
+             INNER JOIN cat_SucursalClinica so ON so.id_SucursalClinica = t.id_SucursalOrigen
+             INNER JOIN cat_SucursalClinica sd ON sd.id_SucursalClinica = t.id_SucursalDestino
+             LEFT JOIN tbl_ReporteTraspasoSucursalSucursalDetail d
+                    ON d.id_ReporteTraspasoSucursalSucursal = t.id_ReporteTraspasoSucursalSucursal
+             {$where}
+             GROUP BY t.id_ReporteTraspasoSucursalSucursal, t.dt_FechaCierre,
+                      t.id_Status, so.st_Nombre, sd.st_Nombre, so.id_SucursalOrigenVending
+             ORDER BY t.id_ReporteTraspasoSucursalSucursal DESC"
+        );
+        foreach ($params as $k => $v) {
+            $stmt->bindValue($k, $v);
+        }
+        $stmt->bindValue('limit', $limit, PDO::PARAM_INT);
+        $stmt->execute();
+        responder(
+            ['Folio', 'Fecha', 'Sentido', 'Origen', 'Destino', 'Productos', 'Piezas', 'Estatus', 'Observaciones'],
+            $stmt->fetchAll(PDO::FETCH_NUM),
+            ['tipo' => $tipo, 'limit' => $limit, 'desde' => $desde, 'hasta' => $hasta]
+        );
+        exit;
+    }
+
     http_response_code(400);
     echo json_encode(['ok' => false, 'error' => 'Tipo de reporte no soportado.'], JSON_UNESCAPED_UNICODE);
 } catch (\Throwable $e) {
