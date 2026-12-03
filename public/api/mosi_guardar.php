@@ -55,6 +55,9 @@ try {
     if (!in_array($estatus, ['activo', 'mantenimiento', 'baja'], true)) {
         throw new InvalidArgumentException('Estatus de MOSI no valido.');
     }
+    if (count($maquinas) > 1) {
+        throw new InvalidArgumentException('Cada MOSI solo puede enlazarse con una vending principal.');
+    }
     if ($idGrupo) {
         $check = $pdo->prepare('SELECT COUNT(*) FROM vendingm.telemedicina_grupos WHERE id_grupo = :id AND activo = 1');
         $check->execute(['id' => $idGrupo]);
@@ -64,10 +67,10 @@ try {
     }
     if ($maquinas) {
         $marks = implode(',', array_fill(0, count($maquinas), '?'));
-        $check = $pdo->prepare("SELECT COUNT(*) FROM vendingm.maquinas WHERE id_maquina IN ({$marks}) AND id_estatus <> 3");
+        $check = $pdo->prepare("SELECT COUNT(*) FROM vendingm.maquinas WHERE id_maquina IN ({$marks}) AND id_estatus <> 3 AND ISNULL(rol_maquina, 1) = 1");
         $check->execute($maquinas);
         if ((int) $check->fetchColumn() !== count($maquinas)) {
-            throw new InvalidArgumentException('Una de las maquinas seleccionadas no existe o esta dada de baja.');
+            throw new InvalidArgumentException('La vending seleccionada no existe, esta dada de baja o es una esclava.');
         }
     }
 

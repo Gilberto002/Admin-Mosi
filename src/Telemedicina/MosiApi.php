@@ -343,9 +343,22 @@ SQL);
 
     public static function tokenPeticion(): string
     {
-        $authorization = trim((string) ($_SERVER['HTTP_AUTHORIZATION'] ?? ''));
+        $headers = function_exists('getallheaders') ? (array) getallheaders() : [];
+        $authorization = trim((string) (
+            $headers['Authorization']
+            ?? $headers['authorization']
+            ?? $_SERVER['HTTP_AUTHORIZATION']
+            ?? $_SERVER['REDIRECT_HTTP_AUTHORIZATION']
+            ?? ''
+        ));
         if (preg_match('/^Bearer\s+(.+)$/i', $authorization, $m)) return trim($m[1]);
-        return trim((string) ($_SERVER['HTTP_X_MOSI_TOKEN'] ?? ''));
+        return trim((string) (
+            $headers['X-MOSI-Token']
+            ?? $headers['X-Mosi-Token']
+            ?? $headers['x-mosi-token']
+            ?? $_SERVER['HTTP_X_MOSI_TOKEN']
+            ?? ''
+        ));
     }
 
     private static function texto(mixed $valor, int $maximo): ?string

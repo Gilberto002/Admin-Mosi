@@ -1,7 +1,8 @@
 # Modulo de telemedicina / MOSI
 
 El modulo permite registrar equipos de telemedicina (MOSI), organizarlos en
-grupos y vincular cada MOSI con una o varias maquinas vending. No guarda datos
+grupos y vincular cada MOSI con una maquina vending principal. Sus esclavas se
+consideran parte de la misma unidad y no se enlazan por separado. No guarda datos
 de pacientes, consultas ni recetas; solo inventario tecnico, estado operativo y
 relaciones entre equipos.
 

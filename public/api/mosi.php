@@ -158,7 +158,9 @@ try {
     if (Auth::isAdmin() && !Auth::isUsuarioMaquinasDashboard()) {
         $maquinas = $pdo->query(
             "SELECT id_maquina, numero_serie, nombre_maquina, nombre_ubicacion, rol_maquina
-             FROM vendingm.maquinas WHERE id_estatus <> 3 ORDER BY numero_serie"
+             FROM vendingm.maquinas
+             WHERE id_estatus <> 3 AND ISNULL(rol_maquina, 1) = 1
+             ORDER BY numero_serie"
         )->fetchAll(PDO::FETCH_ASSOC);
     }
 

@@ -331,7 +331,7 @@ $esAdmin = Auth::isAdmin() && !Auth::isUsuarioMaquinasDashboard();
         <div class="campo"><label>MAC address</label><input id="m-mac" maxlength="32"></div>
         <div class="campo"><label>Tipo de conexión</label><select id="m-conexion"><option value="">Sin especificar</option><option>Ethernet</option><option>WiFi</option><option>4G</option><option>5G</option></select></div>
         <div class="campo"><label>Versión de software</label><input id="m-version" maxlength="60"></div>
-        <div class="campo completo"><label>Vendings enlazadas</label><input type="search" id="buscar-maquina" placeholder="Filtrar por serie o nombre" style="margin-bottom:8px"><div class="maquinas-box" id="maquinas-box"></div></div>
+        <div class="campo completo"><label>Vending enlazada</label><input type="search" id="buscar-maquina" placeholder="Filtrar por serie o nombre" style="margin-bottom:8px"><div class="maquinas-box" id="maquinas-box"></div><small>Selecciona una sola vending principal. Las esclavas forman parte de su misma unidad.</small></div>
         <div class="campo completo"><label>Notas técnicas</label><textarea id="m-notas" maxlength="700"></textarea></div>
     </div></div>
     <div class="modal-foot"><span class="mensaje" id="m-mensaje"></span><button type="button" class="btn" data-cerrar>Cancelar</button><button class="btn primario" type="submit">Guardar MOSI</button></div>
@@ -433,10 +433,22 @@ function llenarCatalogos() {
 }
 function renderMaquinas(q, elegidas = null) {
     if (!ES_ADMIN) return;
-    const actuales = elegidas || new Set([...document.querySelectorAll('#maquinas-box input:checked')].map(x=>Number(x.value)));
+    const caja = $('maquinas-box');
+    const marcada = caja.querySelector('input:checked');
+    if (elegidas !== null) {
+        caja.dataset.seleccionada = String([...elegidas][0] || '');
+    } else if (marcada) {
+        caja.dataset.seleccionada = marcada.value;
+    }
+    const seleccionada = caja.dataset.seleccionada || '';
     const term = q.toLowerCase();
     const lista = catalogos.maquinas.filter(m => `${m.numero_serie} ${m.nombre_maquina||''} ${m.nombre_ubicacion||''}`.toLowerCase().includes(term));
-    $('maquinas-box').innerHTML = lista.length ? lista.map(m=>`<label class="maquina-check"><input type="checkbox" value="${m.id_maquina}" ${actuales.has(Number(m.id_maquina))?'checked':''}><span><b class="mono">${escapeHtml(m.numero_serie)}</b><small>${escapeHtml(m.nombre_maquina)||'Sin nombre'} · ${Number(m.rol_maquina)===2?'Esclava':'Principal'}</small></span></label>`).join('') : '<div class="serie">No hay coincidencias.</div>';
+    const sinEnlace = `<label class="maquina-check"><input type="radio" name="maquina-enlazada" value="" ${seleccionada===''?'checked':''}><span><b>Sin vending enlazada</b><small>Guardar la MOSI sin relación a una vending</small></span></label>`;
+    const opciones = lista.map(m=>`<label class="maquina-check"><input type="radio" name="maquina-enlazada" value="${m.id_maquina}" ${seleccionada===String(m.id_maquina)?'checked':''}><span><b class="mono">${escapeHtml(m.numero_serie)}</b><small>${escapeHtml(m.nombre_maquina)||'Sin nombre'} · Principal</small></span></label>`).join('');
+    caja.innerHTML = sinEnlace + (opciones || '<div class="serie">No hay coincidencias.</div>');
+    caja.querySelectorAll('input[name="maquina-enlazada"]').forEach(input => {
+        input.addEventListener('change', () => { caja.dataset.seleccionada = input.value; });
+    });
 }
 async function cargar() {
     const params = new URLSearchParams({page:pagina,page_size:PAGE_SIZE});
@@ -527,7 +539,7 @@ $('activar-mosi')?.addEventListener('click',async()=>{
     }catch(err){mlAlert(err.message||'No se pudo generar el código.');}
 });
 $('buscar-maquina').addEventListener('input',e=>renderMaquinas(e.target.value));
-$('form-mosi').addEventListener('submit',async e=>{e.preventDefault();$('m-mensaje').textContent='Guardando…'; const body={id_mosi:valor('m-id')||null,nombre:valor('m-nombre'),numero_serie:valor('m-serie'),id_grupo:valor('m-grupo')||null,estatus:valor('m-estatus'),fabricante:valor('m-fabricante'),modelo:valor('m-modelo'),ubicacion:valor('m-ubicacion'),consultorio:valor('m-consultorio'),ip_local:valor('m-ip'),mac_address:valor('m-mac'),tipo_conexion:valor('m-conexion'),version_software:valor('m-version'),notas:valor('m-notas'),maquinas:[...document.querySelectorAll('#maquinas-box input:checked')].map(x=>Number(x.value))}; try{const r=await fetch('api/mosi_guardar.php',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});const j=await r.json();if(!j.ok)throw new Error(j.error);$('modal-mosi').classList.remove('abierto');await cargar();}catch(err){$('m-mensaje').textContent=err.message||'No se pudo guardar.';}});
+$('form-mosi').addEventListener('submit',async e=>{e.preventDefault();$('m-mensaje').textContent='Guardando…'; const maquina=Number($('maquinas-box').dataset.seleccionada)||null; const body={id_mosi:valor('m-id')||null,nombre:valor('m-nombre'),numero_serie:valor('m-serie'),id_grupo:valor('m-grupo')||null,estatus:valor('m-estatus'),fabricante:valor('m-fabricante'),modelo:valor('m-modelo'),ubicacion:valor('m-ubicacion'),consultorio:valor('m-consultorio'),ip_local:valor('m-ip'),mac_address:valor('m-mac'),tipo_conexion:valor('m-conexion'),version_software:valor('m-version'),notas:valor('m-notas'),maquinas:maquina?[maquina]:[]}; try{const r=await fetch('api/mosi_guardar.php',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});const j=await r.json();if(!j.ok)throw new Error(j.error);$('modal-mosi').classList.remove('abierto');await cargar();}catch(err){$('m-mensaje').textContent=err.message||'No se pudo guardar.';}});
 $('form-grupo').addEventListener('submit',async e=>{e.preventDefault();$('g-mensaje').textContent='Guardando…';try{const r=await fetch('api/mosi_guardar.php',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({tipo:'grupo',clave:valor('g-clave'),nombre:valor('g-nombre'),responsable:valor('g-responsable'),descripcion:valor('g-descripcion')})});const j=await r.json();if(!j.ok)throw new Error(j.error);$('modal-grupo').classList.remove('abierto');await cargar();}catch(err){$('g-mensaje').textContent=err.message||'No se pudo guardar.';}});
 $('buscar').addEventListener('input',()=>{clearTimeout(debounce);debounce=setTimeout(()=>{pagina=1;cargar();},300);});
 $('f-grupo').addEventListener('change',()=>{pagina=1;cargar();}); $('f-conexion').addEventListener('change',()=>{pagina=1;cargar();});
