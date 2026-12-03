@@ -42,7 +42,16 @@ final class ExcelProductosReader
         $hoja = $spreadsheet->getActiveSheet();
         $filas = $hoja->toArray(null, true, true, false);
 
-        $encabezadosCrudos = array_map(static fn($valor): string => trim((string) $valor), $filas[0] ?? []);
+        // 2026-12-03: mismo arreglo que ExcelPlanimetriaReader. El
+        // encabezado no siempre va en la primera fila -- los respaldos
+        // reales de MOSI llevan encima una franja de titulo con una cifra
+        // suelta y lo bajan a la fila 2 -- y este lector acepta a proposito
+        // el MISMO archivo de planimetria, asi que heredaba el problema:
+        // encabezados vacios y, aqui, ni siquiera un error claro, porque
+        // este lector no valida columnas requeridas. Simplemente devolvia
+        // filas con todo en blanco.
+        $filaEncabezado = EncabezadoAlias::localizarFila($filas, self::ALIAS);
+        $encabezadosCrudos = array_map(static fn($valor): string => trim((string) $valor), $filas[$filaEncabezado] ?? []);
         $encabezados = EncabezadoAlias::resolver($encabezadosCrudos, self::ALIAS);
 
         // Mismo guard que ExcelPlanimetriaReader: dos columnas que caen en la
@@ -62,7 +71,8 @@ final class ExcelProductosReader
         }
 
         $datos = [];
-        for ($i = 1; $i < count($filas); $i++) {
+        // Los datos empiezan despues del encabezado, este donde este.
+        for ($i = $filaEncabezado + 1; $i < count($filas); $i++) {
             $fila = $filas[$i];
             if (empty(array_filter($fila, static fn($v) => trim((string) $v) !== ''))) {
                 continue; // fila vacía

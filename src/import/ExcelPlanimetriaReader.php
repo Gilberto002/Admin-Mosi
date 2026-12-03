@@ -35,11 +35,25 @@ final class ExcelPlanimetriaReader
         'exhibicion'       => ['exhibicion'],
         'grupo'            => ['grupo'],
         'uso_terapeutico'  => ['uso terapeutico'],
-        'numero_lote'      => ['lote', 'numero lote', 'no lote', 'num lote'],
-        'fecha_caducidad'  => ['fecha caducidad', 'caducidad', 'fecha de caducidad'],
+        // 2026-12-03: los respaldos reales de MOSI exportan con el nombre de
+        // la columna de la base ("st_Lote", "dt_Fecha Caducidad",
+        // "dt_FechaCaducidad"). normalizar() convierte el guion bajo en
+        // espacio, asi que llegan aqui como "st lote" / "dt fecha caducidad"
+        // y no matcheaban nada. NO son columnas requeridas, asi que no
+        // tronaban: caian a su valor por defecto EN SILENCIO y el lote y la
+        // caducidad se perdian -- justo los dos datos de los que depende el
+        // FIFO del traspaso.
+        'numero_lote'      => ['lote', 'numero lote', 'no lote', 'num lote', 'st lote', 'stlote'],
+        'fecha_caducidad'  => ['fecha caducidad', 'caducidad', 'fecha de caducidad',
+                               'dt fecha caducidad', 'dt fechacaducidad', 'fechacaducidad'],
         // "stock" agregado 2026-09-09: mismo layout real, la columna de
         // cantidad se llama "STOCK".
-        'cantidad'         => ['cantidad', 'cant', 'stock'],
+        // 2026-12-03: "STOCK ACTUAL" (Atizapan, Tepeapulco) y "stock MOSI"
+        // (Coroneo). El alias era 'stock' a secas y ninguno de los tres
+        // archivos reales lo escribe asi, de modo que la columna de cantidad
+        // se daba por FALTANTE y el archivo entero se rechazaba.
+        'cantidad'         => ['cantidad', 'cant', 'stock', 'stock actual',
+                               'stock mosi', 'stock actual mosi', 'existencia'],
     ];
 
     /** @return array<int, array<string, mixed>> filas normalizadas */
@@ -49,7 +63,15 @@ final class ExcelPlanimetriaReader
         $hoja = $spreadsheet->getActiveSheet();
         $filas = $hoja->toArray(null, true, true, false);
 
-        $encabezadosCrudos = array_map(static fn($valor): string => trim((string) $valor), $filas[0] ?? []);
+        // 2026-12-03: la fila de encabezados NO siempre es la primera. Los
+        // respaldos reales de MOSI (Atizapan, Tepeapulco, Coroneo) traen
+        // arriba una franja con una cifra suelta (576, 1365) y las demas
+        // celdas vacias; el encabezado va en la fila 2. Leyendo $filas[0] a
+        // ciegas, los encabezados salian todos vacios y el archivo se
+        // rechazaba por "falta Codigo de barras o Clave, Nombre, Carril y
+        // Cantidad" -- las cuatro a la vez, aunque el archivo las tuviera.
+        $filaEncabezado = EncabezadoAlias::localizarFila($filas, self::ALIAS);
+        $encabezadosCrudos = array_map(static fn($valor): string => trim((string) $valor), $filas[$filaEncabezado] ?? []);
         // Cada encabezado crudo se traduce a su clave canonica (ej. "Código
         // Barras" o "codigo_de_barras" -> "codigo_barras"); si no matchea
         // ningun alias conocido se deja tal cual (columna extra que
@@ -61,7 +83,10 @@ final class ExcelPlanimetriaReader
 
         $datos = [];
 
-        for ($i = 1; $i < count($filas); $i++) {
+        // Los datos empiezan DESPUES del encabezado, este donde este. Si el
+        // encabezado esta en la fila 2, la franja de la fila 1 queda fuera
+        // sola, sin necesidad de descartarla por separado.
+        for ($i = $filaEncabezado + 1; $i < count($filas); $i++) {
             $fila = $filas[$i];
             if (empty(array_filter($fila))) {
                 continue; // fila vacía
