@@ -298,6 +298,8 @@ Auth::requireLogin();
         .dropzone.arrastrando { border-color: var(--petroleo); color: var(--texto); background: var(--petroleo-wash); }
         .dropzone.arrastrando .icono-dropzone { color: var(--petroleo); }
         .dropzone .nombre-archivo { font-weight: 600; color: var(--petroleo); margin-top: 6px; }
+        /* Importacion ya hecha: el archivo no se puede cambiar sin reabrir. */
+        .dropzone.bloqueada { pointer-events: none; opacity: .5; cursor: default; }
         .stock-reset-box {
             display: flex; align-items: center; justify-content: space-between; gap: 16px;
             padding: 13px 14px; border: 1px solid rgba(241,112,126,.38); border-radius: 10px;
@@ -1475,7 +1477,36 @@ Auth::requireLogin();
         }
     }
 
+    // ------------------------------------------------------------------
+    // Una importacion NO es idempotente: maquina_importar_stock.php crea un
+    // reabastecimiento nuevo y LoteRegistrador hace traspasos reales desde la
+    // sucursal. Pulsar "Importar" una segunda vez con el mismo archivo carga
+    // todo otra vez. Hasta 2026-12-03 el pie seguia ofreciendo "Importar"
+    // despues de una importacion completa, con el resultado a la vista: la
+    // invitacion a repetirla estaba justo debajo del resumen de exito.
+    // Terminada la carga, el modal pasa a estado terminal y la unica forma de
+    // volver a importar es cerrarlo y abrirlo de nuevo.
+    // ------------------------------------------------------------------
+    let importacionHecha = false;
+
+    function marcarImportacionHecha() {
+        importacionHecha = true;
+        stockBtnGuardar.textContent = 'Finalizar';
+        stockBtnGuardar.disabled = false;
+        stockBtnVaciar.disabled = true;
+        stockSelectMaquina.disabled = true;
+        stockInputArchivo.disabled = true;
+        stockDropzone.classList.add('bloqueada');
+    }
+
     function limpiarFormularioStock() {
+        importacionHecha = false;
+        stockBtnGuardar.textContent = 'Importar';
+        stockBtnGuardar.disabled = false;
+        stockBtnVaciar.disabled = false;
+        stockSelectMaquina.disabled = false;
+        stockInputArchivo.disabled = false;
+        stockDropzone.classList.remove('bloqueada');
         formStock.reset();
         stockNombreArchivo.textContent = '';
         stockResultado.innerHTML = '';
@@ -1672,6 +1703,9 @@ Auth::requireLogin();
     formStock.addEventListener('submit', async (ev) => {
         ev.preventDefault();
 
+        // Ya importado: el boton es "Finalizar" y lo unico que hace es cerrar.
+        if (importacionHecha) { cerrarModalStock(); return; }
+
         if (!stockInputArchivo.files.length) {
             stockMensaje.textContent = 'Elige un archivo Excel.';
             stockMensaje.className = 'modal-mensaje error';
@@ -1702,7 +1736,9 @@ Auth::requireLogin();
                 return;
             }
 
-            stockMensaje.textContent = '';
+            stockMensaje.textContent = 'Importación aplicada. Revisa el detalle y pulsa Finalizar.';
+            stockMensaje.className = 'modal-mensaje ok';
+            marcarImportacionHecha();
             renderResultadoStock(json.data);
             await cargarComparacionPlanimetria();
             if (json.data.capacidad_pendiente && json.data.capacidad_pendiente.length) {
@@ -1711,7 +1747,12 @@ Auth::requireLogin();
             cargar();
             cargarStats();
         } catch (e) {
-            stockMensaje.textContent = 'No se pudo conectar con el servidor.';
+            // Fallo de red: no se sabe si el servidor llego a aplicar la carga.
+            // El boton NO pasa a "Finalizar" -- queda en "Importar" -- pero se
+            // avisa de que reintentar puede duplicar el traspaso.
+            stockMensaje.textContent = 'No se pudo conectar con el servidor. '
+                + 'Antes de reintentar, comprueba en la comparación de planimetría '
+                + 'si la carga llegó a aplicarse: repetirla duplicaría el traspaso.';
             stockMensaje.className = 'modal-mensaje error';
         } finally {
             stockBtnGuardar.disabled = false;
