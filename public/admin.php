@@ -288,6 +288,11 @@ Auth::requireLogin();
         .aviso-fila-estado.ok { color: var(--petroleo); }
         .aviso-fila-estado.descartada { color: var(--texto-tenue); }
         .aviso-fila-error { flex-basis: 100%; margin: 2px 0 0; color: var(--critico); font-size: 11.5px; font-weight: 600; }
+        /* Mismo rojo que el "Autorizar" de cada fila: lo que hace es lo mismo,
+           N veces, y persiste. No puede parecerse al "Listo" de al lado. */
+        .modal-pie #aviso-autorizar-todo { background: var(--critico); color: #3A0A10; }
+        .modal-pie #aviso-autorizar-todo:hover { background: #FF8A95; }
+        .aviso-lista-carriles li.en-curso { outline: 2px solid var(--ambar); }
 
         /* --- Modal cargar stock (Excel) --- */
         .modal-cuerpo.una-col { grid-template-columns: 1fr; }
@@ -658,6 +663,12 @@ Auth::requireLogin();
         <div class="modal-pie">
             <span class="modal-mensaje" id="aviso-progreso"></span>
             <button type="button" class="btn-cancelar" id="aviso-descartar-todo" style="display:none;">Descartar las restantes</button>
+            <!-- Autorizar en bloque. Peticion del usuario 2026-12-04: con un
+                 Excel grande el aviso lista decenas de carriles y resolverlos
+                 de uno en uno no es practico. Pide una segunda pulsacion
+                 antes de arrancar porque, al contrario que "Descartar las
+                 restantes", esto si mueve existencia. -->
+            <button type="button" class="btn-guardar" id="aviso-autorizar-todo" style="display:none;">Autorizar las restantes</button>
             <button type="button" class="btn-cancelar" id="aviso-cerrar-pie">Cerrar</button>
             <!-- Boton de confirmacion: solo aparece en el aviso de capacidad
                  pendiente. Sin el, la unica salida del aviso era "Cerrar", que
@@ -1257,6 +1268,7 @@ Auth::requireLogin();
     const avisoProgreso = document.getElementById('aviso-progreso');
     const avisoListo = document.getElementById('aviso-listo');
     const avisoDescartarTodo = document.getElementById('aviso-descartar-todo');
+    const avisoAutorizarTodo = document.getElementById('aviso-autorizar-todo');
     const avisoCerrarPie = document.getElementById('aviso-cerrar-pie');
 
     // Un "autorizar" mueve existencia de verdad (LoteRegistrador hace un
@@ -1266,8 +1278,15 @@ Auth::requireLogin();
     // numeros que lo hicieron abrir el aviso y concluye que no se aplico nada.
     let avisoHuboAutorizacion = false;
     let cierreAutomatico = null;
+    // Lote en marcha: mientras dura, el aviso no se cierra (hay peticiones en
+    // vuelo que escriben) y no se aceptan clics por fila.
+    let avisoEnLote = false;
+    let confirmandoLote = false;
 
     async function cerrarAviso() {
+        // Cerrar a mitad de un lote dejaria peticiones de escritura en vuelo y
+        // refrescaria la pantalla con datos a medias.
+        if (avisoEnLote) return;
         if (cierreAutomatico) { clearTimeout(cierreAutomatico); cierreAutomatico = null; }
         overlayAviso.classList.remove('abierto');
         if (!avisoHuboAutorizacion) return;
@@ -1323,6 +1342,11 @@ Auth::requireLogin();
             : `Cerrar y dejar ${quedan} sin resolver`;
         avisoDescartarTodo.style.display = quedan > 1 ? '' : 'none';
         avisoDescartarTodo.textContent = `Descartar las ${quedan} restantes`;
+        avisoAutorizarTodo.style.display = quedan > 1 ? '' : 'none';
+        // Se reescribe aqui, asi que tambien deshace la etiqueta de
+        // confirmacion si el administrador hizo otra cosa entre medias.
+        avisoAutorizarTodo.textContent = `Autorizar las ${quedan} restantes`;
+        confirmandoLote = false;
         return quedan;
     }
 
@@ -1412,6 +1436,148 @@ Auth::requireLogin();
         if (actualizarProgresoAviso() === 0) terminarAviso();
     });
 
+    // Una sola fila: peticion + marcado. La usan el clic por fila y el lote,
+    // para que no haya dos versiones del cuerpo que se desincronicen.
+    async function enviarResolucion(li, accion) {
+        const d = li.dataset;
+        const res = await fetch('api/autorizar_capacidad_carril.php', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+                id_carril: d.idCarril,
+                accion,
+                id_producto: d.idProducto,
+                numero_lote: d.numeroLote,
+                fecha_caducidad: d.fechaCaducidad,
+                cantidad_pendiente: d.cantidadPendiente,
+                // Editable desde 2026-11-04: el administrador puede
+                // subir el valor propuesto antes de autorizar.
+                capacidad_propuesta: li.querySelector('.capacidad-nueva')?.value,
+            }),
+        });
+        const json = await res.json();
+        if (!json.ok) throw new Error(json.error || 'No se pudo procesar.');
+        if (accion === 'autorizar') avisoHuboAutorizacion = true;
+        capacidadResuelta.set(String(d.idCarril), accion);
+        marcarFilaResuelta(li, accion);
+    }
+
+    function filasSinResolver() {
+        return Array.from(avisoCuerpo.querySelectorAll('.aviso-lista-carriles li'))
+            .filter(li => !capacidadResuelta.has(String(li.dataset.idCarril)));
+    }
+
+    // "Solo se verifican montos, y se autorizan todos": el servidor rechaza
+    // con 422 una capacidad por debajo de lo pendiente, y en un lote eso
+    // serian N fallos en cadena a mitad de camino, con parte de los carriles
+    // ya ampliados. Se revisan TODAS las filas antes de mandar nada.
+    function montosInvalidos(filas) {
+        const malas = [];
+        filas.forEach(li => {
+            const input = li.querySelector('.capacidad-nueva');
+            if (!input) return;
+            li.querySelector('.aviso-fila-error')?.remove();
+            const valor = Number(input.value);
+            const minimo = Number(input.min);
+            if (!Number.isInteger(valor) || valor < minimo) {
+                malas.push(li);
+                li.insertAdjacentHTML('beforeend',
+                    `<p class="aviso-fila-error">Capacidad inválida: tiene que ser un entero de ${escapeHtml(String(minimo))} o más (es lo pendiente de cargar).</p>`);
+            }
+        });
+        return malas;
+    }
+
+    avisoAutorizarTodo.addEventListener('click', async () => {
+        if (avisoEnLote) return;
+        const filas = filasSinResolver();
+        if (!filas.length) return;
+
+        const malas = montosInvalidos(filas);
+        if (malas.length) {
+            actualizarProgresoAviso();
+            avisoProgreso.textContent += ` · corrige ${malas.length} capacidad(es) en rojo antes de autorizar en bloque`;
+            avisoProgreso.className = 'modal-mensaje error';
+            malas[0].scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+            return;
+        }
+
+        const piezas = filas.reduce((suma, li) => suma + (parseInt(li.dataset.cantidadPendiente, 10) || 0), 0);
+
+        // Segunda pulsacion = confirmacion, en el propio boton: un confirm()
+        // del navegador encima del aviso es justo lo que se quito el
+        // 2026-12-03. Lo reinicia actualizarProgresoAviso().
+        if (!confirmandoLote) {
+            confirmandoLote = true;
+            avisoAutorizarTodo.textContent = `Confirmar: ampliar ${filas.length} y cargar ${piezas} pieza(s)`;
+            avisoProgreso.textContent = 'Esto mueve existencia de verdad en cada carril. Pulsa otra vez para confirmar.';
+            avisoProgreso.className = 'modal-mensaje';
+            return;
+        }
+        confirmandoLote = false;
+
+        avisoEnLote = true;
+        [avisoAutorizarTodo, avisoDescartarTodo, avisoListo, avisoCerrarPie].forEach(b => b.disabled = true);
+        avisoCuerpo.querySelectorAll('button, .capacidad-nueva').forEach(el => el.disabled = true);
+
+        let hechos = 0;
+        let fallos = 0;
+        let seguidos = 0;
+        let sinIntentar = 0;
+        for (let i = 0; i < filas.length; i++) {
+            const li = filas[i];
+            avisoProgreso.textContent = `Autorizando y cargando ${i + 1} de ${filas.length}…`;
+            avisoProgreso.className = 'modal-mensaje';
+            li.classList.add('en-curso');
+            li.scrollIntoView({ block: 'nearest' });
+            try {
+                // EN SERIE, nunca con Promise.all: cada autorizacion es un
+                // traspaso real (LoteRegistrador abre su propia transaccion
+                // sobre vendingm.carriles y descuenta de la sucursal de
+                // origen). Varias a la vez sobre la misma maquina se pelean
+                // por las mismas filas, y el mismo stock de sucursal podria
+                // descontarse dos veces. Aqui el tiempo de pared no importa.
+                await enviarResolucion(li, 'autorizar');
+                hechos += 1;
+                seguidos = 0;
+            } catch (e) {
+                fallos += 1;
+                seguidos += 1;
+                li.insertAdjacentHTML('beforeend',
+                    `<p class="aviso-fila-error">${escapeHtml(e.message || 'No se pudo autorizar.')}</p>`);
+                // Tres fallos seguidos no son tres carriles con mala suerte:
+                // es la sesion caida, un 403 de maquina o la sucursal sin
+                // existencia. Seguir mandando peticiones no arregla nada y
+                // entierra el motivo bajo cincuenta filas rojas.
+                if (seguidos >= 3) {
+                    sinIntentar = filas.length - i - 1;
+                    break;
+                }
+            } finally {
+                li.classList.remove('en-curso');
+            }
+        }
+
+        avisoEnLote = false;
+        [avisoAutorizarTodo, avisoDescartarTodo, avisoListo, avisoCerrarPie].forEach(b => b.disabled = false);
+        // Las filas que siguen sin resolver recuperan sus botones; las
+        // resueltas las dejo deshabilitadas, que es lo que hace marcarFilaResuelta().
+        filasSinResolver().forEach(li => {
+            li.querySelectorAll('button').forEach(b => b.disabled = false);
+            li.querySelectorAll('.capacidad-nueva').forEach(el => el.disabled = false);
+        });
+
+        const quedan = actualizarProgresoAviso();
+        if (sinIntentar > 0) {
+            avisoProgreso.textContent += ` · detenido tras 3 errores seguidos, ${sinIntentar} sin intentar — revisa el motivo en rojo`;
+            avisoProgreso.className = 'modal-mensaje error';
+        } else if (fallos > 0) {
+            avisoProgreso.textContent += ` · ${hechos} autorizado(s), ${fallos} con error en rojo`;
+            avisoProgreso.className = 'modal-mensaje error';
+        }
+        if (quedan === 0) terminarAviso();
+    });
+
     // Autorizar/descartar ampliaciones de capacidad_maxima -- delegado en
     // avisoCuerpo porque su contenido se reemplaza en cada carga.
     avisoCuerpo.addEventListener('click', async (ev) => {
@@ -1420,42 +1586,25 @@ Auth::requireLogin();
         const accion = btn.dataset.accion;
         const li = btn.closest('li');
         const d = li ? li.dataset : {};
-        if (li && capacidadResuelta.has(String(d.idCarril))) return;
-        li?.querySelector('.aviso-fila-error')?.remove();
-        li?.querySelectorAll('button').forEach(b => b.disabled = true);
+        if (!li) return;
+        // Un lote en marcha ya tiene los botones deshabilitados, pero el
+        // teclado y un doble clic encolado pueden colarse aqui igual.
+        if (avisoEnLote) return;
+        if (capacidadResuelta.has(String(d.idCarril))) return;
+        li.querySelector('.aviso-fila-error')?.remove();
+        li.querySelectorAll('button').forEach(b => b.disabled = true);
         avisoProgreso.textContent = accion === 'autorizar'
             ? 'Autorizando y completando la carga…' : 'Descartando…';
         avisoProgreso.className = 'modal-mensaje';
         try {
-            const res = await fetch('api/autorizar_capacidad_carril.php', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
-                    id_carril: d.idCarril,
-                    accion,
-                    id_producto: d.idProducto,
-                    numero_lote: d.numeroLote,
-                    fecha_caducidad: d.fechaCaducidad,
-                    cantidad_pendiente: d.cantidadPendiente,
-                    // Editable desde 2026-11-04: el administrador puede
-                    // subir el valor propuesto antes de autorizar.
-                    capacidad_propuesta: li?.querySelector('.capacidad-nueva')?.value,
-                }),
-            });
-            const json = await res.json();
-            if (!json.ok) throw new Error(json.error || 'No se pudo procesar.');
-            if (accion === 'autorizar') avisoHuboAutorizacion = true;
-            if (li) {
-                capacidadResuelta.set(String(d.idCarril), accion);
-                marcarFilaResuelta(li, accion);
-            }
+            await enviarResolucion(li, accion);
             if (actualizarProgresoAviso() === 0) terminarAviso();
         } catch (e) {
             // Un alert() del navegador encima del aviso era la otra cosa que
             // se leia como "se rompio". El error se queda en su fila, que es
             // donde hay que decidir otra vez.
-            li?.querySelectorAll('button').forEach(b => b.disabled = false);
-            li?.insertAdjacentHTML('beforeend',
+            li.querySelectorAll('button').forEach(b => b.disabled = false);
+            li.insertAdjacentHTML('beforeend',
                 `<p class="aviso-fila-error">${escapeHtml(e.message || 'No se pudo procesar la autorización.')}</p>`);
             actualizarProgresoAviso();
             avisoProgreso.textContent += ' · revisa el carril marcado en rojo';

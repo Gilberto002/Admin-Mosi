@@ -223,6 +223,12 @@ Auth::requireLogin();
         body.tema-oscuro button.primario:disabled { opacity: .5; }
 
         .msg-ok { background: var(--petroleo-wash); color: var(--petroleo); padding: 10px 13px; border-radius: var(--radius-sm); font-size: 13px; margin-top: 10px; animation: aparecer .3s ease both; }
+        /* Lote de autorizacion de capacidad (ver el manejador de
+           .btn-autorizar-todo). Los botones por fila de esta pantalla van sin
+           estilo propio; este si lo lleva porque es el que persiste N veces. */
+        .resultado-carga .btn-autorizar-todo { font-family: inherit; border: none; border-radius: var(--radius-sm); background: var(--critico); color: #3A0A10; padding: 7px 14px; font-size: 12.5px; font-weight: 700; cursor: pointer; }
+        .resultado-carga .btn-autorizar-todo:disabled { opacity: .5; cursor: default; }
+        .resultado-carga .lote-mensaje { margin-left: 10px; font-size: 12px; color: var(--texto-suave); }
         .msg-error { background: var(--critico-wash); color: var(--critico); padding: 10px 13px; border-radius: var(--radius-sm); font-size: 13px; margin-top: 10px; animation: aparecer .3s ease both; }
 
         /* -------- Tabla de carriles / mantenimiento -------- */
@@ -1430,16 +1436,150 @@ Auth::requireLogin();
             <p><strong>${pendiente.length} carril(es) no tenían espacio para todo lo que traía el Excel.</strong>
                Autoriza para subir la capacidad máxima y cargar lo que faltó, o descarta para dejar el límite como está.
                Puedes subir el valor propuesto, no bajarlo: cargar menos de lo pendiente se rechaza del lado del servidor.</p>
+            ${pendiente.length > 1 ? `<div class="acciones" style="margin:8px 0 0;">
+                <button type="button" class="btn-autorizar-todo">Autorizar los ${pendiente.length} y cargar</button>
+                <span class="lote-mensaje muted"></span>
+            </div>` : ''}
             <ul style="list-style:none;padding:0;margin:8px 0 0;">${filas}</ul>
         </div>`;
 
         return html;
     }
 
+    // "Autorizar todos" de una caja. Peticion del usuario 2026-12-04: con un
+    // Excel grande resolver carril por carril no es practico. Igual que en
+    // admin.php: se comprueban TODOS los montos antes de mandar nada, se pide
+    // una segunda pulsacion (esto si persiste) y se manda EN SERIE, nunca con
+    // Promise.all -- cada autorizacion es un traspaso real que abre su propia
+    // transaccion sobre vendingm.carriles y descuenta de la sucursal de
+    // origen; varias a la vez sobre la misma maquina se pelean por las mismas
+    // filas y el mismo stock podria descontarse dos veces.
+    const loteConfirmando = new WeakSet();
+    let loteEnMarcha = false;
+
+    document.addEventListener('click', async (ev) => {
+        const btnTodo = ev.target.closest('.resultado-carga .btn-autorizar-todo');
+        if (!btnTodo) return;
+        if (loteEnMarcha) return;
+        const caja = btnTodo.closest('[data-id-maquina]');
+        if (!caja) return;
+        const nota = caja.querySelector('.lote-mensaje');
+        const filas = Array.from(caja.querySelectorAll('li'))
+            .filter(li => !li.dataset.resuelta && li.querySelector('.btn-autorizar-capacidad'));
+        if (!filas.length) return;
+
+        // Solo se verifican montos: el servidor rechaza con 422 una capacidad
+        // por debajo de lo pendiente, y en un lote eso serian N fallos a
+        // mitad de camino con parte de los carriles ya ampliados.
+        const malas = [];
+        filas.forEach(li => {
+            const input = li.querySelector('.capacidad-nueva');
+            if (!input) return;
+            li.querySelector('.lote-invalido')?.remove();
+            const valor = Number(input.value);
+            const minimo = Number(input.min);
+            if (!Number.isInteger(valor) || valor < minimo) {
+                malas.push(li);
+                li.insertAdjacentHTML('beforeend',
+                    `<div class="msg-error lote-invalido">Capacidad inválida: tiene que ser un entero de ${escapeHtml(String(minimo))} o más (es lo pendiente de cargar).</div>`);
+            }
+        });
+        if (malas.length) {
+            loteConfirmando.delete(btnTodo);
+            btnTodo.textContent = `Autorizar los ${filas.length} y cargar`;
+            if (nota) nota.textContent = `Corrige ${malas.length} capacidad(es) marcada(s) antes de autorizar en bloque.`;
+            malas[0].scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+            return;
+        }
+
+        const piezas = filas.reduce((suma, li) => suma + (parseInt(li.dataset.cantidadPendiente, 10) || 0), 0);
+        if (!loteConfirmando.has(btnTodo)) {
+            loteConfirmando.add(btnTodo);
+            btnTodo.textContent = `Confirmar: ampliar ${filas.length} y cargar ${piezas} pieza(s)`;
+            if (nota) nota.textContent = 'Esto mueve existencia de verdad en cada carril. Pulsa otra vez para confirmar.';
+            return;
+        }
+        loteConfirmando.delete(btnTodo);
+
+        loteEnMarcha = true;
+        btnTodo.disabled = true;
+        caja.querySelectorAll('li button, li .capacidad-nueva').forEach(el => el.disabled = true);
+
+        let hechos = 0;
+        let fallos = 0;
+        let seguidos = 0;
+        let sinIntentar = 0;
+        for (let i = 0; i < filas.length; i++) {
+            const li = filas[i];
+            const d = li.dataset;
+            const input = li.querySelector('.capacidad-nueva');
+            if (nota) nota.textContent = `Autorizando y cargando ${i + 1} de ${filas.length}…`;
+            li.scrollIntoView({ block: 'nearest' });
+            try {
+                const res = await fetch('api/autorizar_capacidad_carril.php', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        id_carril: d.idCarril,
+                        accion: 'autorizar',
+                        id_producto: d.idProducto,
+                        numero_lote: d.numeroLote,
+                        fecha_caducidad: d.fechaCaducidad,
+                        cantidad_pendiente: d.cantidadPendiente,
+                        capacidad_propuesta: input ? input.value : null,
+                    }),
+                });
+                const json = await res.json();
+                if (!json.ok) throw new Error(json.error || 'No se pudo procesar.');
+                // Marca la fila como resuelta para que ni el boton por fila ni
+                // otro lote la vuelvan a mandar: repetirla mete un segundo
+                // traspaso real sobre el mismo carril.
+                li.dataset.resuelta = 'autorizar';
+                li.insertAdjacentHTML('beforeend', '<div class="msg-ok">Autorizado y cargado ✓</div>');
+                hechos += 1;
+                seguidos = 0;
+            } catch (e) {
+                fallos += 1;
+                seguidos += 1;
+                li.insertAdjacentHTML('beforeend',
+                    `<div class="msg-error">${escapeHtml(e.message || 'No se pudo autorizar.')}</div>`);
+                // Tres fallos seguidos no son tres carriles con mala suerte:
+                // es la sesion caida, un 403 de maquina o la sucursal sin
+                // existencia. Seguir no arregla nada y entierra el motivo.
+                if (seguidos >= 3) {
+                    sinIntentar = filas.length - i - 1;
+                    break;
+                }
+            }
+        }
+
+        loteEnMarcha = false;
+        btnTodo.disabled = false;
+        // Solo las filas sin resolver recuperan sus controles.
+        caja.querySelectorAll('li').forEach(li => {
+            if (li.dataset.resuelta) return;
+            li.querySelectorAll('button, .capacidad-nueva').forEach(el => el.disabled = false);
+        });
+        const quedan = Array.from(caja.querySelectorAll('li')).filter(li => !li.dataset.resuelta).length;
+        btnTodo.style.display = quedan > 1 ? '' : 'none';
+        btnTodo.textContent = `Autorizar los ${quedan} y cargar`;
+        if (nota) {
+            nota.textContent = sinIntentar > 0
+                ? `${hechos} autorizado(s). Detenido tras 3 errores seguidos: ${sinIntentar} sin intentar, revisa el motivo marcado.`
+                : (fallos > 0
+                    ? `${hechos} autorizado(s), ${fallos} con error: revisa las filas marcadas.`
+                    : `${hechos} carril(es) autorizado(s) y cargado(s).`);
+        }
+        if (hechos > 0) {
+            cargarCarrilesYGrafica(parseInt(caja.dataset.idMaquina, 10));
+        }
+    });
+
     // Delegado en document porque .resultado-carga se reescribe en cada carga.
     document.addEventListener('click', async (ev) => {
         const btn = ev.target.closest('.resultado-carga .btn-autorizar-capacidad');
         if (!btn) return;
+        if (loteEnMarcha) return;
         const li = btn.closest('li');
         const caja = btn.closest('[data-id-maquina]');
         const d = li ? li.dataset : {};
@@ -1464,6 +1604,9 @@ Auth::requireLogin();
             const json = await res.json();
             if (!json.ok) throw new Error(json.error || 'No se pudo procesar.');
             if (input) input.disabled = true;
+            // Ver el comentario del lote: una fila resuelta no se vuelve a
+            // mandar, ni desde aqui ni desde "Autorizar los N".
+            li.dataset.resuelta = accion;
             li.insertAdjacentHTML('beforeend',
                 `<div class="msg-ok">${accion === 'autorizar' ? 'Autorizado y cargado ✓' : 'Descartado'}</div>`);
             if (accion === 'autorizar' && caja) {
