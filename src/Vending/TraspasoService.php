@@ -190,11 +190,46 @@ final class TraspasoService
     {
         self::asegurarEsquema($pdo);
 
-        $stmt = $pdo->prepare('SELECT id_SucursalClinica FROM cat_SucursalClinica WHERE id_SucursalOrigenVending = :id');
+        $stmt = $pdo->prepare(
+            'SELECT id_SucursalClinica, i_Activo FROM cat_SucursalClinica WHERE id_SucursalOrigenVending = :id'
+        );
         $stmt->execute(['id' => $idSucursalOrigen]);
-        $idVirtual = $stmt->fetchColumn();
-        if ($idVirtual) {
-            return (int) $idVirtual;
+        $fila = $stmt->fetch(PDO::FETCH_ASSOC);
+
+        if ($fila) {
+            $idVirtual = (int) $fila['id_SucursalClinica'];
+
+            /* 2026-12-04 -- El autoheal no curaba nada cuando la virtual
+               existia pero estaba INACTIVA, y eso dejaba un bloqueo del que
+               no se podia salir por ninguna pantalla:
+
+                 - este SELECT no filtra por i_Activo, asi que la encontraba y
+                   devolvia "todo bien" (guardar la maquina respondia ok);
+                 - resolverSucursalVirtual() SI exige i_Activo = 1, asi que la
+                   carga de Excel y Resurtir reventaban con "no tiene una
+                   maquina de vending virtual configurada";
+                 - y el NOT EXISTS del INSERT de abajo tampoco mira i_Activo,
+                   asi que nunca se podia volver a crear.
+
+               Como se llega ahi: la fila virtual ("VENDING - <nombre>") es una
+               fila normal de cat_SucursalClinica y el listado de sucursales del
+               panel legado no la excluye (bionline .../Sucursal2026/
+               arraySucursales.php no filtra id_SucursalOrigenVending), asi que
+               aparece como una sucursal mas y se puede apagar desde ahi. El
+               boton de estatus (doUbdateStatus.php) no pone 0 sino **2**
+               -- "CASE i_Activo WHEN 1 THEN 2 ELSE 1 END" -- y el listado
+               trata como inactivo todo lo que sea > 1 o 0.
+
+               Reactivar es lo correcto y no lo contrario (negarse): la virtual
+               no es una sucursal de negocio que alguien decida cerrar, es el
+               destino contable del traspaso de esta maquina. Si la maquina
+               sigue vinculada, su contraparte tiene que existir. */
+            if ((int) $fila['i_Activo'] !== 1) {
+                $pdo->prepare('UPDATE cat_SucursalClinica SET i_Activo = 1 WHERE id_SucursalClinica = :id')
+                    ->execute(['id' => $idVirtual]);
+            }
+
+            return $idVirtual;
         }
 
         $ins = $pdo->prepare(
@@ -1000,7 +1035,34 @@ final class TraspasoService
         $idVirtual = $stmt->fetchColumn();
 
         if (!$idVirtual) {
-            throw new \RuntimeException("La sucursal {$idSucursalOrigen} no tiene una maquina de vending virtual configurada (ver system/adminVending/sql/migracion_traspaso_vending.sql)");
+            /* 2026-12-04 -- Antes el mensaje era el mismo para los dos casos,
+               y son opuestos: "no existe" se arregla guardando la maquina,
+               "existe pero esta apagada" no se arreglaba con nada (ver el
+               comentario largo de asegurarSucursalVirtual()). Mandar al admin
+               a mirar un .sql de migracion, como hacia el texto anterior, era
+               ademas una pista falsa en los dos casos. */
+            $stmtInactiva = $pdo->prepare(
+                'SELECT id_SucursalClinica, i_Activo, st_Nombre FROM cat_SucursalClinica
+                 WHERE id_SucursalOrigenVending = :id'
+            );
+            $stmtInactiva->execute(['id' => $idSucursalOrigen]);
+            $inactiva = $stmtInactiva->fetch(PDO::FETCH_ASSOC);
+
+            if ($inactiva) {
+                throw new \RuntimeException(
+                    "La sucursal virtual de vending de la sucursal {$idSucursalOrigen} existe "
+                    . "(id {$inactiva['id_SucursalClinica']}, \"{$inactiva['st_Nombre']}\") pero esta "
+                    . "INACTIVA (i_Activo = {$inactiva['i_Activo']}). Alguien la apago desde el listado "
+                    . "de sucursales del panel: no es una sucursal de negocio, es el destino contable del "
+                    . "traspaso de esta maquina. Vuelve a guardar la maquina en Admin-Mosi y se reactiva sola."
+                );
+            }
+
+            throw new \RuntimeException(
+                "La sucursal {$idSucursalOrigen} no tiene sucursal virtual de vending. Se crea sola al "
+                . "guardar la maquina con su sucursal asignada (Maquinas -> editar -> Guardar); si el error "
+                . "sigue, la maquina esta apuntando a una sucursal que no existe o que ya es virtual."
+            );
         }
 
         return (int) $idVirtual;

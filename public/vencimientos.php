@@ -62,6 +62,15 @@ Auth::requireAdmin();
         .btn-devolver { border: 1px solid var(--linea); background: var(--bg); color: var(--texto-suave); border-radius: 7px; padding: 6px 12px; cursor: pointer; font: inherit; font-size: 12px; }
         .btn-devolver:hover { color: var(--critico); border-color: var(--critico); }
         .mono { font-family: 'JetBrains Mono', monospace; }
+
+        /* Resultado del retiro. No es un alert: el folio es el dato que el
+           operador tiene que rotular en la caja, asi que se queda en pantalla
+           hasta el siguiente retiro en vez de desaparecer de un clic. */
+        .aviso-folio { display: none; border-radius: 12px; padding: 12px 16px; font-size: 13px; margin-bottom: 14px; line-height: 1.5; }
+        .aviso-folio.ok { background: var(--petroleo-wash); border: 1px solid var(--petroleo); color: var(--petroleo); }
+        .aviso-folio.alerta { background: var(--ambar-wash); border: 1px solid var(--ambar); color: var(--ambar); }
+        .folio-numero { display: block; margin: 6px 0 8px; font-family: 'JetBrains Mono', monospace; font-size: 19px; font-weight: 600; letter-spacing: .05em; }
+        .aviso-folio button { border: 1px solid currentColor; background: transparent; color: inherit; font: inherit; font-size: 12px; padding: 5px 12px; border-radius: 7px; cursor: pointer; }
     </style>
 </head>
 <body class="tema-oscuro">
@@ -74,7 +83,7 @@ Auth::requireAdmin();
     <main class="principal">
         <div class="encabezado-pagina">
             <h1>Caducos</h1>
-            <p>Lotes vencidos o próximos a vencer en las máquinas (vendingm.lotes). "Retirar" descuenta el lote como salida por caducidad — no se puede deshacer.</p>
+            <p>Lotes vencidos o próximos a vencer en las máquinas (vendingm.lotes). "Retirar" descuenta el lote como salida por caducidad y emite el folio 777 de devolución a almacén — no se puede deshacer.</p>
         </div>
 
         <div class="toolbar-card">
@@ -85,6 +94,8 @@ Auth::requireAdmin();
                 <span class="contador" id="contador"></span>
             </div>
         </div>
+
+        <div class="aviso-folio" id="aviso-folio"></div>
 
         <div class="card">
             <div id="lista-vencimientos" class="cargando">Cargando…</div>
@@ -165,9 +176,56 @@ Auth::requireAdmin();
                 alert(json.error || 'No se pudo registrar el retiro.');
                 return;
             }
+            mostrarResultadoRetiro(json.data);
             cargar();
         } catch (e) {
             alert('No se pudo conectar con el servidor.');
+        }
+    }
+
+    /* 2026-12-04 -- Antes el retiro solo refrescaba la tabla: el folio 777 que
+       devuelve el servidor no se mostraba, y cuando la devolucion al ERP no se
+       podia registrar tampoco se decia. Las dos cosas se ven aqui. */
+    function mostrarResultadoRetiro(data) {
+        const caja = document.getElementById('aviso-folio');
+        const folio = (data && data.folio) ? String(data.folio) : '';
+        const aviso = (data && data.aviso_erp) ? String(data.aviso_erp) : '';
+
+        if (folio) {
+            caja.className = 'aviso-folio ok';
+            caja.innerHTML = 'Devolución registrada. Rotula la caja con este folio y envíala a almacén:'
+                + '<span class="folio-numero" id="folio-valor">' + escapeHtml(folio) + '</span>'
+                + '<button type="button" id="btn-copiar-folio">Copiar folio</button>';
+            document.getElementById('btn-copiar-folio').addEventListener('click', copiarFolio);
+        } else {
+            caja.className = 'aviso-folio alerta';
+            /* Sin folio y sin aviso el servidor es mas viejo que esta pantalla.
+               Se avisa igual: callarlo es justo el defecto que se arreglo. */
+            caja.textContent = aviso || 'El retiro quedó aplicado en la máquina, pero el servidor '
+                + 'no informó ningún folio de devolución para almacén. Revísalo antes de enviar la caja.';
+        }
+
+        caja.style.display = 'block';
+        caja.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    }
+
+    async function copiarFolio() {
+        const boton = document.getElementById('btn-copiar-folio');
+        const valor = document.getElementById('folio-valor');
+
+        try {
+            await navigator.clipboard.writeText(valor.textContent.trim());
+            boton.textContent = 'Copiado';
+        } catch (e) {
+            /* navigator.clipboard exige contexto seguro. Sin https se deja el
+               folio seleccionado para que se copie a mano, en vez de dejar al
+               operador sin salida. */
+            const rango = document.createRange();
+            rango.selectNodeContents(valor);
+            const seleccion = window.getSelection();
+            seleccion.removeAllRanges();
+            seleccion.addRange(rango);
+            boton.textContent = 'Cópialo con Ctrl+C';
         }
     }
 

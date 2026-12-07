@@ -22,6 +22,48 @@ final class EncabezadoAlias
      * @param array<string, list<string>> $aliasPorCanonico
      * @return list<string>
      */
+    /**
+     * Localiza la fila que de verdad contiene los encabezados.
+     *
+     * 2026-12-03 -- Antes se asumia que era la primera. Los respaldos reales
+     * de MOSI llevan encima una franja de titulo (celdas vacias y una cifra
+     * suelta) y el encabezado baja a la fila 2, asi que el archivo se
+     * rechazaba entero por columnas faltantes que si estaban.
+     *
+     * Se puntua cada una de las primeras filas por cuantas claves canonicas
+     * DISTINTAS resuelve y gana la mejor; en empate, la primera. Una fila de
+     * datos no compite: sus celdas son codigos de barras, nombres de
+     * medicamento y numeros, que no matchean ningun alias.
+     *
+     * Si ninguna fila resuelve nada se devuelve 0, de modo que el lector
+     * falle exactamente igual que antes, con su mensaje de columnas
+     * faltantes, en vez de inventarse una fila.
+     *
+     * @param list<list<mixed>> $filas
+     * @param array<string, list<string>> $aliasPorCanonico
+     */
+    public static function localizarFila(array $filas, array $aliasPorCanonico, int $maxFilas = 10): int
+    {
+        $mejorFila = 0;
+        $mejorPuntos = 0;
+        $limite = min($maxFilas, count($filas));
+
+        for ($i = 0; $i < $limite; $i++) {
+            $crudos = array_map(static fn($v): string => trim((string) $v), $filas[$i]);
+            $resueltos = self::resolver($crudos, $aliasPorCanonico);
+            $puntos = count(array_unique(array_filter(
+                $resueltos,
+                static fn(string $c): bool => isset($aliasPorCanonico[$c])
+            )));
+            if ($puntos > $mejorPuntos) {
+                $mejorPuntos = $puntos;
+                $mejorFila = $i;
+            }
+        }
+
+        return $mejorFila;
+    }
+
     public static function resolver(array $encabezadosCrudos, array $aliasPorCanonico): array
     {
         $mapa = [];

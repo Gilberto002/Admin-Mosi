@@ -150,6 +150,7 @@ Auth::requireLogin();
                         <option value="stock_actual">Stock actual por carril</option>
                         <option value="caducidades">Caducidades</option>
                         <option value="medicamentos_movimiento">Medicamentos con más movimiento</option>
+                        <option value="traspasos_erp">Traspasos al ERP (sucursal ↔ máquina)</option>
                         <option value="resumen_red">Resumen general de red</option>
                     </select>
                 </div>
@@ -212,11 +213,13 @@ Auth::requireLogin();
         stock_actual: 'Stock actual por carril',
         caducidades: 'Caducidades',
         medicamentos_movimiento: 'Medicamentos con mas movimiento',
+        traspasos_erp: 'Traspasos al ERP (sucursal <-> maquina)',
     };
 
     function configurarCampos() {
         const tipo = document.getElementById('tipo').value;
-        document.getElementById('grupo-fechas').style.display = tipo === 'medicamentos_movimiento' ? 'grid' : 'none';
+        const conFechas = ['medicamentos_movimiento', 'traspasos_erp'];
+        document.getElementById('grupo-fechas').style.display = conFechas.includes(tipo) ? 'grid' : 'none';
         document.getElementById('grupo-dias').style.display = tipo === 'caducidades' ? '' : 'none';
     }
 
@@ -285,6 +288,18 @@ Auth::requireLogin();
         const fecha = new Date().toISOString().slice(0, 10);
         descargarCsv(`medical-life-${reporteActual.tipo}-${fecha}.csv`, reporteActual.columns, reporteActual.rows);
     });
+
+    // Permite entrar directo a un reporte desde otra pantalla
+    // (admin.php enlaza aqui con ?tipo=traspasos_erp tras una carga).
+    // Sin esto el enlace abria la pagina con el reporte por defecto, que no
+    // es el que se pidio.
+    const tipoUrl = new URLSearchParams(window.location.search).get('tipo');
+    const selectTipo = document.getElementById('tipo');
+    if (tipoUrl && [...selectTipo.options].some(o => o.value === tipoUrl)) {
+        selectTipo.value = tipoUrl;
+        configurarCampos();
+        document.getElementById('form-reportes').requestSubmit();
+    }
 
     configurarCampos();
 </script>

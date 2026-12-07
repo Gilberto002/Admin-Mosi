@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 250 110" role="img" aria-labelledby="t d">
+  <title id="t">Salud</title>
+  <desc id="d">Secretaria de Salud</desc>
+  <rect width="250" height="110" fill="#fff"/>
+  <text x="16" y="60" fill="#7b123f" font-family="Georgia, 'Times New Roman', serif" font-size="46" font-weight="700">Salud</text>
+  <text x="19" y="82" fill="#111" font-family="Arial, Helvetica, sans-serif" font-size="13" font-weight="700">Secretaria de Salud</text>
+</svg>

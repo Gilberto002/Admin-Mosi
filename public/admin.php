@@ -279,7 +279,20 @@ Auth::requireLogin();
         .aviso-lista-carriles button[data-accion="autorizar"] { background: var(--critico); color: #3A0A10; }
         .aviso-lista-carriles button[data-accion="descartar"] { background: var(--petroleo); color: #06201F; }
         .aviso-lista-carriles button:disabled { opacity: .5; cursor: default; }
+        .folios-traspaso { margin-top: 10px; }
+        .folios-traspaso summary { cursor: pointer; color: var(--texto-suave); font-size: 12px; }
+        .folios-traspaso ul { max-height: 200px; overflow-y: auto; }
         .btn-ver-pendientes { font-family: inherit; border: 1px solid var(--ambar); color: var(--ambar); background: var(--ambar-wash); border-radius: 6px; padding: 6px 12px; font-size: 12px; font-weight: 600; cursor: pointer; }
+        .aviso-lista-carriles li.resuelta { opacity: .65; }
+        .aviso-fila-estado { font-weight: 700; flex-shrink: 0; }
+        .aviso-fila-estado.ok { color: var(--petroleo); }
+        .aviso-fila-estado.descartada { color: var(--texto-tenue); }
+        .aviso-fila-error { flex-basis: 100%; margin: 2px 0 0; color: var(--critico); font-size: 11.5px; font-weight: 600; }
+        /* Mismo rojo que el "Autorizar" de cada fila: lo que hace es lo mismo,
+           N veces, y persiste. No puede parecerse al "Listo" de al lado. */
+        .modal-pie #aviso-autorizar-todo { background: var(--critico); color: #3A0A10; }
+        .modal-pie #aviso-autorizar-todo:hover { background: #FF8A95; }
+        .aviso-lista-carriles li.en-curso { outline: 2px solid var(--ambar); }
 
         /* --- Modal cargar stock (Excel) --- */
         .modal-cuerpo.una-col { grid-template-columns: 1fr; }
@@ -293,6 +306,8 @@ Auth::requireLogin();
         .dropzone.arrastrando { border-color: var(--petroleo); color: var(--texto); background: var(--petroleo-wash); }
         .dropzone.arrastrando .icono-dropzone { color: var(--petroleo); }
         .dropzone .nombre-archivo { font-weight: 600; color: var(--petroleo); margin-top: 6px; }
+        /* Importacion ya hecha: el archivo no se puede cambiar sin reabrir. */
+        .dropzone.bloqueada { pointer-events: none; opacity: .5; cursor: default; }
         .stock-reset-box {
             display: flex; align-items: center; justify-content: space-between; gap: 16px;
             padding: 13px 14px; border: 1px solid rgba(241,112,126,.38); border-radius: 10px;
@@ -646,7 +661,21 @@ Auth::requireLogin();
         </div>
         <div class="modal-cuerpo una-col" id="aviso-cuerpo"></div>
         <div class="modal-pie">
+            <span class="modal-mensaje" id="aviso-progreso"></span>
+            <button type="button" class="btn-cancelar" id="aviso-descartar-todo" style="display:none;">Descartar las restantes</button>
+            <!-- Autorizar en bloque. Peticion del usuario 2026-12-04: con un
+                 Excel grande el aviso lista decenas de carriles y resolverlos
+                 de uno en uno no es practico. Pide una segunda pulsacion
+                 antes de arrancar porque, al contrario que "Descartar las
+                 restantes", esto si mueve existencia. -->
+            <button type="button" class="btn-guardar" id="aviso-autorizar-todo" style="display:none;">Autorizar las restantes</button>
             <button type="button" class="btn-cancelar" id="aviso-cerrar-pie">Cerrar</button>
+            <!-- Boton de confirmacion: solo aparece en el aviso de capacidad
+                 pendiente. Sin el, la unica salida del aviso era "Cerrar", que
+                 en todos los demas modales de esta pantalla significa cancelar;
+                 despues de autorizar siete carriles eso se lee como que nada se
+                 aplico. Decision del usuario 2026-12-03. -->
+            <button type="button" class="btn-guardar" id="aviso-listo" style="display:none;">Listo</button>
         </div>
     </div>
 </div>
@@ -1236,15 +1265,53 @@ Auth::requireLogin();
     const avisoTitulo = document.getElementById('aviso-titulo');
     const avisoCuerpo = document.getElementById('aviso-cuerpo');
 
-    function cerrarAviso() { overlayAviso.classList.remove('abierto'); }
+    const avisoProgreso = document.getElementById('aviso-progreso');
+    const avisoListo = document.getElementById('aviso-listo');
+    const avisoDescartarTodo = document.getElementById('aviso-descartar-todo');
+    const avisoAutorizarTodo = document.getElementById('aviso-autorizar-todo');
+    const avisoCerrarPie = document.getElementById('aviso-cerrar-pie');
+
+    // Un "autorizar" mueve existencia de verdad (LoteRegistrador hace un
+    // traspaso nuevo con su propio reabastecimiento). Si el aviso se cierra
+    // sin refrescar, la tabla de comparacion y los contadores de atras siguen
+    // mostrando lo de ANTES de la ampliacion: el administrador ve los mismos
+    // numeros que lo hicieron abrir el aviso y concluye que no se aplico nada.
+    let avisoHuboAutorizacion = false;
+    let cierreAutomatico = null;
+    // Lote en marcha: mientras dura, el aviso no se cierra (hay peticiones en
+    // vuelo que escriben) y no se aceptan clics por fila.
+    let avisoEnLote = false;
+    let confirmandoLote = false;
+
+    async function cerrarAviso() {
+        // Cerrar a mitad de un lote dejaria peticiones de escritura en vuelo y
+        // refrescaria la pantalla con datos a medias.
+        if (avisoEnLote) return;
+        if (cierreAutomatico) { clearTimeout(cierreAutomatico); cierreAutomatico = null; }
+        overlayAviso.classList.remove('abierto');
+        if (!avisoHuboAutorizacion) return;
+        avisoHuboAutorizacion = false;
+        await cargar();
+        await cargarStats();
+        await cargarComparacionPlanimetria();
+    }
+
     document.getElementById('aviso-cerrar').addEventListener('click', cerrarAviso);
-    document.getElementById('aviso-cerrar-pie').addEventListener('click', cerrarAviso);
+    avisoCerrarPie.addEventListener('click', cerrarAviso);
+    avisoListo.addEventListener('click', cerrarAviso);
     overlayAviso.addEventListener('click', (ev) => { if (ev.target === overlayAviso) cerrarAviso(); });
 
     // Recuadro rojo: Excel invalido (ver ExcelColumnasFaltantesException) u
     // otro error de validacion devuelto por maquina_importar_stock.php.
     function mostrarAvisoError(mensaje) {
         avisoTitulo.textContent = 'Archivo inválido';
+        // El aviso es una pieza reutilizada: aqui no hay nada que resolver,
+        // asi que progreso y botones de capacidad se apagan.
+        avisoProgreso.textContent = '';
+        avisoProgreso.className = 'modal-mensaje';
+        avisoListo.style.display = 'none';
+        avisoDescartarTodo.style.display = 'none';
+        avisoCerrarPie.style.display = '';
         avisoCuerpo.innerHTML = `<div class="aviso-caja critico"><p class="aviso-texto">${escapeHtml(mensaje)}</p></div>`;
         overlayAviso.classList.add('abierto');
     }
@@ -1254,7 +1321,69 @@ Auth::requireLogin();
     // obtenerCapacidadPendiente()). Cada fila lleva en su dataset todo lo
     // que autorizar_capacidad_carril.php necesita para completar la carga.
     let ultimoCapacidadPendiente = [];
-    function mostrarAvisoCapacidadPendiente(items) {
+    // Lo ya resuelto se recuerda por id_carril. Hasta 2026-12-03, reabrir el
+    // aviso con "Ver" repintaba TODAS las filas como pendientes, incluidas las
+    // ya autorizadas: volver a pulsar Autorizar ahi metia un segundo traspaso
+    // real sobre el mismo carril.
+    const capacidadResuelta = new Map();
+
+    function actualizarProgresoAviso() {
+        const total = ultimoCapacidadPendiente.length;
+        const hechos = ultimoCapacidadPendiente
+            .filter(p => capacidadResuelta.has(String(p.id_carril))).length;
+        const quedan = total - hechos;
+
+        avisoProgreso.textContent = `${hechos} de ${total} carril(es) resueltos`;
+        avisoProgreso.className = 'modal-mensaje' + (quedan === 0 ? ' ok' : '');
+        avisoCerrarPie.style.display = 'none';
+        avisoListo.style.display = '';
+        avisoListo.textContent = quedan === 0
+            ? 'Listo, cerrar'
+            : `Cerrar y dejar ${quedan} sin resolver`;
+        avisoDescartarTodo.style.display = quedan > 1 ? '' : 'none';
+        avisoDescartarTodo.textContent = `Descartar las ${quedan} restantes`;
+        avisoAutorizarTodo.style.display = quedan > 1 ? '' : 'none';
+        // Se reescribe aqui, asi que tambien deshace la etiqueta de
+        // confirmacion si el administrador hizo otra cosa entre medias.
+        avisoAutorizarTodo.textContent = `Autorizar las ${quedan} restantes`;
+        confirmandoLote = false;
+        return quedan;
+    }
+
+    // Al resolver la ultima fila el aviso se cierra solo: eso es lo que pedia
+    // el usuario el 2026-12-03 ("no cierra al momento de editar o descartar
+    // todos"). El retardo deja ver la marca de la ultima fila, y lo decidido
+    // queda anotado en el panel de resultados de atras, que no se cierra.
+    function terminarAviso() {
+        const resumen = { autorizar: 0, descartar: 0 };
+        ultimoCapacidadPendiente.forEach(p => {
+            const a = capacidadResuelta.get(String(p.id_carril));
+            if (a) resumen[a] += 1;
+        });
+        stockResultado.insertAdjacentHTML('beforeend', `
+            <div class="resumen-ok" style="border-color:var(--petroleo);color:var(--petroleo);">
+                Capacidad resuelta: ${resumen.autorizar} carril(es) ampliado(s) y cargado(s) ·
+                ${resumen.descartar} dejado(s) en su límite.
+            </div>`);
+        avisoProgreso.textContent = 'Todo resuelto. Cerrando…';
+        cierreAutomatico = setTimeout(cerrarAviso, 1600);
+    }
+
+    function marcarFilaResuelta(li, accion) {
+        li.classList.add('resuelta');
+        li.querySelectorAll('button').forEach(b => b.disabled = true);
+        li.querySelectorAll('.capacidad-nueva').forEach(i => i.disabled = true);
+        li.querySelector('.aviso-fila-error')?.remove();
+        if (!li.querySelector('.aviso-fila-estado')) {
+            const clase = accion === 'autorizar' ? 'ok' : 'descartada';
+            const texto = accion === 'autorizar' ? 'Autorizado ✓' : 'Descartado';
+            li.insertAdjacentHTML('beforeend',
+                `<span class="aviso-fila-estado ${clase}">${texto}</span>`);
+        }
+    }
+
+    function mostrarAvisoCapacidadPendiente(items, reiniciar) {
+        if (reiniciar) capacidadResuelta.clear();
         ultimoCapacidadPendiente = items;
         avisoTitulo.textContent = `Capacidad máxima pendiente de autorización (${items.length})`;
         const filas = items.map(p => {
@@ -1286,7 +1415,168 @@ Auth::requireLogin();
             <ul class="aviso-lista-carriles">${filas}</ul>
         `;
         overlayAviso.classList.add('abierto');
+        avisoCuerpo.querySelectorAll('.aviso-lista-carriles li').forEach(li => {
+            const accion = capacidadResuelta.get(String(li.dataset.idCarril));
+            if (accion) marcarFilaResuelta(li, accion);
+        });
+        actualizarProgresoAviso();
     }
+
+    avisoDescartarTodo.addEventListener('click', () => {
+        // "Descartar" no persiste nada del lado del servidor -- la carga ya se
+        // habia limitado a la capacidad actual y el endpoint lo dice en su
+        // cabecera: es solo una confirmacion en pantalla. Por eso el descarte
+        // en bloque no manda N peticiones inutiles.
+        avisoCuerpo.querySelectorAll('.aviso-lista-carriles li').forEach(li => {
+            const id = String(li.dataset.idCarril);
+            if (capacidadResuelta.has(id)) return;
+            capacidadResuelta.set(id, 'descartar');
+            marcarFilaResuelta(li, 'descartar');
+        });
+        if (actualizarProgresoAviso() === 0) terminarAviso();
+    });
+
+    // Una sola fila: peticion + marcado. La usan el clic por fila y el lote,
+    // para que no haya dos versiones del cuerpo que se desincronicen.
+    async function enviarResolucion(li, accion) {
+        const d = li.dataset;
+        const res = await fetch('api/autorizar_capacidad_carril.php', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+                id_carril: d.idCarril,
+                accion,
+                id_producto: d.idProducto,
+                numero_lote: d.numeroLote,
+                fecha_caducidad: d.fechaCaducidad,
+                cantidad_pendiente: d.cantidadPendiente,
+                // Editable desde 2026-11-04: el administrador puede
+                // subir el valor propuesto antes de autorizar.
+                capacidad_propuesta: li.querySelector('.capacidad-nueva')?.value,
+            }),
+        });
+        const json = await res.json();
+        if (!json.ok) throw new Error(json.error || 'No se pudo procesar.');
+        if (accion === 'autorizar') avisoHuboAutorizacion = true;
+        capacidadResuelta.set(String(d.idCarril), accion);
+        marcarFilaResuelta(li, accion);
+    }
+
+    function filasSinResolver() {
+        return Array.from(avisoCuerpo.querySelectorAll('.aviso-lista-carriles li'))
+            .filter(li => !capacidadResuelta.has(String(li.dataset.idCarril)));
+    }
+
+    // "Solo se verifican montos, y se autorizan todos": el servidor rechaza
+    // con 422 una capacidad por debajo de lo pendiente, y en un lote eso
+    // serian N fallos en cadena a mitad de camino, con parte de los carriles
+    // ya ampliados. Se revisan TODAS las filas antes de mandar nada.
+    function montosInvalidos(filas) {
+        const malas = [];
+        filas.forEach(li => {
+            const input = li.querySelector('.capacidad-nueva');
+            if (!input) return;
+            li.querySelector('.aviso-fila-error')?.remove();
+            const valor = Number(input.value);
+            const minimo = Number(input.min);
+            if (!Number.isInteger(valor) || valor < minimo) {
+                malas.push(li);
+                li.insertAdjacentHTML('beforeend',
+                    `<p class="aviso-fila-error">Capacidad inválida: tiene que ser un entero de ${escapeHtml(String(minimo))} o más (es lo pendiente de cargar).</p>`);
+            }
+        });
+        return malas;
+    }
+
+    avisoAutorizarTodo.addEventListener('click', async () => {
+        if (avisoEnLote) return;
+        const filas = filasSinResolver();
+        if (!filas.length) return;
+
+        const malas = montosInvalidos(filas);
+        if (malas.length) {
+            actualizarProgresoAviso();
+            avisoProgreso.textContent += ` · corrige ${malas.length} capacidad(es) en rojo antes de autorizar en bloque`;
+            avisoProgreso.className = 'modal-mensaje error';
+            malas[0].scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+            return;
+        }
+
+        const piezas = filas.reduce((suma, li) => suma + (parseInt(li.dataset.cantidadPendiente, 10) || 0), 0);
+
+        // Segunda pulsacion = confirmacion, en el propio boton: un confirm()
+        // del navegador encima del aviso es justo lo que se quito el
+        // 2026-12-03. Lo reinicia actualizarProgresoAviso().
+        if (!confirmandoLote) {
+            confirmandoLote = true;
+            avisoAutorizarTodo.textContent = `Confirmar: ampliar ${filas.length} y cargar ${piezas} pieza(s)`;
+            avisoProgreso.textContent = 'Esto mueve existencia de verdad en cada carril. Pulsa otra vez para confirmar.';
+            avisoProgreso.className = 'modal-mensaje';
+            return;
+        }
+        confirmandoLote = false;
+
+        avisoEnLote = true;
+        [avisoAutorizarTodo, avisoDescartarTodo, avisoListo, avisoCerrarPie].forEach(b => b.disabled = true);
+        avisoCuerpo.querySelectorAll('button, .capacidad-nueva').forEach(el => el.disabled = true);
+
+        let hechos = 0;
+        let fallos = 0;
+        let seguidos = 0;
+        let sinIntentar = 0;
+        for (let i = 0; i < filas.length; i++) {
+            const li = filas[i];
+            avisoProgreso.textContent = `Autorizando y cargando ${i + 1} de ${filas.length}…`;
+            avisoProgreso.className = 'modal-mensaje';
+            li.classList.add('en-curso');
+            li.scrollIntoView({ block: 'nearest' });
+            try {
+                // EN SERIE, nunca con Promise.all: cada autorizacion es un
+                // traspaso real (LoteRegistrador abre su propia transaccion
+                // sobre vendingm.carriles y descuenta de la sucursal de
+                // origen). Varias a la vez sobre la misma maquina se pelean
+                // por las mismas filas, y el mismo stock de sucursal podria
+                // descontarse dos veces. Aqui el tiempo de pared no importa.
+                await enviarResolucion(li, 'autorizar');
+                hechos += 1;
+                seguidos = 0;
+            } catch (e) {
+                fallos += 1;
+                seguidos += 1;
+                li.insertAdjacentHTML('beforeend',
+                    `<p class="aviso-fila-error">${escapeHtml(e.message || 'No se pudo autorizar.')}</p>`);
+                // Tres fallos seguidos no son tres carriles con mala suerte:
+                // es la sesion caida, un 403 de maquina o la sucursal sin
+                // existencia. Seguir mandando peticiones no arregla nada y
+                // entierra el motivo bajo cincuenta filas rojas.
+                if (seguidos >= 3) {
+                    sinIntentar = filas.length - i - 1;
+                    break;
+                }
+            } finally {
+                li.classList.remove('en-curso');
+            }
+        }
+
+        avisoEnLote = false;
+        [avisoAutorizarTodo, avisoDescartarTodo, avisoListo, avisoCerrarPie].forEach(b => b.disabled = false);
+        // Las filas que siguen sin resolver recuperan sus botones; las
+        // resueltas las dejo deshabilitadas, que es lo que hace marcarFilaResuelta().
+        filasSinResolver().forEach(li => {
+            li.querySelectorAll('button').forEach(b => b.disabled = false);
+            li.querySelectorAll('.capacidad-nueva').forEach(el => el.disabled = false);
+        });
+
+        const quedan = actualizarProgresoAviso();
+        if (sinIntentar > 0) {
+            avisoProgreso.textContent += ` · detenido tras 3 errores seguidos, ${sinIntentar} sin intentar — revisa el motivo en rojo`;
+            avisoProgreso.className = 'modal-mensaje error';
+        } else if (fallos > 0) {
+            avisoProgreso.textContent += ` · ${hechos} autorizado(s), ${fallos} con error en rojo`;
+            avisoProgreso.className = 'modal-mensaje error';
+        }
+        if (quedan === 0) terminarAviso();
+    });
 
     // Autorizar/descartar ampliaciones de capacidad_maxima -- delegado en
     // avisoCuerpo porque su contenido se reemplaza en cada carga.
@@ -1296,34 +1586,29 @@ Auth::requireLogin();
         const accion = btn.dataset.accion;
         const li = btn.closest('li');
         const d = li ? li.dataset : {};
-        btn.disabled = true;
+        if (!li) return;
+        // Un lote en marcha ya tiene los botones deshabilitados, pero el
+        // teclado y un doble clic encolado pueden colarse aqui igual.
+        if (avisoEnLote) return;
+        if (capacidadResuelta.has(String(d.idCarril))) return;
+        li.querySelector('.aviso-fila-error')?.remove();
+        li.querySelectorAll('button').forEach(b => b.disabled = true);
+        avisoProgreso.textContent = accion === 'autorizar'
+            ? 'Autorizando y completando la carga…' : 'Descartando…';
+        avisoProgreso.className = 'modal-mensaje';
         try {
-            const res = await fetch('api/autorizar_capacidad_carril.php', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
-                    id_carril: d.idCarril,
-                    accion,
-                    id_producto: d.idProducto,
-                    numero_lote: d.numeroLote,
-                    fecha_caducidad: d.fechaCaducidad,
-                    cantidad_pendiente: d.cantidadPendiente,
-                    // Editable desde 2026-11-04: el administrador puede
-                    // subir el valor propuesto antes de autorizar.
-                    capacidad_propuesta: li?.querySelector('.capacidad-nueva')?.value,
-                }),
-            });
-            const json = await res.json();
-            if (!json.ok) throw new Error(json.error || 'No se pudo procesar.');
-            if (li) {
-                li.querySelectorAll('button').forEach(b => b.disabled = true);
-                li.querySelectorAll('.capacidad-nueva').forEach(i => i.disabled = true);
-                const etiqueta = accion === 'autorizar' ? 'Autorizado ✓' : 'Descartado';
-                li.insertAdjacentHTML('beforeend', ` <strong>${etiqueta}</strong>`);
-            }
+            await enviarResolucion(li, accion);
+            if (actualizarProgresoAviso() === 0) terminarAviso();
         } catch (e) {
-            btn.disabled = false;
-            alert(e.message || 'No se pudo procesar la autorización.');
+            // Un alert() del navegador encima del aviso era la otra cosa que
+            // se leia como "se rompio". El error se queda en su fila, que es
+            // donde hay que decidir otra vez.
+            li.querySelectorAll('button').forEach(b => b.disabled = false);
+            li.insertAdjacentHTML('beforeend',
+                `<p class="aviso-fila-error">${escapeHtml(e.message || 'No se pudo procesar la autorización.')}</p>`);
+            actualizarProgresoAviso();
+            avisoProgreso.textContent += ' · revisa el carril marcado en rojo';
+            avisoProgreso.className = 'modal-mensaje error';
         }
     });
     const stockNombreArchivo = document.getElementById('stock-nombre-archivo');
@@ -1344,7 +1629,36 @@ Auth::requireLogin();
         }
     }
 
+    // ------------------------------------------------------------------
+    // Una importacion NO es idempotente: maquina_importar_stock.php crea un
+    // reabastecimiento nuevo y LoteRegistrador hace traspasos reales desde la
+    // sucursal. Pulsar "Importar" una segunda vez con el mismo archivo carga
+    // todo otra vez. Hasta 2026-12-03 el pie seguia ofreciendo "Importar"
+    // despues de una importacion completa, con el resultado a la vista: la
+    // invitacion a repetirla estaba justo debajo del resumen de exito.
+    // Terminada la carga, el modal pasa a estado terminal y la unica forma de
+    // volver a importar es cerrarlo y abrirlo de nuevo.
+    // ------------------------------------------------------------------
+    let importacionHecha = false;
+
+    function marcarImportacionHecha() {
+        importacionHecha = true;
+        stockBtnGuardar.textContent = 'Finalizar';
+        stockBtnGuardar.disabled = false;
+        stockBtnVaciar.disabled = true;
+        stockSelectMaquina.disabled = true;
+        stockInputArchivo.disabled = true;
+        stockDropzone.classList.add('bloqueada');
+    }
+
     function limpiarFormularioStock() {
+        importacionHecha = false;
+        stockBtnGuardar.textContent = 'Importar';
+        stockBtnGuardar.disabled = false;
+        stockBtnVaciar.disabled = false;
+        stockSelectMaquina.disabled = false;
+        stockInputArchivo.disabled = false;
+        stockDropzone.classList.remove('bloqueada');
         formStock.reset();
         stockNombreArchivo.textContent = '';
         stockResultado.innerHTML = '';
@@ -1495,6 +1809,28 @@ Auth::requireLogin();
         partes.push(`<div>Historial de planimetría: <span class="mono">#${escapeHtml(String(data.id_carga_planimetria || ''))}</span>${data.archivo_guardado ? ' · archivo original guardado' : ''}</div>`);
         if (data.advertencia_archivo) partes.push(`<div style="color:var(--ambar);">${escapeHtml(data.advertencia_archivo)}</div>`);
         partes.push(`<div>id_reabastecimiento: <span class="mono">${data.id_reabastecimiento}</span></div>`);
+
+        // Folios del ERP. Antes no se enseñaban en ningun sitio: el traspaso
+        // quedaba hecho pero su numero se perdia, y como el modulo de
+        // Pedidos/CEDIS no lista estos folios (filtra por id_PedidoCedis1, y
+        // una planimetria no nace de un pedido), la carga parecia no haber
+        // movido nada en el ERP. El detalle completo esta en
+        // reportes.php -> "Traspasos al ERP".
+        const folios = data.folios_traspaso || [];
+        if (folios.length) {
+            const unicos = [...new Set(folios.map(f => f.folio))];
+            const incompletos = folios.filter(f => f.completo === false).length;
+            partes.push(`<div>Traspasos en el ERP:
+                <span class="mono">${unicos.slice(0, 12).map(escapeHtml).join(', ')}</span>${unicos.length > 12 ? ` y ${unicos.length - 12} mas` : ''}
+                · ${unicos.length} folio(s)${incompletos ? ` · ${incompletos} parcial(es) por falta de existencia` : ''}
+                · <a href="reportes.php?tipo=traspasos_erp" target="_blank">ver detalle</a></div>`);
+            partes.push(`<details class="folios-traspaso">
+                <summary>Ver los ${folios.length} movimiento(s) con su folio</summary>
+                <ul>${folios.map(f => `<li>folio <span class="mono">${escapeHtml(String(f.folio))}</span> · carril=${escapeHtml(String(f.numero_carril))} producto_id=${escapeHtml(String(f.id_producto))} · ${escapeHtml(String(f.cantidad))} pieza(s)${f.completo === false ? ' <strong>(parcial)</strong>' : ''}</li>`).join('')}</ul>
+            </details>`);
+        } else {
+            partes.push(`<div style="color:var(--ambar);">Esta carga no generó ningún traspaso en el ERP.</div>`);
+        }
         partes.push(`<div>Máquina principal: <span class="mono">id_maquina=${data.id_maquina_principal}</span>${data.id_maquina_esclava ? ` · Esclava: <span class="mono">id_maquina=${data.id_maquina_esclava}</span>` : ' · Sin esclava configurada'}</div>`);
 
         const bloque = (titulo, items, render) => {
@@ -1525,6 +1861,31 @@ Auth::requireLogin();
             </div>`);
         }
 
+        // Altas y bajas de carriles que decidió esta planimetría
+        // (ReconciliadorCarriles). Una ampliación ya quedó aplicada; un
+        // recorte con mercancía encima NO, y se avisa en ámbar.
+        if (data.carriles && data.carriles.cabinas) {
+            Object.values(data.carriles.cabinas).forEach(c => {
+                if (c.accion === 'sin_cambio') return;
+                const etiqueta = c.cabina === 2 ? 'esclava' : 'principal';
+                if (c.accion === 'ampliada') {
+                    partes.push(`<div class="resumen-ok">La cabina ${c.cabina} (${etiqueta}) pasó de ${c.tope_anterior} a ${c.tope_nuevo} carriles: se agregaron ${c.carriles_agregados.length}.</div>`);
+                } else if (c.accion === 'reducida') {
+                    partes.push(`<div class="resumen-ok">La cabina ${c.cabina} (${etiqueta}) pasó de ${c.tope_anterior} a ${c.tope_nuevo} carriles: se retiraron ${c.carriles_eliminados.length}.</div>`);
+                } else {
+                    partes.push(`<div class="aviso-caja advertencia">
+                        <p class="aviso-texto">Cabina ${c.cabina} (${etiqueta}): ${escapeHtml(String(c.motivo || ''))}</p>
+                        ${(c.carriles_pendientes_baja || []).length ? `<ul class="aviso-lista-carriles" style="margin-top:10px;">${c.carriles_pendientes_baja.map(p => `
+                            <li><span>carril=${escapeHtml(String(p.numero_carril))} — ${escapeHtml(String(p.cantidad_actual))} pieza(s) — ${escapeHtml(String(p.motivo || ''))}</span></li>`).join('')}</ul>` : ''}
+                    </div>`);
+                }
+            });
+            bloque('Filas con una cabina que no existe en esta máquina', data.carriles.filas_cabina_invalida,
+                f => `<li>cabina=${escapeHtml(String(f.cabina))} ubicación=${escapeHtml(String(f.ubicacion_carril || ''))} código=${escapeHtml(String(f.codigo_barras || ''))}</li>`);
+            bloque('Ubicaciones distintas que caen en el mismo carril', data.carriles.carriles_ambiguos,
+                a => `<li>cabina ${escapeHtml(String(a.cabina))}, carril ${escapeHtml(String(a.numero_carril))} ← ${a.ubicaciones.map(u => escapeHtml(String(u))).join(' y ')} (el último pisa al anterior)</li>`);
+        }
+
         bloque('Carriles sin match', data.no_asignados, n => `<li>código=${escapeHtml(n.codigo_barras || '')} ubicación=${escapeHtml(n.ubicacion_carril || '')}</li>`);
         bloque('Filas sin fecha de caducidad válida', data.sin_fecha, f => `<li>código=${escapeHtml(f.codigo_barras || '')}</li>`);
         bloque('Lotes sin carril match', data.sin_carril, c => `<li>producto_id=${c.id_producto} carril=${c.numero_carril}</li>`);
@@ -1540,6 +1901,9 @@ Auth::requireLogin();
 
     formStock.addEventListener('submit', async (ev) => {
         ev.preventDefault();
+
+        // Ya importado: el boton es "Finalizar" y lo unico que hace es cerrar.
+        if (importacionHecha) { cerrarModalStock(); return; }
 
         if (!stockInputArchivo.files.length) {
             stockMensaje.textContent = 'Elige un archivo Excel.';
@@ -1571,16 +1935,23 @@ Auth::requireLogin();
                 return;
             }
 
-            stockMensaje.textContent = '';
+            stockMensaje.textContent = 'Importación aplicada. Revisa el detalle y pulsa Finalizar.';
+            stockMensaje.className = 'modal-mensaje ok';
+            marcarImportacionHecha();
             renderResultadoStock(json.data);
             await cargarComparacionPlanimetria();
             if (json.data.capacidad_pendiente && json.data.capacidad_pendiente.length) {
-                mostrarAvisoCapacidadPendiente(json.data.capacidad_pendiente);
+                mostrarAvisoCapacidadPendiente(json.data.capacidad_pendiente, true);
             }
             cargar();
             cargarStats();
         } catch (e) {
-            stockMensaje.textContent = 'No se pudo conectar con el servidor.';
+            // Fallo de red: no se sabe si el servidor llego a aplicar la carga.
+            // El boton NO pasa a "Finalizar" -- queda en "Importar" -- pero se
+            // avisa de que reintentar puede duplicar el traspaso.
+            stockMensaje.textContent = 'No se pudo conectar con el servidor. '
+                + 'Antes de reintentar, comprueba en la comparación de planimetría '
+                + 'si la carga llegó a aplicarse: repetirla duplicaría el traspaso.';
             stockMensaje.className = 'modal-mensaje error';
         } finally {
             stockBtnGuardar.disabled = false;
