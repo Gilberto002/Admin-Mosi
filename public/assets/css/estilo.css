@@ -2403,34 +2403,3 @@ body.tema-mdm-oscuro .mdm-page-heading p { color: #AFC0CA !important; }
     .mdm-fleet-visual,.mdm-fleet-visual__art img,.mdm-fleet-visual__eyebrow::before { animation: none !important; }
     .mdm-page-heading .dispatch-new,.mdm-page-heading .btn { transition: none !important; }
 }
-
-
-/* ============================================================
-   Responsive del tema oscuro  (debe ir AL FINAL: body.tema-oscuro .app es más
-   específico que .app, así que sin esto el breakpoint general de 900px no le
-   aplicaba y la barra se quedaba clavada en 264px por mucho que se estrechara
-   la ventana. Es lo que pasaba en Mantenimiento y en el resto de pantallas
-   oscuras: el contenido se estrujaba y el nav nunca se replegaba.)
-   ============================================================ */
-@media (max-width: 900px) {
-    body.tema-oscuro .app { grid-template-columns: 1fr; }
-
-    body.tema-oscuro .sidebar {
-        position: static;
-        height: auto;
-        /* Vertical y con scroll propio: la lista completa sigue siendo una
-           columna, y si no cabe se desplaza dentro de la barra en vez de
-           empujar el contenido fuera de la pantalla. */
-        max-height: 45vh;
-        overflow-x: hidden;
-        overflow-y: auto;
-        border-right: none;
-        border-bottom: 1px solid rgba(255,255,255,.08);
-        box-shadow: none;
-        padding: 12px 16px;
-    }
-
-    body.tema-oscuro .nav-lateral { flex-direction: column; flex: none; }
-    body.tema-oscuro .marca { padding: 4px 8px 12px; }
-    body.tema-oscuro .marca-logo { width: 84px; }
-}

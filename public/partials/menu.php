@@ -243,17 +243,74 @@ $linkResurtir = static function () use ($paginaActual): void {
     body.mdm-modern-sidebar .mdm-tema-toggle {
         border-radius: 10px !important;
     }
+    /* ----------------------------------------------------------------
+       Riel de iconos. Al estrechar la ventana la barra se colapsa A LO ANCHO
+       y deja solo los iconos, en lugar de tumbarse encima del contenido: sigue
+       siendo una columna a la izquierda, ocupa 72px y no empuja nada.
+       Al pasar el ratón (o al enfocar con el teclado) se despliega por encima
+       del contenido, sin mover el layout, para poder leer las etiquetas y
+       entrar a los submenús.
+       ---------------------------------------------------------------- */
     @media (max-width: 900px) {
-        body.mdm-modern-sidebar .app { grid-template-columns: 1fr !important; }
+        body.mdm-modern-sidebar .app { grid-template-columns: 72px minmax(0, 1fr) !important; }
+
         body.mdm-modern-sidebar .sidebar {
-            position: relative !important;
-            height: auto !important;
-            max-height: none !important;
-            border-right: 0 !important;
-            border-bottom: 1px solid #DCE5E9 !important;
-            box-shadow: 0 8px 24px rgba(32, 60, 72, .07) !important;
+            width: 72px !important;
+            padding: 12px 8px !important;
+            overflow: visible !important;
+            transition: width .16s ease !important;
         }
-        body.mdm-modern-sidebar .nav-lateral { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+        body.mdm-modern-sidebar .sidebar:hover,
+        body.mdm-modern-sidebar .sidebar:focus-within {
+            width: 246px !important;
+            z-index: 930 !important;
+            box-shadow: 14px 0 34px rgba(32, 60, 72, .18) !important;
+        }
+
+        /* Las etiquetas de los enlaces de primer nivel son nodos de texto sueltos
+           dentro del <a>, sin span que seleccionar, así que se apagan con
+           font-size y se le devuelve el suyo al icono. */
+        body.mdm-modern-sidebar .sidebar:not(:hover):not(:focus-within) .nav-lateral > a,
+        body.mdm-modern-sidebar .sidebar:not(:hover):not(:focus-within) .nav-grupo > summary {
+            justify-content: center !important;
+            gap: 0 !important;
+            padding: 10px 0 !important;
+            font-size: 0 !important;
+        }
+        body.mdm-modern-sidebar .sidebar:not(:hover):not(:focus-within) .nav-grupo > summary span,
+        body.mdm-modern-sidebar .sidebar:not(:hover):not(:focus-within) .nav-grupo > summary .nav-chevron,
+        body.mdm-modern-sidebar .sidebar:not(:hover):not(:focus-within) .nav-lateral::before,
+        body.mdm-modern-sidebar .sidebar:not(:hover):not(:focus-within) .mdm-marca-texto,
+        body.mdm-modern-sidebar .sidebar:not(:hover):not(:focus-within) .mdm-tema-toggle span,
+        body.mdm-modern-sidebar .sidebar:not(:hover):not(:focus-within) .mdm-version {
+            display: none !important;
+        }
+        /* Un submenú abierto dentro de 72px no se puede leer: mientras está
+           colapsada se ocultan, y vuelven al desplegar. */
+        body.mdm-modern-sidebar .sidebar:not(:hover):not(:focus-within) .nav-submenu {
+            display: none !important;
+        }
+        body.mdm-modern-sidebar .sidebar:not(:hover):not(:focus-within) .marca {
+            justify-content: center !important;
+            padding: 6px 0 12px !important;
+        }
+        body.mdm-modern-sidebar .sidebar:not(:hover):not(:focus-within) .mdm-tema-toggle {
+            justify-content: center !important;
+            padding: 10px 0 !important;
+        }
+        /* El icono mantiene su tamaño pese al font-size: 0 del contenedor. */
+        body.mdm-modern-sidebar .nav-lateral a svg.nav-icon,
+        body.mdm-modern-sidebar .nav-grupo summary svg.nav-icon,
+        body.mdm-modern-sidebar .mdm-tema-toggle svg.nav-icon {
+            width: 20px !important;
+            height: 20px !important;
+            flex: 0 0 20px !important;
+        }
+        /* Sin desplazamiento lateral al pasar el ratón: en 72px saca el icono del riel. */
+        body.mdm-modern-sidebar .nav-lateral > a:hover,
+        body.mdm-modern-sidebar .nav-grupo > summary:hover {
+            transform: none !important;
+        }
     }
 </style>
 <nav class="nav-lateral">
