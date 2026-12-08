@@ -25,6 +25,8 @@ try {
             responderMovimientos($pdo);
         } elseif ($accion === 'maquinas') {
             responderMaquinas($pdo);
+        } elseif ($accion === 'pendientes') {
+            responderPendientes($pdo);
         } else {
             http_response_code(400);
             echo json_encode(['ok' => false, 'error' => 'Acción no válida'], JSON_UNESCAPED_UNICODE);
@@ -45,6 +47,8 @@ try {
             guardarRefaccion($pdo, $body);
         } elseif ($accion === 'movimiento') {
             guardarMovimiento($pdo, $body);
+        } elseif ($accion === 'cerrar') {
+            cerrarMantenimiento($pdo, $body);
         } else {
             http_response_code(400);
             echo json_encode(['ok' => false, 'error' => 'Acción no válida'], JSON_UNESCAPED_UNICODE);
@@ -188,6 +192,141 @@ function responderMovimientos(PDO $pdo): void
          ORDER BY mr.fecha_movimiento DESC, mr.id_movimiento DESC"
     );
     echo json_encode(['ok' => true, 'data' => $stmt->fetchAll(PDO::FETCH_ASSOC)], JSON_UNESCAPED_UNICODE);
+}
+
+/**
+ * Mantenimientos abiertos -- los que no tienen fecha_realizado.
+ *
+ * El tablero ya los contaba ("mantenimientos abiertos: 1", "vencidos: 1") pero no había
+ * manera de ver CUÁLES ni de cerrarlos sin entrar al detalle de cada máquina, que es donde
+ * se quedaban olvidados. Se devuelve también lo escrito en `descripcion`, que es la
+ * observación del técnico y hasta ahora no se mostraba en ninguna pantalla.
+ */
+function responderPendientes(PDO $pdo): void
+{
+    $params = [];
+    $scope = Auth::machineScope('m', $params);
+
+    $stmt = $pdo->prepare(
+        "SELECT TOP 200
+                mm.id_mantenimiento, mm.id_maquina, mm.descripcion, mm.tecnico,
+                mm.fecha_programada, mm.fecha_creacion,
+                mm.tipo_mantenimiento, tm.nombre AS tipo_nombre,
+                em.nombre AS estatus_nombre,
+                m.numero_serie, m.nombre_ubicacion,
+                CASE WHEN mm.fecha_programada IS NOT NULL
+                          AND mm.fecha_programada < CAST(SYSDATETIME() AS DATE)
+                     THEN 1 ELSE 0 END AS vencido,
+                CASE WHEN mm.fecha_programada IS NOT NULL
+                     THEN DATEDIFF(day, mm.fecha_programada, CAST(SYSDATETIME() AS DATE))
+                     ELSE NULL END AS dias_desde_programada
+         FROM vendingm.mantenimientos_maquina mm
+         INNER JOIN vendingm.maquinas m ON m.id_maquina = mm.id_maquina
+         LEFT JOIN vendingm.tipos_mantenimiento tm ON tm.id_tipo_mantenimiento = mm.tipo_mantenimiento
+         LEFT JOIN vendingm.estatus_maquina em ON em.id_estatus = mm.id_estatus
+         WHERE mm.fecha_realizado IS NULL {$scope}
+         ORDER BY vencido DESC, mm.fecha_programada ASC, mm.id_mantenimiento DESC"
+    );
+    $stmt->execute($params);
+    echo json_encode(['ok' => true, 'data' => $stmt->fetchAll(PDO::FETCH_ASSOC)], JSON_UNESCAPED_UNICODE);
+}
+
+/**
+ * Cierra un mantenimiento: le pone fecha de realizado y, si el técnico escribió algo al
+ * cerrar, lo añade a la descripción fechado y firmado en vez de pisar lo que ya había --
+ * la descripción es el historial escrito del mantenimiento, no un campo de un solo uso.
+ *
+ * También adelanta `maquinas.fecha_ultimo_mantenimiento`, igual que hace mantenimientos.php
+ * al guardar, para que el tablero y el "último mantenimiento" de cada unidad cuadren.
+ */
+function cerrarMantenimiento(PDO $pdo, array $body): void
+{
+    $id = filter_var($body['id_mantenimiento'] ?? null, FILTER_VALIDATE_INT) ?: null;
+    if (!$id) {
+        http_response_code(400);
+        echo json_encode(['ok' => false, 'error' => 'Falta id_mantenimiento'], JSON_UNESCAPED_UNICODE);
+        return;
+    }
+
+    $stmt = $pdo->prepare(
+        'SELECT id_mantenimiento, id_maquina, descripcion, fecha_realizado
+         FROM vendingm.mantenimientos_maquina WHERE id_mantenimiento = :id'
+    );
+    $stmt->execute(['id' => $id]);
+    $mant = $stmt->fetch(PDO::FETCH_ASSOC);
+
+    if (!$mant) {
+        http_response_code(404);
+        echo json_encode(['ok' => false, 'error' => 'El mantenimiento no existe'], JSON_UNESCAPED_UNICODE);
+        return;
+    }
+    if (!Auth::canAccessMachine($pdo, (int) $mant['id_maquina'])) {
+        http_response_code(403);
+        echo json_encode(['ok' => false, 'error' => 'No tienes acceso a esta maquina'], JSON_UNESCAPED_UNICODE);
+        return;
+    }
+    // Cerrar dos veces reescribiría la fecha real del trabajo con la de hoy y duplicaría la
+    // observación. Si de verdad hay que corregirla, se edita desde el detalle de la máquina.
+    if ($mant['fecha_realizado'] !== null) {
+        http_response_code(409);
+        echo json_encode([
+            'ok' => false,
+            'error' => 'Ese mantenimiento ya estaba cerrado el ' . substr((string) $mant['fecha_realizado'], 0, 10),
+        ], JSON_UNESCAPED_UNICODE);
+        return;
+    }
+
+    $fecha = trim((string) ($body['fecha_realizado'] ?? ''));
+    if ($fecha === '' || !preg_match('/^\d{4}-\d{2}-\d{2}$/', $fecha)) {
+        $fecha = date('Y-m-d');
+    }
+
+    $observacion = trim((string) ($body['observaciones'] ?? ''));
+    $descripcion = (string) ($mant['descripcion'] ?? '');
+    if ($observacion !== '') {
+        $usuario = Auth::user();
+        $quien = trim((string) (($usuario['nombre'] ?? '') . ' ' . ($usuario['apellido'] ?? '')));
+        $firma = sprintf('[Cierre %s - %s]', $fecha, $quien !== '' ? $quien : 'admin');
+        $descripcion = trim($descripcion . "\n" . $firma . ' ' . $observacion);
+    }
+    // La columna es NVARCHAR acotada: un corte limpio es preferible a que el UPDATE reviente
+    // y el mantenimiento se quede abierto por una observación larga.
+    if (function_exists('mb_substr')) {
+        $descripcion = mb_substr($descripcion, 0, 1000);
+    } else {
+        $descripcion = substr($descripcion, 0, 1000);
+    }
+
+    $pdo->beginTransaction();
+    try {
+        $upd = $pdo->prepare(
+            'UPDATE vendingm.mantenimientos_maquina
+             SET fecha_realizado = :fecha, descripcion = :descripcion
+             WHERE id_mantenimiento = :id AND fecha_realizado IS NULL'
+        );
+        $upd->execute(['fecha' => $fecha, 'descripcion' => $descripcion, 'id' => $id]);
+
+        $pdo->prepare(
+            'UPDATE vendingm.maquinas
+             SET fecha_ultimo_mantenimiento = :fecha
+             WHERE id_maquina = :id_maquina
+               AND (fecha_ultimo_mantenimiento IS NULL OR fecha_ultimo_mantenimiento < :fecha2)'
+        )->execute([
+            'fecha' => $fecha,
+            'fecha2' => $fecha,
+            'id_maquina' => (int) $mant['id_maquina'],
+        ]);
+
+        $pdo->commit();
+    } catch (\Throwable $e) {
+        $pdo->rollBack();
+        throw $e;
+    }
+
+    echo json_encode([
+        'ok' => true,
+        'data' => ['id_mantenimiento' => $id, 'fecha_realizado' => $fecha],
+    ], JSON_UNESCAPED_UNICODE);
 }
 
 function responderMaquinas(PDO $pdo): void

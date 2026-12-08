@@ -57,6 +57,40 @@ Auth::requireLogin();
         .alerta-operacion.visible { display: block; }
         .alerta-operacion.error { border-color: rgba(241,112,126,.35); color: var(--critico); background: var(--critico-wash); }
         .stats { display: grid; grid-template-columns: repeat(5, 1fr); gap: 14px; margin-bottom: 14px; }
+        .panel-pendientes { margin-top: 14px; padding-bottom: 6px; }
+        .mant-item {
+            display: grid; grid-template-columns: minmax(0,1fr) auto; gap: 12px;
+            padding: 14px 16px; border-top: 1px solid var(--linea-suave);
+        }
+        .mant-item:first-child { border-top: none; }
+        .mant-item__cab { display: flex; align-items: center; gap: 9px; flex-wrap: wrap; margin-bottom: 5px; }
+        .mant-item__serie { font-family: 'JetBrains Mono', monospace; font-weight: 600; color: var(--texto); }
+        .mant-item__ubic { color: var(--texto-suave); font-size: 13px; }
+        .mant-item__meta { color: var(--texto-tenue); font-size: 12px; margin-top: 5px; }
+        /* La observación del técnico: hasta ahora no se veía en ninguna pantalla. Se respeta
+           el salto de línea porque cada cierre añade su propio renglón fechado. */
+        .mant-item__nota {
+            white-space: pre-wrap; color: var(--texto-suave); font-size: 13px; line-height: 1.5;
+            margin-top: 7px; padding: 9px 11px; border-radius: 7px;
+            background: var(--bg-hover); border: 1px solid var(--linea-suave);
+        }
+        .mant-item__nota.vacia { color: var(--texto-tenue); font-style: italic; background: none; border-style: dashed; }
+        .etiqueta {
+            font-size: 11px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase;
+            padding: 3px 8px; border-radius: 999px; border: 1px solid var(--linea);
+            color: var(--texto-suave); white-space: nowrap;
+        }
+        .etiqueta.preventivo { color: var(--petroleo); border-color: rgba(44,217,190,.4); background: var(--petroleo-wash); }
+        .etiqueta.correctivo { color: var(--ambar); border-color: rgba(228,172,79,.4); background: var(--ambar-wash); }
+        .etiqueta.vencido { color: var(--critico); border-color: rgba(241,112,126,.45); background: var(--critico-wash); }
+        .cierre-contexto {
+            padding: 10px 12px; border-radius: 8px; background: var(--bg-hover);
+            border: 1px solid var(--linea-suave); color: var(--texto-suave); font-size: 13px; line-height: 1.5;
+        }
+        .pista { color: var(--texto-tenue); font-size: 12px; margin-top: 5px; }
+        @media (max-width: 760px) {
+            .mant-item { grid-template-columns: 1fr; }
+        }
         .stat, .panel {
             background: var(--bg-elevada); border: 1px solid var(--linea); border-radius: 10px;
             box-shadow: 0 14px 26px -20px rgba(0,0,0,.65);
@@ -190,12 +224,22 @@ Auth::requireLogin();
                 <div class="prioridades">
                     <div class="prioridad"><b>1. Atiende vencidos</b><p>Empieza con mantenimientos programados que ya pasaron su fecha.</p></div>
                     <div class="prioridad"><b>2. Revisa unidades paradas</b><p>Confirma causa, técnico asignado y refacciones necesarias.</p></div>
-                    <div class="prioridad"><b>3. Registra el cierre</b><p>Entra al detalle de la máquina y captura fecha realizada para actualizar el tablero.</p></div>
+                    <div class="prioridad"><b>3. Registra el cierre</b><p>Ciérralos desde "Mantenimientos abiertos", aquí abajo: la fecha y tus observaciones actualizan el tablero.</p></div>
                     <button class="btn primario" id="btn-nuevo-mant-flujo">Registrar mantenimiento</button>
                     <a class="btn primario" href="inventario.php">Ir a inventario de piezas</a>
                 </div>
             </section>
         </div>
+
+        <section class="panel panel-pendientes">
+            <div class="panel-head">
+                <div>
+                    <h2>Mantenimientos abiertos</h2>
+                    <div class="sub">Sin fecha de realizado. Aquí se ve lo que escribió el técnico y se cierran sin salir de esta pantalla.</div>
+                </div>
+            </div>
+            <div id="lista-pendientes" class="cargando">Cargando...</div>
+        </section>
     </main>
 </div>
 
@@ -250,6 +294,34 @@ Auth::requireLogin();
                 <span class="modal-mensaje" id="mant-mensaje"></span>
                 <button class="btn" type="button" id="mant-cancelar">Cancelar</button>
                 <button class="btn primario" type="submit" id="mant-guardar">Guardar</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<div class="overlay-modal" id="overlay-cierre">
+    <div class="modal">
+        <div class="modal-head">
+            <h2>Cerrar mantenimiento</h2>
+            <button class="modal-cerrar" id="cierre-cerrar" type="button">&times;</button>
+        </div>
+        <form id="form-cierre">
+            <div class="modal-cuerpo">
+                <div class="full"><div class="cierre-contexto" id="cierre-contexto"></div></div>
+                <div>
+                    <label>Fecha realizado *</label>
+                    <input id="fc-fecha" type="date" required>
+                </div>
+                <div class="full">
+                    <label>Observaciones del cierre</label>
+                    <textarea id="fc-observaciones" placeholder="Qué se hizo, qué se cambió, qué quedó pendiente..."></textarea>
+                    <div class="pista">Se añade al historial escrito, fechada y firmada. No borra lo que ya había.</div>
+                </div>
+            </div>
+            <div class="modal-pie">
+                <span class="modal-mensaje" id="cierre-mensaje"></span>
+                <button class="btn" type="button" id="cierre-cancelar">Cancelar</button>
+                <button class="btn primario" type="submit" id="cierre-guardar">Cerrar mantenimiento</button>
             </div>
         </form>
     </div>
@@ -376,12 +448,128 @@ Auth::requireLogin();
         document.getElementById('overlay-mant').classList.remove('abierto');
     }
 
+    // ── Mantenimientos abiertos ─────────────────────────────────────────────
+    //
+    // El tablero ya contaba los abiertos y los vencidos, pero no había manera de ver CUÁLES
+    // ni de cerrarlos sin entrar al detalle de cada máquina. Y lo que el técnico escribía en
+    // la descripción no se mostraba en ninguna pantalla.
+
+    let pendientesCache = [];
+
+    function etiquetaTipo(nombre) {
+        const texto = (nombre || 'Sin tipo').trim();
+        const clave = texto.toLowerCase();
+        let clase = '';
+        if (clave.indexOf('prevent') === 0 || clave.includes('prevent')) clase = ' preventivo';
+        else if (clave.includes('correct')) clase = ' correctivo';
+        return `<span class="etiqueta${clase}">${escapeHtml(texto)}</span>`;
+    }
+
+    function textoProgramada(m) {
+        if (!m.fecha_programada) return 'Sin fecha programada';
+        const fecha = String(m.fecha_programada).substring(0, 10);
+        const dias = m.dias_desde_programada;
+        if (Number(m.vencido) === 1 && dias !== null && dias !== undefined) {
+            return `Programado el ${fecha} · ${dias} ${dias === 1 ? 'día' : 'días'} de retraso`;
+        }
+        return `Programado el ${fecha}`;
+    }
+
+    function renderPendientes(lista) {
+        const cont = document.getElementById('lista-pendientes');
+        cont.classList.remove('cargando');
+        if (!lista.length) {
+            cont.innerHTML = '<div class="mant-item"><div><div class="mant-item__ubic">No hay mantenimientos abiertos.</div></div></div>';
+            return;
+        }
+        cont.innerHTML = lista.map(m => {
+            const nota = (m.descripcion || '').trim();
+            return `<div class="mant-item">
+                <div>
+                    <div class="mant-item__cab">
+                        <span class="mant-item__serie">${escapeHtml(m.numero_serie || '-')}</span>
+                        ${etiquetaTipo(m.tipo_nombre)}
+                        ${Number(m.vencido) === 1 ? '<span class="etiqueta vencido">Vencido</span>' : ''}
+                    </div>
+                    <div class="mant-item__ubic">${escapeHtml(m.nombre_ubicacion || 'Sin ubicación')}</div>
+                    <div class="mant-item__meta">${escapeHtml(textoProgramada(m))}${m.tecnico ? ' · Técnico: ' + escapeHtml(m.tecnico) : ''}</div>
+                    <div class="mant-item__nota${nota ? '' : ' vacia'}">${nota ? escapeHtml(nota) : 'Sin observaciones escritas.'}</div>
+                </div>
+                <div>${ES_ADMIN ? `<button class="btn primario" data-cerrar="${m.id_mantenimiento}" type="button">Cerrar</button>` : ''}</div>
+            </div>`;
+        }).join('');
+
+        cont.querySelectorAll('[data-cerrar]').forEach(b => {
+            b.addEventListener('click', () => abrirModalCierre(parseInt(b.dataset.cerrar, 10)));
+        });
+    }
+
+    async function cargarPendientes() {
+        const json = await obtenerJSON('api/mantenimiento_operacion.php?accion=pendientes');
+        pendientesCache = json.data || [];
+        renderPendientes(pendientesCache);
+    }
+
+    function abrirModalCierre(idMantenimiento) {
+        const m = pendientesCache.find(x => Number(x.id_mantenimiento) === idMantenimiento);
+        if (!m) return;
+        document.getElementById('cierre-contexto').innerHTML =
+            `<b>${escapeHtml(m.numero_serie || '-')}</b> — ${escapeHtml(m.nombre_ubicacion || 'Sin ubicación')}<br>` +
+            `${escapeHtml((m.tipo_nombre || 'Sin tipo'))} · ${escapeHtml(textoProgramada(m))}`;
+        document.getElementById('form-cierre').dataset.id = String(idMantenimiento);
+        document.getElementById('fc-fecha').value = new Date().toISOString().substring(0, 10);
+        document.getElementById('fc-observaciones').value = '';
+        document.getElementById('cierre-mensaje').textContent = '';
+        document.getElementById('overlay-cierre').classList.add('abierto');
+    }
+
+    function cerrarModalCierre() {
+        document.getElementById('overlay-cierre').classList.remove('abierto');
+    }
+
+    document.getElementById('cierre-cerrar').addEventListener('click', cerrarModalCierre);
+    document.getElementById('cierre-cancelar').addEventListener('click', cerrarModalCierre);
+    document.getElementById('overlay-cierre').addEventListener('click', (ev) => {
+        if (ev.target.id === 'overlay-cierre') cerrarModalCierre();
+    });
+
+    document.getElementById('form-cierre').addEventListener('submit', async (ev) => {
+        ev.preventDefault();
+        const boton = document.getElementById('cierre-guardar');
+        const msg = document.getElementById('cierre-mensaje');
+        boton.disabled = true;
+        msg.textContent = '';
+        try {
+            const res = await fetch('api/mantenimiento_operacion.php?accion=cerrar', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    id_mantenimiento: parseInt(ev.currentTarget.dataset.id, 10),
+                    fecha_realizado: document.getElementById('fc-fecha').value,
+                    observaciones: document.getElementById('fc-observaciones').value,
+                }),
+            });
+            const json = await res.json();
+            if (!json.ok) {
+                msg.textContent = json.error || 'No se pudo cerrar.';
+                return;
+            }
+            cerrarModalCierre();
+            estadoOperacion('Mantenimiento cerrado.');
+            await actualizarTodo();
+        } catch (e) {
+            msg.textContent = e.message || 'No se pudo cerrar.';
+        } finally {
+            boton.disabled = false;
+        }
+    });
+
     async function actualizarTodo() {
         const boton = document.getElementById('btn-actualizar');
         boton.disabled = true;
         estadoOperacion('');
         try {
-            await Promise.all([cargarResumen(), cargarMaquinas()]);
+            await Promise.all([cargarResumen(), cargarMaquinas(), cargarPendientes()]);
         } catch (e) {
             estadoOperacion(e.message || 'No se pudo cargar la información de mantenimiento.', 'error');
         } finally {
