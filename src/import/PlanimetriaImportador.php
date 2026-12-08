@@ -29,6 +29,7 @@ final class PlanimetriaImportador
      *   id_maquina_esclava:?int,
      *   filas_leidas:int,
      *   no_asignados:array,
+     *   carriles:array,
      *   sin_fecha:array,
      *   sin_carril:array,
      *   sin_traspaso:array,
@@ -145,6 +146,17 @@ final class PlanimetriaImportador
             $upserter = new CatalogoUpserter($this->pdo);
             $upserter->procesar($idReabastecimiento, $idCategoriaDef);
 
+            // 4.5 Ajustar cuántos carriles tiene la máquina a lo que declara
+            // esta planimetría: si trae más, se agregan; si trae menos, se
+            // retiran. Va ANTES del paso 5 porque un carril recién agregado
+            // tiene que existir para que AsignadorCarriles pueda asignarle
+            // producto; si se hiciera después, toda la ampliación saldría
+            // reportada como "no asignado" en la misma carga que la creó.
+            $reconciliacion = (new ReconciliadorCarriles($this->pdo))->reconciliar(
+                $filas,
+                [1 => $idMaquinaPrincipal, 2 => $idMaquinaEsclava]
+            );
+
             // 5. Asignar carriles (vendingm.carriles.id_producto) desde staging.
             // Se llama una vez por cabina: cabina=1 para la principal, cabina=2
             // para la esclava (si existe). AsignadorCarriles::asignar() aplica
@@ -256,6 +268,9 @@ final class PlanimetriaImportador
             'id_maquina_esclava'   => $idMaquinaEsclava,
             'filas_leidas'         => count($filas),
             'no_asignados'         => $noAsignados,
+            // Altas/bajas de carriles aplicadas por esta carga -- ver
+            // ReconciliadorCarriles.
+            'carriles'             => $reconciliacion,
             'sin_fecha'            => $sinFecha,
             'sin_carril'           => $sinCarril,
             'sin_traspaso'         => $sinTraspaso,
