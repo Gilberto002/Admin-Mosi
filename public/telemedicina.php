@@ -264,6 +264,15 @@ $esAdmin = Auth::isAdmin() && !Auth::isUsuarioMaquinasDashboard();
             .telemedicina-page .mosi-footer-label{margin-bottom:7px}
             .directorio-leyenda{display:none}
         }
+        /* Los dos botones del encabezado van en position:absolute sobre el hero,
+           anclados arriba a la derecha. Solo volvían al flujo a 900px, así que
+           durante todo el tramo intermedio -- justo el de media pantalla --
+           quedaban encima del título y del texto. Vuelven al flujo mucho antes,
+           en el mismo punto en el que la barra lateral pasa a ser riel de
+           iconos, para que el encabezado cambie de forma una sola vez. */
+        @media(max-width:1280px){
+            .telemedicina-page .tele-hero .acciones{ position:static; margin-top:18px; }
+        }
     </style>
 </head>
 <body class="tema-oscuro telemedicina-page">

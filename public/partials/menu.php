@@ -250,14 +250,28 @@ $linkResurtir = static function () use ($paginaActual): void {
        Al pasar el ratón (o al enfocar con el teclado) se despliega por encima
        del contenido, sin mover el layout, para poder leer las etiquetas y
        entrar a los submenús.
+
+       Corta en 1280 y no en 900: a media pantalla de un monitor normal (1920 al
+       50% son 960, y 2560 al 50% son 1280) la barra completa de 264px ya deja el
+       contenido estrujado, que es justo cuando hace falta el riel. Un portátil
+       de 1366 a pantalla completa se queda con el menú entero.
        ---------------------------------------------------------------- */
-    @media (max-width: 900px) {
+    @media (max-width: 1280px) {
         body.mdm-modern-sidebar .app { grid-template-columns: 72px minmax(0, 1fr) !important; }
 
         body.mdm-modern-sidebar .sidebar {
+            /* Explícito y con !important porque el bloque de 900px de estilo.css
+               la deja estática y con alto limitado: sin esto, por debajo de 900
+               el riel perdía la adherencia y se le añadía un borde inferior. */
+            position: sticky !important;
+            top: 0 !important;
             width: 72px !important;
+            height: 100vh !important;
+            max-height: 100vh !important;
             padding: 12px 8px !important;
-            overflow: visible !important;
+            overflow-x: hidden !important;
+            overflow-y: auto !important;
+            border-bottom: 0 !important;
             transition: width .16s ease !important;
         }
         body.mdm-modern-sidebar .sidebar:hover,
