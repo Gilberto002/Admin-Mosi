@@ -347,17 +347,22 @@ input[type="file"], input[type="text"] {
 @media (max-width: 900px) {
     .app { grid-template-columns: 1fr; }
     .sidebar {
+        position: static;
         height: auto;
-        max-height: none;
-        overflow-x: auto;
-        overflow-y: hidden;
-        flex-direction: row;
-        align-items: center;
+        /* El nav se queda VERTICAL al estrecharse: antes pasaba a ser una tira
+           horizontal con scroll lateral, donde la mitad de las secciones quedaban
+           fuera de vista y había que arrastrar para encontrarlas. Se limita el alto
+           para que la lista no empuje el contenido fuera de la pantalla. */
+        max-height: 45vh;
+        overflow-x: hidden;
+        overflow-y: auto;
+        border-right: none;
+        border-bottom: 1px solid var(--line);
         padding: 12px 16px;
         z-index: 20;
     }
     .marca-logo { width: 76px; }
-    .nav-lateral { flex-direction: row; }
+    .nav-lateral { flex-direction: column; }
     .tira-stats { grid-template-columns: repeat(2, 1fr); }
     .principal { padding: 20px; }
 }

@@ -1861,6 +1861,31 @@ Auth::requireLogin();
             </div>`);
         }
 
+        // Altas y bajas de carriles que decidió esta planimetría
+        // (ReconciliadorCarriles). Una ampliación ya quedó aplicada; un
+        // recorte con mercancía encima NO, y se avisa en ámbar.
+        if (data.carriles && data.carriles.cabinas) {
+            Object.values(data.carriles.cabinas).forEach(c => {
+                if (c.accion === 'sin_cambio') return;
+                const etiqueta = c.cabina === 2 ? 'esclava' : 'principal';
+                if (c.accion === 'ampliada') {
+                    partes.push(`<div class="resumen-ok">La cabina ${c.cabina} (${etiqueta}) pasó de ${c.tope_anterior} a ${c.tope_nuevo} carriles: se agregaron ${c.carriles_agregados.length}.</div>`);
+                } else if (c.accion === 'reducida') {
+                    partes.push(`<div class="resumen-ok">La cabina ${c.cabina} (${etiqueta}) pasó de ${c.tope_anterior} a ${c.tope_nuevo} carriles: se retiraron ${c.carriles_eliminados.length}.</div>`);
+                } else {
+                    partes.push(`<div class="aviso-caja advertencia">
+                        <p class="aviso-texto">Cabina ${c.cabina} (${etiqueta}): ${escapeHtml(String(c.motivo || ''))}</p>
+                        ${(c.carriles_pendientes_baja || []).length ? `<ul class="aviso-lista-carriles" style="margin-top:10px;">${c.carriles_pendientes_baja.map(p => `
+                            <li><span>carril=${escapeHtml(String(p.numero_carril))} — ${escapeHtml(String(p.cantidad_actual))} pieza(s) — ${escapeHtml(String(p.motivo || ''))}</span></li>`).join('')}</ul>` : ''}
+                    </div>`);
+                }
+            });
+            bloque('Filas con una cabina que no existe en esta máquina', data.carriles.filas_cabina_invalida,
+                f => `<li>cabina=${escapeHtml(String(f.cabina))} ubicación=${escapeHtml(String(f.ubicacion_carril || ''))} código=${escapeHtml(String(f.codigo_barras || ''))}</li>`);
+            bloque('Ubicaciones distintas que caen en el mismo carril', data.carriles.carriles_ambiguos,
+                a => `<li>cabina ${escapeHtml(String(a.cabina))}, carril ${escapeHtml(String(a.numero_carril))} ← ${a.ubicaciones.map(u => escapeHtml(String(u))).join(' y ')} (el último pisa al anterior)</li>`);
+        }
+
         bloque('Carriles sin match', data.no_asignados, n => `<li>código=${escapeHtml(n.codigo_barras || '')} ubicación=${escapeHtml(n.ubicacion_carril || '')}</li>`);
         bloque('Filas sin fecha de caducidad válida', data.sin_fecha, f => `<li>código=${escapeHtml(f.codigo_barras || '')}</li>`);
         bloque('Lotes sin carril match', data.sin_carril, c => `<li>producto_id=${c.id_producto} carril=${c.numero_carril}</li>`);

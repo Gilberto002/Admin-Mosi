@@ -98,6 +98,12 @@ IF COL_LENGTH('vendingm.telemedicina_mosi', 'instalada_por') IS NULL
     ALTER TABLE vendingm.telemedicina_mosi ADD instalada_por INT NULL;
 IF COL_LENGTH('vendingm.telemedicina_mosi', 'fecha_instalacion') IS NULL
     ALTER TABLE vendingm.telemedicina_mosi ADD fecha_instalacion DATETIME2 NULL;
+IF COL_LENGTH('vendingm.telemedicina_mosi', 'ultimo_rechazo_auth') IS NULL
+    ALTER TABLE vendingm.telemedicina_mosi ADD ultimo_rechazo_auth DATETIME2 NULL;
+IF COL_LENGTH('vendingm.telemedicina_mosi', 'rechazo_auth_motivo') IS NULL
+    ALTER TABLE vendingm.telemedicina_mosi ADD rechazo_auth_motivo NVARCHAR(200) NULL;
+IF COL_LENGTH('vendingm.telemedicina_mosi', 'rechazos_auth') IS NULL
+    ALTER TABLE vendingm.telemedicina_mosi ADD rechazos_auth INT NULL;
 IF COL_LENGTH('vendingm.telemedicina_mosi_eventos', 'request_id') IS NULL
     ALTER TABLE vendingm.telemedicina_mosi_eventos ADD request_id NVARCHAR(120) NULL;
 IF COL_LENGTH('vendingm.telemedicina_mosi_eventos', 'sesion_id') IS NULL
@@ -336,9 +342,55 @@ SQL);
         $stmt = $pdo->prepare($sql);
         $stmt->execute($params);
         $row = $stmt->fetch(PDO::FETCH_ASSOC);
-        if (!$row) throw new RuntimeException('Token MOSI invalido o revocado.');
+        if (!$row) {
+            // La cabina SIGUE llamando; lo que no sirve es su token. Sin dejar rastro, una
+            // cabina encendida y rechazada se ve en el tablero igual que una apagada, y
+            // nadie va a revisar un token que nunca se queja.
+            self::registrarRechazoAuth($pdo, $serie, 'Token MOSI invalido o revocado.');
+            throw new RuntimeException('Token MOSI invalido o revocado.');
+        }
         $pdo->prepare('UPDATE vendingm.telemedicina_mosi_api_tokens SET ultimo_uso=SYSDATETIME() WHERE id_token=:id')->execute(['id' => $row['id_token']]);
+        self::limpiarRechazoAuth($pdo, (int) $row['id_mosi']);
         return $row;
+    }
+
+    /**
+     * Deja constancia de que una cabina llamo y fue rechazada por su token.
+     *
+     * Se identifica por numero de serie, que es lo unico fiable cuando el token no vale.
+     * Si no viene serie, o no corresponde a ninguna MOSI, no se hace nada: esto es un
+     * apunte para el tablero y nunca debe cambiar la respuesta de la peticion, asi que
+     * cualquier fallo aqui se traga.
+     */
+    private static function registrarRechazoAuth(PDO $pdo, ?string $serie, string $motivo): void
+    {
+        $serie = strtoupper(trim((string) $serie));
+        if ($serie === '') return;
+        try {
+            $pdo->prepare(
+                "UPDATE vendingm.telemedicina_mosi
+                 SET ultimo_rechazo_auth = SYSDATETIME(),
+                     rechazo_auth_motivo = :motivo,
+                     rechazos_auth = ISNULL(rechazos_auth, 0) + 1
+                 WHERE UPPER(numero_serie) = :serie"
+            )->execute(['motivo' => $motivo, 'serie' => $serie]);
+        } catch (\Throwable) {
+            // Silencio deliberado: ver el comentario del metodo.
+        }
+    }
+
+    /** Una peticion autenticada correctamente borra el aviso: la cabina ya esta al dia. */
+    private static function limpiarRechazoAuth(PDO $pdo, int $idMosi): void
+    {
+        try {
+            $pdo->prepare(
+                "UPDATE vendingm.telemedicina_mosi
+                 SET ultimo_rechazo_auth = NULL, rechazo_auth_motivo = NULL, rechazos_auth = NULL
+                 WHERE id_mosi = :id AND ultimo_rechazo_auth IS NOT NULL"
+            )->execute(['id' => $idMosi]);
+        } catch (\Throwable) {
+            // Idem.
+        }
     }
 
     public static function tokenPeticion(): string

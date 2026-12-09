@@ -20,8 +20,9 @@ $esAdmin = Auth::isAdmin() && !Auth::isUsuarioMaquinasDashboard();
     <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="assets/css/estilo.css?v=20260914-2">
     <style>
-        body.tema-oscuro { --bg:#0A0F14; --bg-elevada:#121A21; --bg-elevada-2:#18222B; --bg-hover:#1E2830; --linea:#243039; --linea-suave:#1C2630; --texto:#EEF4F7; --texto-suave:#9FB2BC; --texto-tenue:#617581; --petroleo:#2CD9BE; --petroleo-fuerte:#159485; --petroleo-wash:rgba(44,217,190,.13); --ambar:#E4AC4F; --ambar-wash:rgba(228,172,79,.15); --critico:#F1707E; --critico-wash:rgba(241,112,126,.15); background:radial-gradient(900px 480px at 12% -10%,rgba(44,217,190,.07),transparent 60%),var(--bg); color:var(--texto); }
+        body.tema-oscuro { --bg:#0A0F14; --bg-elevada:#121A21; --bg-elevada-2:#18222B; --bg-hover:#1E2830; --linea:#243039; --linea-suave:#1C2630; --texto:#EEF4F7; --texto-suave:#9FB2BC; --texto-tenue:#617581; --petroleo:#2CD9BE; --petroleo-fuerte:#159485; --petroleo-wash:rgba(44,217,190,.13); --ambar:#E4AC4F; --ambar-wash:rgba(228,172,79,.15); --critico:#F1707E; --critico-wash:rgba(241,112,126,.15); --lapis:#2F5E8C; --lapis-hondo:#1C3C5C; --lapis-wash:rgba(47,94,140,.20); --lapis-texto:#BBD6EE; background:radial-gradient(900px 480px at 12% -10%,rgba(44,217,190,.07),transparent 60%),var(--bg); color:var(--texto); }
         body.tema-oscuro .sidebar { background:var(--bg-elevada); border-right:1px solid var(--linea); }
+        body.tema-mdm-claro { --lapis:#3A6EA5; --lapis-hondo:#234A72; --lapis-wash:#E3EDF7; --lapis-texto:#1D3E5C; }
         .cabecera { display:flex; justify-content:space-between; align-items:flex-start; gap:18px; flex-wrap:wrap; margin-bottom:22px; }
         .eyebrow { color:var(--petroleo); font-size:11px; font-weight:700; letter-spacing:.09em; text-transform:uppercase; display:flex; gap:8px; align-items:center; margin-bottom:8px; }
         .eyebrow::before { content:""; width:7px; height:7px; border-radius:50%; background:var(--petroleo); box-shadow:0 0 0 5px var(--petroleo-wash); }
@@ -63,6 +64,7 @@ $esAdmin = Auth::isAdmin() && !Auth::isUsuarioMaquinasDashboard();
         .badge::before { content:""; width:6px; height:6px; border-radius:50%; background:currentColor; }
         .badge.online { color:var(--petroleo); background:var(--petroleo-wash); }
         .badge.offline { color:var(--critico); background:var(--critico-wash); }
+        .badge.rechazada { color:var(--ambar); background:var(--ambar-wash); }
         .badge.nunca { color:var(--texto-tenue); background:var(--bg); border:1px solid var(--linea); }
         .mosi-ubicacion { margin:0 17px 0 19px; padding:11px 12px; border:1px solid var(--linea-suave); border-radius:9px; background:var(--bg); display:flex; align-items:center; gap:9px; color:var(--texto-suave); font-size:12px; min-width:0; }
         .mosi-ubicacion svg { width:14px; height:14px; color:var(--texto-tenue); flex:none; }
@@ -117,6 +119,59 @@ $esAdmin = Auth::isAdmin() && !Auth::isUsuarioMaquinasDashboard();
         .detalle-grid { display:grid; grid-template-columns:repeat(3,1fr); gap:10px; margin-top:16px; }
         .detalle-grid .dato { background:var(--bg); border:1px solid var(--linea-suave); border-radius:9px; padding:11px; }
         .vinculos-detalle { margin-top:18px; }
+
+        /* ─── Ficha tecnica: pestanias tipo carpeta ───────────────────────────
+           Antes era un unico bloque con 35 campos planos y cuatro secciones
+           apiladas debajo: para ver las vendings enlazadas habia que recorrer la
+           ficha entera. Ahora cada apartado es una carpeta y solo el panel de
+           contenido se desplaza; cabecera, identificacion y pestanias se quedan
+           fijas. */
+        /* Tamanio fijo: el contenido se adapta a la modal, no al reves. Sin alto
+           fijo, una MOSI con 40 eventos estiraba la modal hasta el tope de la
+           pantalla y otra con dos la dejaba en un palmo. */
+        .modal.ficha {
+            width:min(1180px,100%); max-width:none;
+            height:min(860px,92vh); max-height:92vh;
+            display:flex; flex-direction:column; overflow:hidden;
+        }
+        .modal.ficha .modal-body { flex:1; min-height:0; display:flex; flex-direction:column; overflow:hidden; padding:0; }
+        /* flex:0 0 auto en las dos: sin esto el flex las ENCOGE cuando el panel no
+           cabe, y la tira de pestanias quedaba recortada por la mitad, tapada por
+           el contenido. Era el fallo de la captura. */
+        .ficha-cabecera { flex:0 0 auto; padding:19px 20px 0; }
+        .carpetas { flex:0 0 auto; display:flex; gap:3px; padding:14px 20px 1px; border-bottom:1px solid var(--linea); overflow-x:auto; scrollbar-width:none; }
+        .carpetas::-webkit-scrollbar { display:none; }
+        .carpetas button {
+            position:relative; bottom:-1px; flex:0 0 auto;
+            border:1px solid var(--linea); border-bottom-color:var(--linea);
+            border-radius:9px 9px 0 0; background:var(--bg); color:var(--texto-suave);
+            font:inherit; font-size:12.5px; font-weight:700; padding:9px 14px; cursor:pointer; white-space:nowrap;
+            transition:color .14s ease, background .14s ease, border-color .14s ease;
+        }
+        .carpetas button:hover { color:var(--texto); border-color:var(--lapis); }
+        /* La carpeta activa se "abre" sobre el panel: comparte su fondo y le borra
+           la linea inferior, que es lo que la hace parecer una pestania fisica. */
+        .carpetas button.activa {
+            background:var(--lapis-wash); color:var(--lapis-texto);
+            border-color:var(--lapis); border-bottom-color:var(--bg-elevada);
+            /* Al activarse se hunde al lapislazuli y vuelve: un parpadeo corto que
+               dice "estas aqui" sin quedarse llamando la atencion. */
+            animation:carpeta-activa .55s ease-out;
+        }
+        @keyframes carpeta-activa {
+            0%   { background:var(--lapis-wash); }
+            45%  { background:var(--lapis-hondo); color:#FFFFFF; }
+            100% { background:var(--lapis-wash); }
+        }
+        @media (prefers-reduced-motion: reduce) { .carpetas button.activa { animation:none; } }
+        .carpetas button .n { margin-left:6px; font-family:'JetBrains Mono',monospace; font-weight:500; opacity:.75; }
+        .ficha-panel { flex:1; min-height:0; overflow-y:auto; padding:18px 20px 20px; }
+        /* Con la modal ancha, la rejilla se reparte sola en lugar de quedarse en 3. */
+        .ficha-panel .detalle-grid { grid-template-columns:repeat(auto-fill,minmax(196px,1fr)); }
+        .ficha-panel > section { display:none; }
+        .ficha-panel > section.activa { display:block; }
+        .ficha-panel .detalle-grid { margin-top:0; }
+        .ficha-panel .vinculos-detalle:first-child { margin-top:0; }
         .vinculo { display:grid; grid-template-columns:1fr auto; gap:10px; padding:11px 0; border-bottom:1px solid var(--linea-suave); color:inherit; text-decoration:none; }
         .vinculo:hover strong { color:var(--petroleo); }
         .vinculo small { color:var(--texto-tenue); display:block; margin-top:3px; }
@@ -177,7 +232,7 @@ $esAdmin = Auth::isAdmin() && !Auth::isUsuarioMaquinasDashboard();
         .telemedicina-page .tele-hero .btn.primario { border-color:var(--petroleo-fuerte); color:#FFF; background:var(--petroleo-fuerte); }
         .telemedicina-page .stats { gap:10px; }
         .telemedicina-page .stat,
-        .telemedicina-page .stat:nth-child(2n),.telemedicina-page .stat:nth-child(4n),.telemedicina-page .stat:nth-child(n+5),.telemedicina-page .stat:nth-child(n+7) {
+        .telemedicina-page .stat:nth-child(n+2) {
             min-height:82px; padding:14px 15px; border-radius:11px; box-shadow:none;
         }
         .telemedicina-page .stat::after { display:none; }
@@ -205,11 +260,13 @@ $esAdmin = Auth::isAdmin() && !Auth::isUsuarioMaquinasDashboard();
         .telemedicina-page .tele-hero h1 { font-size:clamp(24px,2.6vw,32px); }
         .telemedicina-page .tele-hero .acciones { top:24px; right:26px; }
         .telemedicina-page .stats {
-            grid-template-columns:repeat(8,minmax(0,1fr)); gap:0; margin-bottom:16px;
+            /* 9 fichas desde que existe "Token rechazado". Estaba clavado en 8 y la novena
+               caia sola a una segunda fila. */
+            grid-template-columns:repeat(9,minmax(0,1fr)); gap:0; margin-bottom:16px;
             border:1px solid var(--linea); border-radius:12px; overflow:hidden; background:var(--bg-elevada);
         }
         .telemedicina-page .stat,
-        .telemedicina-page .stat:nth-child(2n),.telemedicina-page .stat:nth-child(4n),.telemedicina-page .stat:nth-child(n+5),.telemedicina-page .stat:nth-child(n+7) {
+        .telemedicina-page .stat:nth-child(n+2) {
             min-height:76px; padding:13px 12px; border:0; border-right:1px solid var(--linea-suave);
             border-radius:0; background:transparent;
         }
@@ -218,6 +275,12 @@ $esAdmin = Auth::isAdmin() && !Auth::isUsuarioMaquinasDashboard();
         .telemedicina-page .stat-icon svg { width:15px; height:15px; }
         .telemedicina-page .stat small { font-size:8.5px; }
         .telemedicina-page .stat strong { font-size:20px; }
+        @media(max-width:1250px){
+            .telemedicina-page .stats { grid-template-columns:repeat(3,minmax(0,1fr)); }
+            .telemedicina-page .stat { border-bottom:1px solid var(--linea-suave); }
+            .telemedicina-page .stat:nth-child(3n) { border-right:0; }
+            .telemedicina-page .stat:nth-child(n+7) { border-bottom:0; }
+        }
         .telemedicina-page .toolbar {
             margin-bottom:18px; padding:12px; border-radius:11px; background:var(--bg-elevada);
         }
@@ -264,6 +327,15 @@ $esAdmin = Auth::isAdmin() && !Auth::isUsuarioMaquinasDashboard();
             .telemedicina-page .mosi-footer-label{margin-bottom:7px}
             .directorio-leyenda{display:none}
         }
+        /* Los dos botones del encabezado van en position:absolute sobre el hero,
+           anclados arriba a la derecha. Solo volvían al flujo a 900px, así que
+           durante todo el tramo intermedio -- justo el de media pantalla --
+           quedaban encima del título y del texto. Vuelven al flujo mucho antes,
+           en el mismo punto en el que la barra lateral pasa a ser riel de
+           iconos, para que el encabezado cambie de forma una sola vez. */
+        @media(max-width:1280px){
+            .telemedicina-page .tele-hero .acciones{ position:static; margin-top:18px; }
+        }
     </style>
 </head>
 <body class="tema-oscuro telemedicina-page">
@@ -294,6 +366,7 @@ $esAdmin = Auth::isAdmin() && !Auth::isUsuarioMaquinasDashboard();
             <article class="stat online"><span class="stat-icon"><i data-lucide="wifi"></i></span><div><small>En línea</small><strong id="s-online">—</strong></div></article>
             <article class="stat offline"><span class="stat-icon"><i data-lucide="wifi-off"></i></span><div><small>Sin conexión</small><strong id="s-offline">—</strong></div></article>
             <article class="stat"><span class="stat-icon"><i data-lucide="circle-dashed"></i></span><div><small>Sin primer latido</small><strong id="s-nunca">—</strong></div></article>
+            <article class="stat warn"><span class="stat-icon"><i data-lucide="shield-alert"></i></span><div><small>Token rechazado</small><strong id="s-rechazadas">—</strong></div></article>
             <article class="stat mant"><span class="stat-icon"><i data-lucide="wrench"></i></span><div><small>Mantenimiento</small><strong id="s-mant">—</strong></div></article>
             <article class="stat mant"><span class="stat-icon"><i data-lucide="refresh-cw"></i></span><div><small>Por sincronizar</small><strong id="s-pendientes">—</strong></div></article>
             <article class="stat offline"><span class="stat-icon"><i data-lucide="triangle-alert"></i></span><div><small>Errores recientes</small><strong id="s-errores">—</strong></div></article>
@@ -348,7 +421,7 @@ $esAdmin = Auth::isAdmin() && !Auth::isUsuarioMaquinasDashboard();
     <div class="modal-foot"><span class="mensaje" id="g-mensaje"></span><button type="button" class="btn" data-cerrar>Cancelar</button><button class="btn primario" type="submit">Guardar grupo</button></div>
 </form></div>
 
-<div class="overlay" id="modal-detalle"><div class="modal">
+<div class="overlay" id="modal-detalle"><div class="modal ficha">
     <div class="modal-head"><h2>Ficha técnica MOSI</h2><button type="button" class="cerrar" data-cerrar>&times;</button></div>
     <div class="modal-body" id="detalle"></div>
     <div class="modal-foot"><?php if ($esAdmin): ?><button class="btn" id="activar-mosi"><i data-lucide="key-round"></i>Generar activación</button><button class="btn" id="editar-mosi"><i data-lucide="pencil"></i>Editar</button><?php endif; ?><button class="btn primario" data-cerrar>Cerrar</button></div>
@@ -363,11 +436,20 @@ const $ = id => document.getElementById(id);
 const valor = id => $(id).value.trim();
 
 function estadoBadge(m) {
+    // 'rechazada' va primero: la cabina esta encendida y llamando, y su token es lo que
+    // no sirve. Mostrarla como "sin conexion" manda al tecnico a revisar la red de una
+    // cabina que tiene red de sobra.
+    if (m.estado_conexion === 'rechazada') return '<span class="badge rechazada" title="La cabina sigue llamando, pero el servidor rechaza su token">Token rechazado</span>';
     if (m.estado_conexion === 'online') return '<span class="badge online">En línea</span>';
     if (m.estado_conexion === 'offline') return '<span class="badge offline">Sin conexión</span>';
     return '<span class="badge nunca">Nunca conectada</span>';
 }
 function tiempoConexion(m) {
+    if (m.estado_conexion === 'rechazada') {
+        const r = Math.max(0, Number(m.segundos_desde_rechazo) || 0);
+        const hace = r < 60 ? 'hace menos de 1 min' : (r < 3600 ? `hace ${Math.floor(r/60)} min` : `hace ${Math.floor(r/3600)} h`);
+        return `Rechazada ${hace}`;
+    }
     if (m.estado_conexion === 'nunca_conectada') return 'Sin primer latido';
     const s = Math.max(0, Number(m.segundos_desde_conexion)||0);
     if (s < 60) return 'Hace menos de 1 min';
@@ -460,7 +542,7 @@ async function cargar() {
         catalogos=j.catalogos; total=Number(j.meta.total)||0; servidorApp=j.servidor_app||null;
         llenarCatalogos();
         $('contador').textContent=`${total} módulo${total===1?'':'s'} MOSI`;
-        $('s-total').textContent=j.stats.total||0; $('s-online').textContent=j.stats.online||0; $('s-offline').textContent=j.stats.offline||0; $('s-nunca').textContent=j.stats.nunca||0; $('s-mant').textContent=j.stats.mantenimiento||0; $('s-pendientes').textContent=j.stats.pendientes_sync||0; $('s-errores').textContent=j.stats.errores||0; $('s-actualizaciones').textContent=j.stats.actualizaciones||0;
+        $('s-total').textContent=j.stats.total||0; $('s-online').textContent=j.stats.online||0; $('s-offline').textContent=j.stats.offline||0; $('s-nunca').textContent=j.stats.nunca||0; $('s-rechazadas').textContent=j.stats.rechazadas||0; $('s-mant').textContent=j.stats.mantenimiento||0; $('s-pendientes').textContent=j.stats.pendientes_sync||0; $('s-errores').textContent=j.stats.errores||0; $('s-actualizaciones').textContent=j.stats.actualizaciones||0;
         $('lista').innerHTML=j.data.length?j.data.map(tarjeta).join(''):'<div class="vacio">No hay módulos MOSI que coincidan con los filtros.</div>';
         const paginas=Math.max(1,Math.ceil(total/PAGE_SIZE)); $('paginacion').hidden=total<=PAGE_SIZE; $('pag-texto').textContent=`${pagina} / ${paginas}`; $('anterior').disabled=pagina<=1; $('siguiente').disabled=pagina>=paginas;
         $('lista').querySelectorAll('.mosi').forEach(card=>{ const abrir=()=>verDetalle(Number(card.dataset.id)); card.onclick=abrir; card.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();abrir();}}; });
@@ -468,7 +550,7 @@ async function cargar() {
     } catch(e) { $('lista').innerHTML=`<div class="vacio">${escapeHtml(e.message||'No se pudo cargar el módulo.')}</div>`; }
 }
 async function verDetalle(id) {
-    try { const j=await obtenerJSON(`api/mosi.php?id_mosi=${id}`); seleccionada=j.data; renderDetalle(seleccionada); abrir('modal-detalle'); }
+    try { const j=await obtenerJSON(`api/mosi.php?id_mosi=${id}`); seleccionada=j.data; fichaCarpeta='general'; renderDetalle(seleccionada); abrir('modal-detalle'); }
     catch(e){ mlAlert(e.message||'No se pudo abrir la ficha.'); }
 }
 function fechaEventoMosi(valor) {
@@ -504,17 +586,122 @@ function renderEventosMosi(lista) {
     const adicionales = otros.slice(0,10).map(e => `<div class="evento ${escapeHtml(e.nivel)}"><strong>${escapeHtml(e.codigo)||escapeHtml(e.nivel)}</strong> · ${escapeHtml(e.mensaje)}<small>${escapeHtml(fechaEventoMosi(e.fecha_evento))}</small></div>`);
     return [...consultas, ...adicionales].join('') || '<div class="serie">Sin eventos recientes.</div>';
 }
+// Carpeta abierta de la ficha. Se reinicia en cada apertura: al abrir otra MOSI
+// interesa su identificacion, no la pestania donde quedo la anterior.
+let fichaCarpeta = 'general';
+
 function renderDetalle(m) {
-    const enlaces=m.maquinas.length?m.maquinas.map(v=>`<a class="vinculo" href="maquina.php?id=${v.id_maquina}"><div><strong class="mono">${escapeHtml(v.numero_serie)}</strong><small>${escapeHtml(v.nombre_maquina)||'Vending'} · ${escapeHtml(v.nombre_ubicacion)||'Sin ubicación'}</small></div><i data-lucide="chevron-right"></i></a>`).join(''):'<div class="vacio" style="padding:22px">Esta MOSI todavía no tiene vendings enlazadas.</div>';
-    const siNo=v=>v===null||v===''?'Sin reporte':Number(v)?'Sí':'No';
-    const sensores=m.sensores?.length?`<div class="sensor-grid">${m.sensores.map(s=>`<div class="sensor"><span>${escapeHtml(s.nombre)}</span><em>${s.conectado===null?(escapeHtml(s.estado)||'Sin estado'):(Number(s.conectado)?'Conectado':'Desconectado')}</em></div>`).join('')}</div>`:'<div class="serie">La cabina aún no ha reportado sensores.</div>';
-    const eventos=renderEventosMosi(m.eventos);
-    const historial=m.historial_telemetria?.length?m.historial_telemetria.slice(0,10).map(h=>`<div class="evento"><strong>${escapeHtml(h.version_name)||'Sin versión'}${h.version_code!==null?' ('+escapeHtml(h.version_code)+')':''}</strong> · ${escapeHtml(h.tipo_conexion)||'Sin red'}<small>${escapeHtml(h.fecha_recepcion)} · ${Number(h.pendientes_sincronizacion)||0} pendientes · ${Number(h.errores_recientes)||0} errores</small></div>`).join(''):'<div class="serie">Todavía no hay historial de telemetría.</div>';
-    $('detalle').innerHTML=`<div class="detalle-hero"><div class="mosi-icon"><i data-lucide="heart-pulse"></i></div><div><h2 style="margin:0 0 4px">${escapeHtml(m.nombre)}</h2><span class="mono serie">${escapeHtml(m.numero_serie)}</span></div>${estadoBadge(m)}</div>
-      <div class="detalle-grid">${[['Grupo',m.grupo_nombre||'Sin grupo'],['Última conexión',tiempoConexion(m)],['App activada',Number(m.tokens_activos)>0?'Sí':'No'],['Último uso del token',m.ultimo_uso_token||'Sin uso'],['Instalada por',m.instalador_nombre||'No indicado'],['Fecha de instalación',m.fecha_instalacion||'No indicada'],['Internet',siNo(m.internet_disponible)],['Wi-Fi',siNo(m.wifi_conectado)],['Ethernet',siNo(m.ethernet_conectado)],['Nombre de red',m.nombre_red||'No indicado'],['Tipo de red',m.tipo_conexion||'No indicado'],['IP local',m.ip_local||'No indicada'],['MAC address',m.mac_address||'No indicada'],['Software',m.version_software||'No indicado'],['version_code',m.version_code??'No indicado'],['Última sincronización',m.ultima_sincronizacion||'Sin reporte'],['Device Owner',siNo(m.device_owner)],['Actualización',Number(m.actualizacion_disponible)?`Disponible${m.version_disponible?' · '+m.version_disponible:''}`:'Al día / sin reporte'],['Pendientes',String(m.pendientes_sincronizacion||0)],['Errores recientes',String(m.errores_recientes||0)],['Última medición',m.ultima_medicion||'Sin reporte'],['Cliente',m.cliente_nombre||m.id_cliente_externo||'No indicado'],['Sucursal',m.sucursal_nombre||m.id_sucursal_externa||'No indicada'],['Pantalla VideoLoop',m.videoloop_host?`${m.videoloop_host}:${m.videoloop_port||8080}`:'No configurada'],['Clave VideoLoop',Number(m.videoloop_clave_configurada)?'Configurada (protegida)':'No configurada'],['Correo VideoLoop',m.videoloop_email||'No indicado'],['Impresora IPP',m.impresora_ip?`${m.impresora_ip}:${m.impresora_puerto||631}`:'No configurada'],['Fabricante',m.fabricante||'No indicado'],['Modelo',m.modelo||'No indicado'],['Consultorio',m.consultorio||'No indicado'],['Ubicación',m.ubicacion||'No indicada'],['Estatus',m.estatus],['Vendings',String(m.maquinas.length)]].map(d=>`<div class="dato"><small>${d[0]}</small><span>${escapeHtml(d[1])}</span></div>`).join('')}</div>
-      ${m.notas?`<div class="vinculos-detalle"><div class="dato"><small>Notas técnicas</small><span style="white-space:normal">${escapeHtml(m.notas)}</span></div></div>`:''}<div class="vinculos-detalle"><h3 style="font-size:14px">Historial de telemetría</h3>${historial}</div><div class="vinculos-detalle"><h3 style="font-size:14px">Sensores reportados</h3>${sensores}</div><div class="vinculos-detalle"><h3 style="font-size:14px">Eventos y errores recientes</h3>${eventos}</div><div class="vinculos-detalle"><h3 style="font-size:14px">Vendings enlazadas</h3>${enlaces}</div>`;
+    const siNo = v => v === null || v === '' ? 'Sin reporte' : (Number(v) ? 'Sí' : 'No');
+    const campos = pares => `<div class="detalle-grid">${pares
+        .map(d => `<div class="dato"><small>${escapeHtml(d[0])}</small><span>${escapeHtml(d[1])}</span></div>`)
+        .join('')}</div>`;
+    const bloque = (titulo, cuerpo) =>
+        `<div class="vinculos-detalle"><h3 style="font-size:14px">${escapeHtml(titulo)}</h3>${cuerpo}</div>`;
+
+    const enlaces = m.maquinas.length
+        ? m.maquinas.map(v => `<a class="vinculo" href="maquina.php?id=${v.id_maquina}"><div><strong class="mono">${escapeHtml(v.numero_serie)}</strong><small>${escapeHtml(v.nombre_maquina) || 'Vending'} · ${escapeHtml(v.nombre_ubicacion) || 'Sin ubicación'}</small></div><i data-lucide="chevron-right"></i></a>`).join('')
+        : '<div class="vacio" style="padding:22px">Esta MOSI todavía no tiene vendings enlazadas.</div>';
+    const sensores = m.sensores?.length
+        ? `<div class="sensor-grid">${m.sensores.map(sn => `<div class="sensor"><span>${escapeHtml(sn.nombre)}</span><em>${sn.conectado === null ? (escapeHtml(sn.estado) || 'Sin estado') : (Number(sn.conectado) ? 'Conectado' : 'Desconectado')}</em></div>`).join('')}</div>`
+        : '<div class="serie">La cabina aún no ha reportado sensores.</div>';
+    const historial = m.historial_telemetria?.length
+        ? m.historial_telemetria.slice(0, 10).map(h => `<div class="evento"><strong>${escapeHtml(h.version_name) || 'Sin versión'}${h.version_code !== null ? ' (' + escapeHtml(h.version_code) + ')' : ''}</strong> · ${escapeHtml(h.tipo_conexion) || 'Sin red'}<small>${escapeHtml(h.fecha_recepcion)} · ${Number(h.pendientes_sincronizacion) || 0} pendientes · ${Number(h.errores_recientes) || 0} errores</small></div>`).join('')
+        : '<div class="serie">Todavía no hay historial de telemetría.</div>';
+
+    // Los 35 campos que estaban en una sola rejilla, repartidos por lo que
+    // responde cada uno: quien es, como se conecta, que software trae.
+    const carpetas = [
+        { id: 'general', titulo: 'General', cuerpo:
+            campos([
+                ['Grupo', m.grupo_nombre || 'Sin grupo'],
+                ['Estatus', m.estatus],
+                ['Cliente', m.cliente_nombre || m.id_cliente_externo || 'No indicado'],
+                ['Sucursal', m.sucursal_nombre || m.id_sucursal_externa || 'No indicada'],
+                ['Ubicación', m.ubicacion || 'No indicada'],
+                ['Consultorio', m.consultorio || 'No indicado'],
+                ['Fabricante', m.fabricante || 'No indicado'],
+                ['Modelo', m.modelo || 'No indicado'],
+                ['Instalada por', m.instalador_nombre || 'No indicado'],
+                ['Fecha de instalación', m.fecha_instalacion || 'No indicada'],
+                ['Vendings enlazadas', String(m.maquinas.length)],
+            ]) + (m.notas ? `<div class="vinculos-detalle"><div class="dato"><small>Notas técnicas</small><span style="white-space:normal">${escapeHtml(m.notas)}</span></div></div>` : '') },
+        { id: 'conexion', titulo: 'Conexión', cuerpo:
+            campos([
+                ['Última conexión', tiempoConexion(m)],
+                ['Internet', siNo(m.internet_disponible)],
+                ['Wi-Fi', siNo(m.wifi_conectado)],
+                ['Ethernet', siNo(m.ethernet_conectado)],
+                ['Nombre de red', m.nombre_red || 'No indicado'],
+                ['Tipo de red', m.tipo_conexion || 'No indicado'],
+                ['IP local', m.ip_local || 'No indicada'],
+                ['MAC address', m.mac_address || 'No indicada'],
+            ]) },
+        { id: 'software', titulo: 'Software', cuerpo:
+            campos([
+                ['Software', m.version_software || 'No indicado'],
+                ['version_code', m.version_code ?? 'No indicado'],
+                ['Actualización', Number(m.actualizacion_disponible) ? `Disponible${m.version_disponible ? ' · ' + m.version_disponible : ''}` : 'Al día / sin reporte'],
+                ['App activada', Number(m.tokens_activos) > 0 ? 'Sí' : 'No'],
+                ['Último uso del token', m.ultimo_uso_token || 'Sin uso'],
+                ['Device Owner', siNo(m.device_owner)],
+                ['Token rechazado', m.ultimo_rechazo_auth
+                    ? `${m.ultimo_rechazo_auth}${m.rechazos_auth ? ' · ' + m.rechazos_auth + ' intento' + (Number(m.rechazos_auth) === 1 ? '' : 's') : ''}`
+                    : 'No'],
+                ['Motivo del rechazo', m.rechazo_auth_motivo || '—'],
+                ['Última sincronización', m.ultima_sincronizacion || 'Sin reporte'],
+                ['Pendientes', String(m.pendientes_sincronizacion || 0)],
+                ['Errores recientes', String(m.errores_recientes || 0)],
+                ['Última medición', m.ultima_medicion || 'Sin reporte'],
+            ]) },
+        { id: 'perifericos', titulo: 'Periféricos', cuerpo:
+            campos([
+                ['Pantalla VideoLoop', m.videoloop_host ? `${m.videoloop_host}:${m.videoloop_port || 8080}` : 'No configurada'],
+                ['Clave VideoLoop', Number(m.videoloop_clave_configurada) ? 'Configurada (protegida)' : 'No configurada'],
+                ['Correo VideoLoop', m.videoloop_email || 'No indicado'],
+                ['Impresora IPP', m.impresora_ip ? `${m.impresora_ip}:${m.impresora_puerto || 631}` : 'No configurada'],
+            ]) + bloque('Sensores reportados', sensores) },
+        { id: 'telemetria', titulo: 'Telemetría', cuerpo: historial,
+            n: m.historial_telemetria?.length || 0 },
+        { id: 'eventos', titulo: 'Eventos', cuerpo: renderEventosMosi(m.eventos),
+            n: m.eventos?.length || 0 },
+        { id: 'vendings', titulo: 'Vendings', cuerpo: enlaces,
+            n: m.maquinas.length },
+    ];
+
+    if (!carpetas.some(c => c.id === fichaCarpeta)) { fichaCarpeta = 'general'; }
+
+    $('detalle').innerHTML = `
+      <div class="ficha-cabecera">
+        <div class="detalle-hero"><div class="mosi-icon"><i data-lucide="heart-pulse"></i></div><div><h2 style="margin:0 0 4px">${escapeHtml(m.nombre)}</h2><span class="mono serie">${escapeHtml(m.numero_serie)}</span></div>${estadoBadge(m)}</div>
+      </div>
+      <div class="carpetas" role="tablist">${carpetas.map(c =>
+          `<button type="button" role="tab" data-carpeta="${c.id}" aria-selected="${c.id === fichaCarpeta}" class="${c.id === fichaCarpeta ? 'activa' : ''}">${escapeHtml(c.titulo)}${c.n !== undefined ? `<span class="n">${c.n}</span>` : ''}</button>`
+      ).join('')}</div>
+      <div class="ficha-panel">${carpetas.map(c =>
+          `<section data-panel="${c.id}" class="${c.id === fichaCarpeta ? 'activa' : ''}">${c.cuerpo}</section>`
+      ).join('')}</div>`;
+
+    const panel = $('detalle').querySelector('.ficha-panel');
+    $('detalle').querySelectorAll('.carpetas button').forEach(boton => {
+        boton.addEventListener('click', () => {
+            fichaCarpeta = boton.dataset.carpeta;
+            $('detalle').querySelectorAll('.carpetas button').forEach(b => {
+                const activa = b === boton;
+                b.classList.toggle('activa', activa);
+                b.setAttribute('aria-selected', String(activa));
+            });
+            $('detalle').querySelectorAll('.ficha-panel > section').forEach(sec => {
+                sec.classList.toggle('activa', sec.dataset.panel === fichaCarpeta);
+            });
+            // Cada carpeta empieza por arriba: heredar el desplazamiento de la
+            // anterior deja la nueva abierta por la mitad.
+            panel.scrollTop = 0;
+            window.mlRenderIcons?.();
+        });
+    });
     window.mlRenderIcons?.();
 }
+
 function abrir(id){$(id).classList.add('abierto');}
 function cerrar(el){el.closest('.overlay').classList.remove('abierto');}
 document.querySelectorAll('[data-cerrar]').forEach(b=>b.onclick=()=>cerrar(b));

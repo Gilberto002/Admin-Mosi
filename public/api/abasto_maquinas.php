@@ -4,7 +4,9 @@
 // de docs/abasto_maquina.xlsx -- ver App\Vending\AbastoMaquinas.
 //
 // GET ?accion=regiones                  -> regiones con # de máquinas y # de alertas
-// GET ?accion=maquinas&region=X         -> máquinas de la región, mayor ponderación primero
+// GET ?accion=maquinas[&region=X]       -> máquinas, mayor ponderación primero.
+//                                          Sin region: TODAS. La región es un filtro
+//                                          opcional, no un paso previo obligatorio.
 // GET ?accion=detalle&id_maquina=N      -> medicamentos con carril de una máquina
 declare(strict_types=1);
 
@@ -45,9 +47,15 @@ try {
 
     if ($accion === 'maquinas') {
         $region = $_GET['region'] ?? null;
-        $filtradas = array_values(array_filter($maquinas, static function (array $m) use ($region): bool {
-            return $region === '__sin_region__' ? $m['region'] === null : $m['region'] === $region;
-        }));
+        if ($region === null || $region === '') {
+            // Sin región se devuelven todas: la pantalla abre con el listado completo
+            // ordenado por riesgo, y la región solo sirve para acotarlo si hace falta.
+            $filtradas = array_values($maquinas);
+        } else {
+            $filtradas = array_values(array_filter($maquinas, static function (array $m) use ($region): bool {
+                return $region === '__sin_region__' ? $m['region'] === null : $m['region'] === $region;
+            }));
+        }
         // Mayor ponderación primero; a igualdad, el menor % de abasto.
         usort($filtradas, static function (array $a, array $b): int {
             return $b['ponderacion'] <=> $a['ponderacion']

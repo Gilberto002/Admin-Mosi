@@ -85,9 +85,14 @@ try {
                    (SELECT COUNT(*) FROM vendingm.telemedicina_mosi_api_tokens tk WHERE tk.id_mosi=t.id_mosi AND tk.revocado=0) AS tokens_activos,
                    (SELECT MAX(tk.ultimo_uso) FROM vendingm.telemedicina_mosi_api_tokens tk WHERE tk.id_mosi=t.id_mosi AND tk.revocado=0) AS ultimo_uso_token,
                    g.nombre AS grupo_nombre, g.clave AS grupo_clave,
-                   CASE WHEN t.ultima_conexion IS NULL THEN 'nunca_conectada'
+                   t.ultimo_rechazo_auth, t.rechazo_auth_motivo, t.rechazos_auth,
+                   CASE WHEN t.ultimo_rechazo_auth IS NOT NULL
+                             AND t.ultimo_rechazo_auth >= DATEADD(minute, -" . Schema::MINUTOS_ONLINE . ", SYSDATETIME())
+                        THEN 'rechazada'
+                        WHEN t.ultima_conexion IS NULL THEN 'nunca_conectada'
                         WHEN t.ultima_conexion >= DATEADD(minute, -" . Schema::MINUTOS_ONLINE . ", SYSDATETIME()) THEN 'online'
                         ELSE 'offline' END AS estado_conexion,
+                   DATEDIFF(second, t.ultimo_rechazo_auth, SYSDATETIME()) AS segundos_desde_rechazo,
                    DATEDIFF(second, t.ultima_conexion, SYSDATETIME()) AS segundos_desde_conexion
             FROM vendingm.telemedicina_mosi t
             LEFT JOIN vendingm.telemedicina_grupos g ON g.id_grupo = t.id_grupo
@@ -169,7 +174,10 @@ try {
         : '';
     $stmtStats = $pdo->prepare(
         "SELECT COUNT(*) AS total,
-                SUM(CASE WHEN t.ultima_conexion >= DATEADD(minute, -" . Schema::MINUTOS_ONLINE . ", SYSDATETIME()) THEN 1 ELSE 0 END) AS online,
+                SUM(CASE WHEN t.ultimo_rechazo_auth >= DATEADD(minute, -" . Schema::MINUTOS_ONLINE . ", SYSDATETIME()) THEN 1 ELSE 0 END) AS rechazadas,
+                SUM(CASE WHEN t.ultima_conexion >= DATEADD(minute, -" . Schema::MINUTOS_ONLINE . ", SYSDATETIME())
+                              AND (t.ultimo_rechazo_auth IS NULL OR t.ultimo_rechazo_auth < DATEADD(minute, -" . Schema::MINUTOS_ONLINE . ", SYSDATETIME()))
+                         THEN 1 ELSE 0 END) AS online,
                 SUM(CASE WHEN t.ultima_conexion IS NOT NULL AND t.ultima_conexion < DATEADD(minute, -" . Schema::MINUTOS_ONLINE . ", SYSDATETIME()) THEN 1 ELSE 0 END) AS offline,
                 SUM(CASE WHEN t.ultima_conexion IS NULL THEN 1 ELSE 0 END) AS nunca,
                 SUM(CASE WHEN t.estatus = 'mantenimiento' THEN 1 ELSE 0 END) AS mantenimiento,
