@@ -64,6 +64,7 @@ $esAdmin = Auth::isAdmin() && !Auth::isUsuarioMaquinasDashboard();
         .badge::before { content:""; width:6px; height:6px; border-radius:50%; background:currentColor; }
         .badge.online { color:var(--petroleo); background:var(--petroleo-wash); }
         .badge.offline { color:var(--critico); background:var(--critico-wash); }
+        .badge.rechazada { color:var(--ambar); background:var(--ambar-wash); }
         .badge.nunca { color:var(--texto-tenue); background:var(--bg); border:1px solid var(--linea); }
         .mosi-ubicacion { margin:0 17px 0 19px; padding:11px 12px; border:1px solid var(--linea-suave); border-radius:9px; background:var(--bg); display:flex; align-items:center; gap:9px; color:var(--texto-suave); font-size:12px; min-width:0; }
         .mosi-ubicacion svg { width:14px; height:14px; color:var(--texto-tenue); flex:none; }
@@ -231,7 +232,7 @@ $esAdmin = Auth::isAdmin() && !Auth::isUsuarioMaquinasDashboard();
         .telemedicina-page .tele-hero .btn.primario { border-color:var(--petroleo-fuerte); color:#FFF; background:var(--petroleo-fuerte); }
         .telemedicina-page .stats { gap:10px; }
         .telemedicina-page .stat,
-        .telemedicina-page .stat:nth-child(2n),.telemedicina-page .stat:nth-child(4n),.telemedicina-page .stat:nth-child(n+5),.telemedicina-page .stat:nth-child(n+7) {
+        .telemedicina-page .stat:nth-child(n+2) {
             min-height:82px; padding:14px 15px; border-radius:11px; box-shadow:none;
         }
         .telemedicina-page .stat::after { display:none; }
@@ -259,11 +260,13 @@ $esAdmin = Auth::isAdmin() && !Auth::isUsuarioMaquinasDashboard();
         .telemedicina-page .tele-hero h1 { font-size:clamp(24px,2.6vw,32px); }
         .telemedicina-page .tele-hero .acciones { top:24px; right:26px; }
         .telemedicina-page .stats {
-            grid-template-columns:repeat(8,minmax(0,1fr)); gap:0; margin-bottom:16px;
+            /* 9 fichas desde que existe "Token rechazado". Estaba clavado en 8 y la novena
+               caia sola a una segunda fila. */
+            grid-template-columns:repeat(9,minmax(0,1fr)); gap:0; margin-bottom:16px;
             border:1px solid var(--linea); border-radius:12px; overflow:hidden; background:var(--bg-elevada);
         }
         .telemedicina-page .stat,
-        .telemedicina-page .stat:nth-child(2n),.telemedicina-page .stat:nth-child(4n),.telemedicina-page .stat:nth-child(n+5),.telemedicina-page .stat:nth-child(n+7) {
+        .telemedicina-page .stat:nth-child(n+2) {
             min-height:76px; padding:13px 12px; border:0; border-right:1px solid var(--linea-suave);
             border-radius:0; background:transparent;
         }
@@ -272,6 +275,12 @@ $esAdmin = Auth::isAdmin() && !Auth::isUsuarioMaquinasDashboard();
         .telemedicina-page .stat-icon svg { width:15px; height:15px; }
         .telemedicina-page .stat small { font-size:8.5px; }
         .telemedicina-page .stat strong { font-size:20px; }
+        @media(max-width:1250px){
+            .telemedicina-page .stats { grid-template-columns:repeat(3,minmax(0,1fr)); }
+            .telemedicina-page .stat { border-bottom:1px solid var(--linea-suave); }
+            .telemedicina-page .stat:nth-child(3n) { border-right:0; }
+            .telemedicina-page .stat:nth-child(n+7) { border-bottom:0; }
+        }
         .telemedicina-page .toolbar {
             margin-bottom:18px; padding:12px; border-radius:11px; background:var(--bg-elevada);
         }
@@ -357,6 +366,7 @@ $esAdmin = Auth::isAdmin() && !Auth::isUsuarioMaquinasDashboard();
             <article class="stat online"><span class="stat-icon"><i data-lucide="wifi"></i></span><div><small>En línea</small><strong id="s-online">—</strong></div></article>
             <article class="stat offline"><span class="stat-icon"><i data-lucide="wifi-off"></i></span><div><small>Sin conexión</small><strong id="s-offline">—</strong></div></article>
             <article class="stat"><span class="stat-icon"><i data-lucide="circle-dashed"></i></span><div><small>Sin primer latido</small><strong id="s-nunca">—</strong></div></article>
+            <article class="stat warn"><span class="stat-icon"><i data-lucide="shield-alert"></i></span><div><small>Token rechazado</small><strong id="s-rechazadas">—</strong></div></article>
             <article class="stat mant"><span class="stat-icon"><i data-lucide="wrench"></i></span><div><small>Mantenimiento</small><strong id="s-mant">—</strong></div></article>
             <article class="stat mant"><span class="stat-icon"><i data-lucide="refresh-cw"></i></span><div><small>Por sincronizar</small><strong id="s-pendientes">—</strong></div></article>
             <article class="stat offline"><span class="stat-icon"><i data-lucide="triangle-alert"></i></span><div><small>Errores recientes</small><strong id="s-errores">—</strong></div></article>
@@ -426,11 +436,20 @@ const $ = id => document.getElementById(id);
 const valor = id => $(id).value.trim();
 
 function estadoBadge(m) {
+    // 'rechazada' va primero: la cabina esta encendida y llamando, y su token es lo que
+    // no sirve. Mostrarla como "sin conexion" manda al tecnico a revisar la red de una
+    // cabina que tiene red de sobra.
+    if (m.estado_conexion === 'rechazada') return '<span class="badge rechazada" title="La cabina sigue llamando, pero el servidor rechaza su token">Token rechazado</span>';
     if (m.estado_conexion === 'online') return '<span class="badge online">En línea</span>';
     if (m.estado_conexion === 'offline') return '<span class="badge offline">Sin conexión</span>';
     return '<span class="badge nunca">Nunca conectada</span>';
 }
 function tiempoConexion(m) {
+    if (m.estado_conexion === 'rechazada') {
+        const r = Math.max(0, Number(m.segundos_desde_rechazo) || 0);
+        const hace = r < 60 ? 'hace menos de 1 min' : (r < 3600 ? `hace ${Math.floor(r/60)} min` : `hace ${Math.floor(r/3600)} h`);
+        return `Rechazada ${hace}`;
+    }
     if (m.estado_conexion === 'nunca_conectada') return 'Sin primer latido';
     const s = Math.max(0, Number(m.segundos_desde_conexion)||0);
     if (s < 60) return 'Hace menos de 1 min';
@@ -523,7 +542,7 @@ async function cargar() {
         catalogos=j.catalogos; total=Number(j.meta.total)||0; servidorApp=j.servidor_app||null;
         llenarCatalogos();
         $('contador').textContent=`${total} módulo${total===1?'':'s'} MOSI`;
-        $('s-total').textContent=j.stats.total||0; $('s-online').textContent=j.stats.online||0; $('s-offline').textContent=j.stats.offline||0; $('s-nunca').textContent=j.stats.nunca||0; $('s-mant').textContent=j.stats.mantenimiento||0; $('s-pendientes').textContent=j.stats.pendientes_sync||0; $('s-errores').textContent=j.stats.errores||0; $('s-actualizaciones').textContent=j.stats.actualizaciones||0;
+        $('s-total').textContent=j.stats.total||0; $('s-online').textContent=j.stats.online||0; $('s-offline').textContent=j.stats.offline||0; $('s-nunca').textContent=j.stats.nunca||0; $('s-rechazadas').textContent=j.stats.rechazadas||0; $('s-mant').textContent=j.stats.mantenimiento||0; $('s-pendientes').textContent=j.stats.pendientes_sync||0; $('s-errores').textContent=j.stats.errores||0; $('s-actualizaciones').textContent=j.stats.actualizaciones||0;
         $('lista').innerHTML=j.data.length?j.data.map(tarjeta).join(''):'<div class="vacio">No hay módulos MOSI que coincidan con los filtros.</div>';
         const paginas=Math.max(1,Math.ceil(total/PAGE_SIZE)); $('paginacion').hidden=total<=PAGE_SIZE; $('pag-texto').textContent=`${pagina} / ${paginas}`; $('anterior').disabled=pagina<=1; $('siguiente').disabled=pagina>=paginas;
         $('lista').querySelectorAll('.mosi').forEach(card=>{ const abrir=()=>verDetalle(Number(card.dataset.id)); card.onclick=abrir; card.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();abrir();}}; });
@@ -625,6 +644,10 @@ function renderDetalle(m) {
                 ['App activada', Number(m.tokens_activos) > 0 ? 'Sí' : 'No'],
                 ['Último uso del token', m.ultimo_uso_token || 'Sin uso'],
                 ['Device Owner', siNo(m.device_owner)],
+                ['Token rechazado', m.ultimo_rechazo_auth
+                    ? `${m.ultimo_rechazo_auth}${m.rechazos_auth ? ' · ' + m.rechazos_auth + ' intento' + (Number(m.rechazos_auth) === 1 ? '' : 's') : ''}`
+                    : 'No'],
+                ['Motivo del rechazo', m.rechazo_auth_motivo || '—'],
                 ['Última sincronización', m.ultima_sincronizacion || 'Sin reporte'],
                 ['Pendientes', String(m.pendientes_sincronizacion || 0)],
                 ['Errores recientes', String(m.errores_recientes || 0)],
