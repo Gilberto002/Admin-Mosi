@@ -20,8 +20,9 @@ $esAdmin = Auth::isAdmin() && !Auth::isUsuarioMaquinasDashboard();
     <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="assets/css/estilo.css?v=20260914-2">
     <style>
-        body.tema-oscuro { --bg:#0A0F14; --bg-elevada:#121A21; --bg-elevada-2:#18222B; --bg-hover:#1E2830; --linea:#243039; --linea-suave:#1C2630; --texto:#EEF4F7; --texto-suave:#9FB2BC; --texto-tenue:#617581; --petroleo:#2CD9BE; --petroleo-fuerte:#159485; --petroleo-wash:rgba(44,217,190,.13); --ambar:#E4AC4F; --ambar-wash:rgba(228,172,79,.15); --critico:#F1707E; --critico-wash:rgba(241,112,126,.15); background:radial-gradient(900px 480px at 12% -10%,rgba(44,217,190,.07),transparent 60%),var(--bg); color:var(--texto); }
+        body.tema-oscuro { --bg:#0A0F14; --bg-elevada:#121A21; --bg-elevada-2:#18222B; --bg-hover:#1E2830; --linea:#243039; --linea-suave:#1C2630; --texto:#EEF4F7; --texto-suave:#9FB2BC; --texto-tenue:#617581; --petroleo:#2CD9BE; --petroleo-fuerte:#159485; --petroleo-wash:rgba(44,217,190,.13); --ambar:#E4AC4F; --ambar-wash:rgba(228,172,79,.15); --critico:#F1707E; --critico-wash:rgba(241,112,126,.15); --lapis:#2F5E8C; --lapis-hondo:#1C3C5C; --lapis-wash:rgba(47,94,140,.20); --lapis-texto:#BBD6EE; background:radial-gradient(900px 480px at 12% -10%,rgba(44,217,190,.07),transparent 60%),var(--bg); color:var(--texto); }
         body.tema-oscuro .sidebar { background:var(--bg-elevada); border-right:1px solid var(--linea); }
+        body.tema-mdm-claro { --lapis:#3A6EA5; --lapis-hondo:#234A72; --lapis-wash:#E3EDF7; --lapis-texto:#1D3E5C; }
         .cabecera { display:flex; justify-content:space-between; align-items:flex-start; gap:18px; flex-wrap:wrap; margin-bottom:22px; }
         .eyebrow { color:var(--petroleo); font-size:11px; font-weight:700; letter-spacing:.09em; text-transform:uppercase; display:flex; gap:8px; align-items:center; margin-bottom:8px; }
         .eyebrow::before { content:""; width:7px; height:7px; border-radius:50%; background:var(--petroleo); box-shadow:0 0 0 5px var(--petroleo-wash); }
@@ -124,27 +125,48 @@ $esAdmin = Auth::isAdmin() && !Auth::isUsuarioMaquinasDashboard();
            ficha entera. Ahora cada apartado es una carpeta y solo el panel de
            contenido se desplaza; cabecera, identificacion y pestanias se quedan
            fijas. */
-        .modal.ficha { display:flex; flex-direction:column; overflow:hidden; }
+        /* Tamanio fijo: el contenido se adapta a la modal, no al reves. Sin alto
+           fijo, una MOSI con 40 eventos estiraba la modal hasta el tope de la
+           pantalla y otra con dos la dejaba en un palmo. */
+        .modal.ficha {
+            width:min(1180px,100%); max-width:none;
+            height:min(860px,92vh); max-height:92vh;
+            display:flex; flex-direction:column; overflow:hidden;
+        }
         .modal.ficha .modal-body { flex:1; min-height:0; display:flex; flex-direction:column; overflow:hidden; padding:0; }
-        .ficha-cabecera { padding:19px 20px 0; }
-        .carpetas { display:flex; gap:3px; padding:14px 20px 0; border-bottom:1px solid var(--linea); overflow-x:auto; scrollbar-width:none; }
+        /* flex:0 0 auto en las dos: sin esto el flex las ENCOGE cuando el panel no
+           cabe, y la tira de pestanias quedaba recortada por la mitad, tapada por
+           el contenido. Era el fallo de la captura. */
+        .ficha-cabecera { flex:0 0 auto; padding:19px 20px 0; }
+        .carpetas { flex:0 0 auto; display:flex; gap:3px; padding:14px 20px 1px; border-bottom:1px solid var(--linea); overflow-x:auto; scrollbar-width:none; }
         .carpetas::-webkit-scrollbar { display:none; }
         .carpetas button {
             position:relative; bottom:-1px; flex:0 0 auto;
             border:1px solid var(--linea); border-bottom-color:var(--linea);
             border-radius:9px 9px 0 0; background:var(--bg); color:var(--texto-suave);
-            font:inherit; font-size:12.5px; font-weight:700; padding:9px 14px; cursor:pointer;
+            font:inherit; font-size:12.5px; font-weight:700; padding:9px 14px; cursor:pointer; white-space:nowrap;
             transition:color .14s ease, background .14s ease, border-color .14s ease;
         }
-        .carpetas button:hover { color:var(--texto); }
+        .carpetas button:hover { color:var(--texto); border-color:var(--lapis); }
         /* La carpeta activa se "abre" sobre el panel: comparte su fondo y le borra
            la linea inferior, que es lo que la hace parecer una pestania fisica. */
         .carpetas button.activa {
-            background:var(--bg-elevada); color:var(--petroleo);
-            border-color:var(--linea); border-bottom-color:var(--bg-elevada);
+            background:var(--lapis-wash); color:var(--lapis-texto);
+            border-color:var(--lapis); border-bottom-color:var(--bg-elevada);
+            /* Al activarse se hunde al lapislazuli y vuelve: un parpadeo corto que
+               dice "estas aqui" sin quedarse llamando la atencion. */
+            animation:carpeta-activa .55s ease-out;
         }
+        @keyframes carpeta-activa {
+            0%   { background:var(--lapis-wash); }
+            45%  { background:var(--lapis-hondo); color:#FFFFFF; }
+            100% { background:var(--lapis-wash); }
+        }
+        @media (prefers-reduced-motion: reduce) { .carpetas button.activa { animation:none; } }
         .carpetas button .n { margin-left:6px; font-family:'JetBrains Mono',monospace; font-weight:500; opacity:.75; }
         .ficha-panel { flex:1; min-height:0; overflow-y:auto; padding:18px 20px 20px; }
+        /* Con la modal ancha, la rejilla se reparte sola en lugar de quedarse en 3. */
+        .ficha-panel .detalle-grid { grid-template-columns:repeat(auto-fill,minmax(196px,1fr)); }
         .ficha-panel > section { display:none; }
         .ficha-panel > section.activa { display:block; }
         .ficha-panel .detalle-grid { margin-top:0; }
