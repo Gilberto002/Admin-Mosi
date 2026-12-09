@@ -125,10 +125,26 @@ Auth::requireLogin();
         .info-grid .etiqueta { font-size: 10.5px; text-transform: uppercase; letter-spacing: .05em; color: var(--texto-tenue); margin-bottom: 5px; }
         .info-grid .valor { font-size: 14px; color: var(--texto); }
 
+        /* -------- Bitacora tecnica enviada por Android -------- */
+        .lista-logs { max-height: 520px; overflow: auto; }
+        .log-maquina { display: grid; grid-template-columns: 84px minmax(0, 1fr) auto; gap: 11px; padding: 11px 13px; border-bottom: 1px solid var(--linea-suave); align-items: start; }
+        .log-maquina:last-child { border-bottom: 0; }
+        .log-nivel { display: inline-flex; justify-content: center; padding: 3px 7px; border-radius: 999px; background: var(--bg); border: 1px solid var(--linea); color: var(--texto-suave); font: 700 9px/1.2 'JetBrains Mono', monospace; text-transform: uppercase; }
+        .log-nivel.warning { color: var(--ambar); background: var(--ambar-wash); border-color: transparent; }
+        .log-nivel.error, .log-nivel.critical { color: var(--critico); background: var(--critico-wash); border-color: transparent; }
+        .log-nivel.info { color: var(--petroleo); background: var(--petroleo-wash); border-color: transparent; }
+        .log-contenido { min-width: 0; }
+        .log-contenido b { display: block; color: var(--texto); font-size: 11px; margin-bottom: 3px; }
+        .log-contenido p { color: var(--texto-suave); font-size: 11px; line-height: 1.45; margin: 0; overflow-wrap: anywhere; }
+        .log-contexto { margin-top: 6px; padding: 7px 8px; border-radius: var(--radius-sm); background: var(--bg); color: var(--texto-tenue); font: 9px/1.45 'JetBrains Mono', monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
+        .log-fecha { color: var(--texto-tenue); font-size: 9px; white-space: nowrap; text-align: right; }
+
         @media (max-width: 760px) {
             .equipo-resumen { grid-template-columns: 1fr; }
             .equipo-foto { min-height: 250px; max-height: 360px; }
             .equipo-foto img { min-height: 250px; }
+            .log-maquina { grid-template-columns: 74px minmax(0, 1fr); }
+            .log-fecha { grid-column: 2; text-align: left; }
         }
 
         /* -------- Estado de los carriles: KPIs + donut + panel de alertas -------- */
@@ -857,6 +873,14 @@ Auth::requireLogin();
                 <div class="card-cuerpo" id="surtidos-${u.id_maquina}"><p class="cargando">Cargando…</p></div>
             </div>
 
+            <div class="card panel-animado">
+                <div class="card-encabezado">
+                    <h2>Logs de la máquina</h2>
+                    <button type="button" class="btn-encabezado" id="btn-refrescar-logs-${u.id_maquina}">Actualizar</button>
+                </div>
+                <div class="card-cuerpo lista-logs" id="logs-${u.id_maquina}"><p class="cargando">Cargando…</p></div>
+            </div>
+
             ${seccionCargaStock}
 
             <div class="card panel-animado">
@@ -899,11 +923,16 @@ Auth::requireLogin();
 
         document.getElementById('btn-registrar-mant')?.addEventListener('click', () => abrirModalMantenimiento(u.id_maquina));
         document.getElementById(`btn-refrescar-surtidos-${u.id_maquina}`)?.addEventListener('click', () => cargarSurtidos(u.id_maquina));
+        document.getElementById(`btn-refrescar-logs-${u.id_maquina}`)?.addEventListener('click', () => cargarLogs(u.id_maquina));
 
         cargarCarrilesYGrafica(u.id_maquina);
         cargarSurtidos(u.id_maquina);
+        cargarLogs(u.id_maquina);
         refrescoSurtidos = setInterval(() => {
-            if (!document.hidden && pestanaActiva === u.id_maquina) cargarSurtidos(u.id_maquina, true);
+            if (!document.hidden && pestanaActiva === u.id_maquina) {
+                cargarSurtidos(u.id_maquina, true);
+                cargarLogs(u.id_maquina, true);
+            }
         }, 30000);
         if (!USUARIO_SOLO_MAQUINAS_DASHBOARD) {
             cargarMantenimientos(u.id_maquina);
@@ -1096,6 +1125,38 @@ Auth::requireLogin();
         if (!valor) return 'Sin fecha';
         const fecha = new Date(String(valor).replace(' ', 'T'));
         return Number.isNaN(fecha.getTime()) ? String(valor) : fecha.toLocaleString('es-MX', { dateStyle: 'short', timeStyle: 'short' });
+    }
+
+    async function cargarLogs(idMaquina, silencioso = false) {
+        const cont = document.getElementById(`logs-${idMaquina}`);
+        if (!cont) return;
+        if (!silencioso) cont.innerHTML = '<p class="cargando">Consultando los últimos 50 logs…</p>';
+        try {
+            const json = await obtenerJSON(`api/maquina_logs.php?id_maquina=${idMaquina}`);
+            const logs = Array.isArray(json.data) ? json.data : [];
+            if (!logs.length) {
+                cont.innerHTML = '<p class="vacio">La app todavía no ha enviado logs para esta máquina.</p>';
+                return;
+            }
+
+            cont.innerHTML = logs.map(log => {
+                const contexto = log.contexto === null || log.contexto === undefined
+                    ? ''
+                    : `<pre class="log-contexto">${escapeHtml(JSON.stringify(log.contexto, null, 2))}</pre>`;
+                return `
+                    <article class="log-maquina">
+                        <span class="log-nivel ${escapeHtml(log.nivel)}">${escapeHtml(log.nivel)}</span>
+                        <div class="log-contenido">
+                            <b>${escapeHtml(log.categoria || 'Aplicación')}</b>
+                            <p>${escapeHtml(log.mensaje)}</p>
+                            ${contexto}
+                        </div>
+                        <time class="log-fecha">${fechaSurtido(log.fecha_dispositivo || log.fecha_recepcion)}</time>
+                    </article>`;
+            }).join('');
+        } catch (e) {
+            cont.innerHTML = `<p class="vacio">No fue posible cargar los logs: ${escapeHtml(e.message)}</p>`;
+        }
     }
 
     function renderSurtidos(data) {

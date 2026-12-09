@@ -267,6 +267,69 @@ POST /api/android_telemetria.php
 Si la telemetria viene de cola offline, mandar `request_id` para evitar
 duplicados al reintentar.
 
+## Logs tecnicos de la maquina
+
+El servidor conserva automaticamente solo los 50 logs mas recientes de cada
+maquina. El envio admite lotes de 1 a 50 elementos y usa el mismo token de
+maquina que los demas endpoints Android.
+
+```http
+POST /api/android_logs.php
+Authorization: Bearer TOKEN_DE_LA_MAQUINA
+Content-Type: application/json
+```
+
+```json
+{
+  "id_maquina": 12,
+  "numero_serie": "ML-001",
+  "logs": [
+    {
+      "evento_id": "8cb9ec0a-842b-4c56-a68d-e83dc0961cb7",
+      "nivel": "error",
+      "categoria": "dispensador",
+      "mensaje": "El motor no confirmo el giro",
+      "fecha": "2026-12-07T13:42:18-06:00",
+      "contexto": {
+        "carril": 14,
+        "intento": 2,
+        "codigo_error": "MOTOR_TIMEOUT"
+      }
+    }
+  ]
+}
+```
+
+Campos por log:
+
+| Campo | Requerido | Regla |
+| --- | --- | --- |
+| `evento_id` | Si | UUID o identificador estable, maximo 120 caracteres |
+| `nivel` | No | `debug`, `info`, `warning`, `error` o `critical`; por defecto `info` |
+| `mensaje` | Si | Texto de hasta 1000 caracteres, sin datos sensibles |
+| `fecha` | No | Fecha del dispositivo en ISO 8601, idealmente con zona horaria |
+| `categoria` | No | Modulo que origino el log, hasta 80 caracteres |
+| `contexto` | No | Objeto JSON con datos tecnicos; maximo 8000 bytes |
+
+`evento_id` debe generarse una sola vez al crear el log y conservarse en todos
+los reintentos. El servidor ignora duplicados de la misma maquina. La app debe
+guardar los logs en una cola local, enviarlos del mas antiguo al mas reciente y
+borrarlos localmente solo cuando reciba `ok: true`.
+
+Respuesta:
+
+```json
+{
+  "ok": true,
+  "data": {
+    "recibidos": 1,
+    "guardados": 1,
+    "duplicados": 0,
+    "limite_por_maquina": 50
+  }
+}
+```
+
 ## Estado del sistema
 
 Endpoint para la pantalla tecnica de estado. Valida API, token e identidad de
@@ -343,13 +406,14 @@ Eventos que debe guardar la app:
 | `dispensacion` | `android_dispensacion.php` | `id_maquina`, `numero_serie`, `request_id`, `numero_carril` o `codigo_barras`, `cantidad` |
 | `error_surtido` | `android_error_surtido.php` | `id_maquina`, `numero_serie`, `request_id`, `codigo_error`, `mensaje` |
 | `telemetria` | `android_telemetria.php` | `id_maquina`, `numero_serie`, `request_id`, `app_version` |
+| `logs` | `android_logs.php` | `id_maquina`, `numero_serie`, `logs[]` con `evento_id` y `mensaje` |
 
 Reglas de sincronizacion:
 
 1. Enviar primero `receta_iniciada`.
 2. Enviar despues `receta_finalizada` o `error_surtido`, segun el resultado real.
 3. Enviar `dispensacion` solo para dispensaciones independientes de receta.
-4. Enviar `telemetria` con menor prioridad; si falla, permanece en cola.
+4. Enviar `telemetria` y `logs` con menor prioridad; si fallan, permanecen en cola.
 5. Borrar de la cola local solo cuando el servidor responda `ok: true`.
 6. Si el servidor responde `meta.duplicado: true`, tratarlo como exito y borrar
    el evento local.
