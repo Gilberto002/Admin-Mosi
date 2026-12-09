@@ -121,6 +121,9 @@ function partesNombre(string $nombreCompleto): array
     <title>Receta de medicamentos</title>
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <script src="https://cdn.jsdelivr.net/npm/jsbarcode@3.11.6/dist/JsBarcode.all.min.js"></script>
+    <!-- QR desde el propio servidor: la receta se imprime en sitios sin internet fiable,
+         y la libreria ya estaba vendorizada sin que nadie la usara. -->
+    <script src="assets/js/vendor/qrcode.min.js"></script>
     <style>
         :root { --vino:#9F1747; --dorado:#B2955C; --texto:#202020; --linea:#2B2B2B; --gris:#F4F4F4; }
         * { box-sizing: border-box; }
@@ -147,6 +150,14 @@ function partesNombre(string $nombreCompleto): array
         .riesgo { display:flex; gap:1.2mm; align-items:center; font-size:7px; font-weight:700; }
         .circulo { display:inline-grid; place-items:center; width:3.2mm; height:3.2mm; border:1px solid var(--linea); border-radius:50%; font-size:6.8px; font-weight:800; }
         .barcode svg { display:block; width:100%; max-width:100%; height:12mm; }
+        /* El QR lleva el folio COMPLETO, no los 12 caracteres finales del codigo de
+           barras: asi la cabina lo resuelve por coincidencia exacta y nunca cae en el
+           "Codigo de receta ambiguo" del emparejado por sufijo. */
+        .qr { display:grid; place-items:center; }
+        .qr canvas, .qr img { display:block; width:17mm; height:17mm; image-rendering:pixelated; }
+        .cols-4qr { grid-template-columns:25mm 28mm 38mm 1fr 21mm; }
+        .anexo-qr { display:grid; place-items:center; }
+        .anexo-qr canvas, .anexo-qr img { display:block; width:26mm; height:26mm; image-rendering:pixelated; }
         .opciones { display:flex; justify-content:space-between; gap:2mm; border:1px solid var(--linea); border-radius:2px; padding:1.2mm; margin-bottom:1.2mm; font-size:6.7px; font-weight:700; text-transform:uppercase; }
         .diagnostico { min-height:9mm; margin-bottom:1.2mm; }
         .medicamento { display:grid; grid-template-columns:63mm 29mm 39mm 35mm 1fr; border:1px solid var(--linea); border-radius:2px; min-height:15.2mm; margin-bottom:1mm; overflow:hidden; }
@@ -196,6 +207,8 @@ function partesNombre(string $nombreCompleto): array
             }
             $medicamentos = array_values($medicamentos);
             $barcodeId = 'barcode-' . $idx;
+            $qrId = 'qr-' . $idx;
+            $qrAnexoId = 'qr-anexo-' . $idx;
             ?>
             <article class="hoja">
                     <div class="contenido">
@@ -204,11 +217,12 @@ function partesNombre(string $nombreCompleto): array
                         </header>
                         <div class="linea-dorada"></div>
 
-                        <section class="grid cols-4">
+                        <section class="grid cols-4qr">
                             <div class="caja"><span class="label">Fecha</span><div class="fecha-box"><span></span><span></span><span></span></div></div>
                             <div class="caja"><span class="label">Grupo riesgo</span><div class="riesgo"><span class="circulo"></span>1 <span class="circulo"></span>2 <span class="circulo"></span>3 <span class="circulo"></span>4</div></div>
                             <div class="caja"><span class="label">Folio</span><div class="valor mono"><?= h($folio) ?></div></div>
                             <div class="caja"><span class="label">Codigo de barras</span><div class="barcode"><svg id="<?= h($barcodeId) ?>"></svg></div></div>
+                            <div class="caja"><span class="label">QR</span><div class="qr" id="<?= h($qrId) ?>"></div></div>
                         </section>
 
                         <h1 class="titulo-receta">Receta de medicamentos</h1>
@@ -289,6 +303,23 @@ function partesNombre(string $nombreCompleto): array
                         lineColor: '#111111',
                         background: '#ffffff'
                     });
+                    // Folio completo, no el truncado del codigo de barras. Correccion de
+                    // error M: la receta se maneja doblada y en mostrador.
+                    (function () {
+                        var folio = <?= json_encode($folio) ?>;
+                        [['<?= h($qrId) ?>', 150], ['<?= h($qrAnexoId) ?>', 230]].forEach(function (par) {
+                            var caja = document.getElementById(par[0]);
+                            if (!caja) { return; }
+                            new QRCode(caja, {
+                                text: folio,
+                                width: par[1],
+                                height: par[1],
+                                colorDark: '#111111',
+                                colorLight: '#ffffff',
+                                correctLevel: QRCode.CorrectLevel.M
+                            });
+                        });
+                    })();
                 </script>
 
             <article class="hoja">
@@ -301,6 +332,7 @@ function partesNombre(string $nombreCompleto): array
                 <section class="anexo-meta">
                     <div class="caja"><span class="label">Nombre del paciente</span><div class="valor"><?= h($nombrePaciente) ?></div></div>
                     <div class="caja"><span class="label">Folio</span><div class="valor mono"><?= h($folio) ?></div></div>
+                    <div class="caja"><span class="label">Escanea en la cabina</span><div class="anexo-qr" id="<?= h($qrAnexoId) ?>"></div></div>
                 </section>
                 <?php if ($medicamentos): ?>
                     <ol class="lista-medicamentos">
