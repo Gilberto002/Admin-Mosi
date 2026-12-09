@@ -173,7 +173,15 @@ function partesNombre(string $nombreCompleto): array
         .pie { position:absolute; left:7mm; right:7mm; bottom:3mm; text-align:center; color:#111; font-size:7px; font-weight:800; }
         .anexo-titulo { margin:8mm 0 5mm; text-align:center; color:var(--vino); font-size:22px; text-transform:uppercase; }
         .anexo-subtitulo { margin:-3mm 0 8mm; text-align:center; color:#666; font-size:11px; }
-        .anexo-meta { display:grid; grid-template-columns:1fr 55mm; gap:3mm; margin-bottom:8mm; }
+        .anexo-meta { display:grid; grid-template-columns:1fr 55mm 46mm; gap:3mm; margin-bottom:8mm; align-items:stretch; }
+        /* Mismo bloque que usa medicalcenter en la receta de vending
+           (class.RecetaVending.php): el rotulo "SURTA SU MEDICAMENTO AQUI" sobre el
+           QR. Se replica el rotulo y la disposicion, no la plantilla entera: esa
+           vive en medicalcenter y duplicarla aqui crearia una tercera copia del
+           mismo formato. */
+        .qr-bloque { display:flex; flex-direction:column; align-items:center; justify-content:center; gap:1.5mm; text-align:center; }
+        .qr-bloque .rotulo { font-size:8px; font-weight:800; text-transform:uppercase; letter-spacing:.02em; line-height:1.15; color:var(--vino); }
+        .qr-bloque .folio-qr { font-family:"Courier New",monospace; font-size:10px; font-weight:800; letter-spacing:1px; }
         .lista-medicamentos { margin:0; padding:0; list-style:none; counter-reset:medicamento; border-top:1px solid var(--linea); }
         .lista-medicamentos li { counter-increment:medicamento; display:grid; grid-template-columns:12mm 1fr; align-items:center; min-height:13mm; padding:2.5mm 3mm; border:1px solid var(--linea); border-top:0; font-size:12px; font-weight:700; }
         .lista-medicamentos li::before { content:counter(medicamento); display:grid; place-items:center; width:7mm; height:7mm; border-radius:50%; background:var(--vino); color:#fff; font-size:10px; }
@@ -222,7 +230,10 @@ function partesNombre(string $nombreCompleto): array
                             <div class="caja"><span class="label">Grupo riesgo</span><div class="riesgo"><span class="circulo"></span>1 <span class="circulo"></span>2 <span class="circulo"></span>3 <span class="circulo"></span>4</div></div>
                             <div class="caja"><span class="label">Folio</span><div class="valor mono"><?= h($folio) ?></div></div>
                             <div class="caja"><span class="label">Codigo de barras</span><div class="barcode"><svg id="<?= h($barcodeId) ?>"></svg></div></div>
-                            <div class="caja"><span class="label">QR</span><div class="qr" id="<?= h($qrId) ?>"></div></div>
+                            <div class="caja qr-bloque">
+                                <span class="rotulo">Surta aqui</span>
+                                <div class="qr" id="<?= h($qrId) ?>"></div>
+                            </div>
                         </section>
 
                         <h1 class="titulo-receta">Receta de medicamentos</h1>
@@ -332,7 +343,11 @@ function partesNombre(string $nombreCompleto): array
                 <section class="anexo-meta">
                     <div class="caja"><span class="label">Nombre del paciente</span><div class="valor"><?= h($nombrePaciente) ?></div></div>
                     <div class="caja"><span class="label">Folio</span><div class="valor mono"><?= h($folio) ?></div></div>
-                    <div class="caja"><span class="label">Escanea en la cabina</span><div class="anexo-qr" id="<?= h($qrAnexoId) ?>"></div></div>
+                    <div class="caja qr-bloque">
+                        <span class="rotulo">Surta su medicamento aqui</span>
+                        <div class="anexo-qr" id="<?= h($qrAnexoId) ?>"></div>
+                        <span class="folio-qr"><?= h($folio) ?></span>
+                    </div>
                 </section>
                 <?php if ($medicamentos): ?>
                     <ol class="lista-medicamentos">
