@@ -117,6 +117,38 @@ $esAdmin = Auth::isAdmin() && !Auth::isUsuarioMaquinasDashboard();
         .detalle-grid { display:grid; grid-template-columns:repeat(3,1fr); gap:10px; margin-top:16px; }
         .detalle-grid .dato { background:var(--bg); border:1px solid var(--linea-suave); border-radius:9px; padding:11px; }
         .vinculos-detalle { margin-top:18px; }
+
+        /* ─── Ficha tecnica: pestanias tipo carpeta ───────────────────────────
+           Antes era un unico bloque con 35 campos planos y cuatro secciones
+           apiladas debajo: para ver las vendings enlazadas habia que recorrer la
+           ficha entera. Ahora cada apartado es una carpeta y solo el panel de
+           contenido se desplaza; cabecera, identificacion y pestanias se quedan
+           fijas. */
+        .modal.ficha { display:flex; flex-direction:column; overflow:hidden; }
+        .modal.ficha .modal-body { flex:1; min-height:0; display:flex; flex-direction:column; overflow:hidden; padding:0; }
+        .ficha-cabecera { padding:19px 20px 0; }
+        .carpetas { display:flex; gap:3px; padding:14px 20px 0; border-bottom:1px solid var(--linea); overflow-x:auto; scrollbar-width:none; }
+        .carpetas::-webkit-scrollbar { display:none; }
+        .carpetas button {
+            position:relative; bottom:-1px; flex:0 0 auto;
+            border:1px solid var(--linea); border-bottom-color:var(--linea);
+            border-radius:9px 9px 0 0; background:var(--bg); color:var(--texto-suave);
+            font:inherit; font-size:12.5px; font-weight:700; padding:9px 14px; cursor:pointer;
+            transition:color .14s ease, background .14s ease, border-color .14s ease;
+        }
+        .carpetas button:hover { color:var(--texto); }
+        /* La carpeta activa se "abre" sobre el panel: comparte su fondo y le borra
+           la linea inferior, que es lo que la hace parecer una pestania fisica. */
+        .carpetas button.activa {
+            background:var(--bg-elevada); color:var(--petroleo);
+            border-color:var(--linea); border-bottom-color:var(--bg-elevada);
+        }
+        .carpetas button .n { margin-left:6px; font-family:'JetBrains Mono',monospace; font-weight:500; opacity:.75; }
+        .ficha-panel { flex:1; min-height:0; overflow-y:auto; padding:18px 20px 20px; }
+        .ficha-panel > section { display:none; }
+        .ficha-panel > section.activa { display:block; }
+        .ficha-panel .detalle-grid { margin-top:0; }
+        .ficha-panel .vinculos-detalle:first-child { margin-top:0; }
         .vinculo { display:grid; grid-template-columns:1fr auto; gap:10px; padding:11px 0; border-bottom:1px solid var(--linea-suave); color:inherit; text-decoration:none; }
         .vinculo:hover strong { color:var(--petroleo); }
         .vinculo small { color:var(--texto-tenue); display:block; margin-top:3px; }
@@ -357,7 +389,7 @@ $esAdmin = Auth::isAdmin() && !Auth::isUsuarioMaquinasDashboard();
     <div class="modal-foot"><span class="mensaje" id="g-mensaje"></span><button type="button" class="btn" data-cerrar>Cancelar</button><button class="btn primario" type="submit">Guardar grupo</button></div>
 </form></div>
 
-<div class="overlay" id="modal-detalle"><div class="modal">
+<div class="overlay" id="modal-detalle"><div class="modal ficha">
     <div class="modal-head"><h2>Ficha técnica MOSI</h2><button type="button" class="cerrar" data-cerrar>&times;</button></div>
     <div class="modal-body" id="detalle"></div>
     <div class="modal-foot"><?php if ($esAdmin): ?><button class="btn" id="activar-mosi"><i data-lucide="key-round"></i>Generar activación</button><button class="btn" id="editar-mosi"><i data-lucide="pencil"></i>Editar</button><?php endif; ?><button class="btn primario" data-cerrar>Cerrar</button></div>
@@ -477,7 +509,7 @@ async function cargar() {
     } catch(e) { $('lista').innerHTML=`<div class="vacio">${escapeHtml(e.message||'No se pudo cargar el módulo.')}</div>`; }
 }
 async function verDetalle(id) {
-    try { const j=await obtenerJSON(`api/mosi.php?id_mosi=${id}`); seleccionada=j.data; renderDetalle(seleccionada); abrir('modal-detalle'); }
+    try { const j=await obtenerJSON(`api/mosi.php?id_mosi=${id}`); seleccionada=j.data; fichaCarpeta='general'; renderDetalle(seleccionada); abrir('modal-detalle'); }
     catch(e){ mlAlert(e.message||'No se pudo abrir la ficha.'); }
 }
 function fechaEventoMosi(valor) {
@@ -513,17 +545,118 @@ function renderEventosMosi(lista) {
     const adicionales = otros.slice(0,10).map(e => `<div class="evento ${escapeHtml(e.nivel)}"><strong>${escapeHtml(e.codigo)||escapeHtml(e.nivel)}</strong> · ${escapeHtml(e.mensaje)}<small>${escapeHtml(fechaEventoMosi(e.fecha_evento))}</small></div>`);
     return [...consultas, ...adicionales].join('') || '<div class="serie">Sin eventos recientes.</div>';
 }
+// Carpeta abierta de la ficha. Se reinicia en cada apertura: al abrir otra MOSI
+// interesa su identificacion, no la pestania donde quedo la anterior.
+let fichaCarpeta = 'general';
+
 function renderDetalle(m) {
-    const enlaces=m.maquinas.length?m.maquinas.map(v=>`<a class="vinculo" href="maquina.php?id=${v.id_maquina}"><div><strong class="mono">${escapeHtml(v.numero_serie)}</strong><small>${escapeHtml(v.nombre_maquina)||'Vending'} · ${escapeHtml(v.nombre_ubicacion)||'Sin ubicación'}</small></div><i data-lucide="chevron-right"></i></a>`).join(''):'<div class="vacio" style="padding:22px">Esta MOSI todavía no tiene vendings enlazadas.</div>';
-    const siNo=v=>v===null||v===''?'Sin reporte':Number(v)?'Sí':'No';
-    const sensores=m.sensores?.length?`<div class="sensor-grid">${m.sensores.map(s=>`<div class="sensor"><span>${escapeHtml(s.nombre)}</span><em>${s.conectado===null?(escapeHtml(s.estado)||'Sin estado'):(Number(s.conectado)?'Conectado':'Desconectado')}</em></div>`).join('')}</div>`:'<div class="serie">La cabina aún no ha reportado sensores.</div>';
-    const eventos=renderEventosMosi(m.eventos);
-    const historial=m.historial_telemetria?.length?m.historial_telemetria.slice(0,10).map(h=>`<div class="evento"><strong>${escapeHtml(h.version_name)||'Sin versión'}${h.version_code!==null?' ('+escapeHtml(h.version_code)+')':''}</strong> · ${escapeHtml(h.tipo_conexion)||'Sin red'}<small>${escapeHtml(h.fecha_recepcion)} · ${Number(h.pendientes_sincronizacion)||0} pendientes · ${Number(h.errores_recientes)||0} errores</small></div>`).join(''):'<div class="serie">Todavía no hay historial de telemetría.</div>';
-    $('detalle').innerHTML=`<div class="detalle-hero"><div class="mosi-icon"><i data-lucide="heart-pulse"></i></div><div><h2 style="margin:0 0 4px">${escapeHtml(m.nombre)}</h2><span class="mono serie">${escapeHtml(m.numero_serie)}</span></div>${estadoBadge(m)}</div>
-      <div class="detalle-grid">${[['Grupo',m.grupo_nombre||'Sin grupo'],['Última conexión',tiempoConexion(m)],['App activada',Number(m.tokens_activos)>0?'Sí':'No'],['Último uso del token',m.ultimo_uso_token||'Sin uso'],['Instalada por',m.instalador_nombre||'No indicado'],['Fecha de instalación',m.fecha_instalacion||'No indicada'],['Internet',siNo(m.internet_disponible)],['Wi-Fi',siNo(m.wifi_conectado)],['Ethernet',siNo(m.ethernet_conectado)],['Nombre de red',m.nombre_red||'No indicado'],['Tipo de red',m.tipo_conexion||'No indicado'],['IP local',m.ip_local||'No indicada'],['MAC address',m.mac_address||'No indicada'],['Software',m.version_software||'No indicado'],['version_code',m.version_code??'No indicado'],['Última sincronización',m.ultima_sincronizacion||'Sin reporte'],['Device Owner',siNo(m.device_owner)],['Actualización',Number(m.actualizacion_disponible)?`Disponible${m.version_disponible?' · '+m.version_disponible:''}`:'Al día / sin reporte'],['Pendientes',String(m.pendientes_sincronizacion||0)],['Errores recientes',String(m.errores_recientes||0)],['Última medición',m.ultima_medicion||'Sin reporte'],['Cliente',m.cliente_nombre||m.id_cliente_externo||'No indicado'],['Sucursal',m.sucursal_nombre||m.id_sucursal_externa||'No indicada'],['Pantalla VideoLoop',m.videoloop_host?`${m.videoloop_host}:${m.videoloop_port||8080}`:'No configurada'],['Clave VideoLoop',Number(m.videoloop_clave_configurada)?'Configurada (protegida)':'No configurada'],['Correo VideoLoop',m.videoloop_email||'No indicado'],['Impresora IPP',m.impresora_ip?`${m.impresora_ip}:${m.impresora_puerto||631}`:'No configurada'],['Fabricante',m.fabricante||'No indicado'],['Modelo',m.modelo||'No indicado'],['Consultorio',m.consultorio||'No indicado'],['Ubicación',m.ubicacion||'No indicada'],['Estatus',m.estatus],['Vendings',String(m.maquinas.length)]].map(d=>`<div class="dato"><small>${d[0]}</small><span>${escapeHtml(d[1])}</span></div>`).join('')}</div>
-      ${m.notas?`<div class="vinculos-detalle"><div class="dato"><small>Notas técnicas</small><span style="white-space:normal">${escapeHtml(m.notas)}</span></div></div>`:''}<div class="vinculos-detalle"><h3 style="font-size:14px">Historial de telemetría</h3>${historial}</div><div class="vinculos-detalle"><h3 style="font-size:14px">Sensores reportados</h3>${sensores}</div><div class="vinculos-detalle"><h3 style="font-size:14px">Eventos y errores recientes</h3>${eventos}</div><div class="vinculos-detalle"><h3 style="font-size:14px">Vendings enlazadas</h3>${enlaces}</div>`;
+    const siNo = v => v === null || v === '' ? 'Sin reporte' : (Number(v) ? 'Sí' : 'No');
+    const campos = pares => `<div class="detalle-grid">${pares
+        .map(d => `<div class="dato"><small>${escapeHtml(d[0])}</small><span>${escapeHtml(d[1])}</span></div>`)
+        .join('')}</div>`;
+    const bloque = (titulo, cuerpo) =>
+        `<div class="vinculos-detalle"><h3 style="font-size:14px">${escapeHtml(titulo)}</h3>${cuerpo}</div>`;
+
+    const enlaces = m.maquinas.length
+        ? m.maquinas.map(v => `<a class="vinculo" href="maquina.php?id=${v.id_maquina}"><div><strong class="mono">${escapeHtml(v.numero_serie)}</strong><small>${escapeHtml(v.nombre_maquina) || 'Vending'} · ${escapeHtml(v.nombre_ubicacion) || 'Sin ubicación'}</small></div><i data-lucide="chevron-right"></i></a>`).join('')
+        : '<div class="vacio" style="padding:22px">Esta MOSI todavía no tiene vendings enlazadas.</div>';
+    const sensores = m.sensores?.length
+        ? `<div class="sensor-grid">${m.sensores.map(sn => `<div class="sensor"><span>${escapeHtml(sn.nombre)}</span><em>${sn.conectado === null ? (escapeHtml(sn.estado) || 'Sin estado') : (Number(sn.conectado) ? 'Conectado' : 'Desconectado')}</em></div>`).join('')}</div>`
+        : '<div class="serie">La cabina aún no ha reportado sensores.</div>';
+    const historial = m.historial_telemetria?.length
+        ? m.historial_telemetria.slice(0, 10).map(h => `<div class="evento"><strong>${escapeHtml(h.version_name) || 'Sin versión'}${h.version_code !== null ? ' (' + escapeHtml(h.version_code) + ')' : ''}</strong> · ${escapeHtml(h.tipo_conexion) || 'Sin red'}<small>${escapeHtml(h.fecha_recepcion)} · ${Number(h.pendientes_sincronizacion) || 0} pendientes · ${Number(h.errores_recientes) || 0} errores</small></div>`).join('')
+        : '<div class="serie">Todavía no hay historial de telemetría.</div>';
+
+    // Los 35 campos que estaban en una sola rejilla, repartidos por lo que
+    // responde cada uno: quien es, como se conecta, que software trae.
+    const carpetas = [
+        { id: 'general', titulo: 'General', cuerpo:
+            campos([
+                ['Grupo', m.grupo_nombre || 'Sin grupo'],
+                ['Estatus', m.estatus],
+                ['Cliente', m.cliente_nombre || m.id_cliente_externo || 'No indicado'],
+                ['Sucursal', m.sucursal_nombre || m.id_sucursal_externa || 'No indicada'],
+                ['Ubicación', m.ubicacion || 'No indicada'],
+                ['Consultorio', m.consultorio || 'No indicado'],
+                ['Fabricante', m.fabricante || 'No indicado'],
+                ['Modelo', m.modelo || 'No indicado'],
+                ['Instalada por', m.instalador_nombre || 'No indicado'],
+                ['Fecha de instalación', m.fecha_instalacion || 'No indicada'],
+                ['Vendings enlazadas', String(m.maquinas.length)],
+            ]) + (m.notas ? `<div class="vinculos-detalle"><div class="dato"><small>Notas técnicas</small><span style="white-space:normal">${escapeHtml(m.notas)}</span></div></div>` : '') },
+        { id: 'conexion', titulo: 'Conexión', cuerpo:
+            campos([
+                ['Última conexión', tiempoConexion(m)],
+                ['Internet', siNo(m.internet_disponible)],
+                ['Wi-Fi', siNo(m.wifi_conectado)],
+                ['Ethernet', siNo(m.ethernet_conectado)],
+                ['Nombre de red', m.nombre_red || 'No indicado'],
+                ['Tipo de red', m.tipo_conexion || 'No indicado'],
+                ['IP local', m.ip_local || 'No indicada'],
+                ['MAC address', m.mac_address || 'No indicada'],
+            ]) },
+        { id: 'software', titulo: 'Software', cuerpo:
+            campos([
+                ['Software', m.version_software || 'No indicado'],
+                ['version_code', m.version_code ?? 'No indicado'],
+                ['Actualización', Number(m.actualizacion_disponible) ? `Disponible${m.version_disponible ? ' · ' + m.version_disponible : ''}` : 'Al día / sin reporte'],
+                ['App activada', Number(m.tokens_activos) > 0 ? 'Sí' : 'No'],
+                ['Último uso del token', m.ultimo_uso_token || 'Sin uso'],
+                ['Device Owner', siNo(m.device_owner)],
+                ['Última sincronización', m.ultima_sincronizacion || 'Sin reporte'],
+                ['Pendientes', String(m.pendientes_sincronizacion || 0)],
+                ['Errores recientes', String(m.errores_recientes || 0)],
+                ['Última medición', m.ultima_medicion || 'Sin reporte'],
+            ]) },
+        { id: 'perifericos', titulo: 'Periféricos', cuerpo:
+            campos([
+                ['Pantalla VideoLoop', m.videoloop_host ? `${m.videoloop_host}:${m.videoloop_port || 8080}` : 'No configurada'],
+                ['Clave VideoLoop', Number(m.videoloop_clave_configurada) ? 'Configurada (protegida)' : 'No configurada'],
+                ['Correo VideoLoop', m.videoloop_email || 'No indicado'],
+                ['Impresora IPP', m.impresora_ip ? `${m.impresora_ip}:${m.impresora_puerto || 631}` : 'No configurada'],
+            ]) + bloque('Sensores reportados', sensores) },
+        { id: 'telemetria', titulo: 'Telemetría', cuerpo: historial,
+            n: m.historial_telemetria?.length || 0 },
+        { id: 'eventos', titulo: 'Eventos', cuerpo: renderEventosMosi(m.eventos),
+            n: m.eventos?.length || 0 },
+        { id: 'vendings', titulo: 'Vendings', cuerpo: enlaces,
+            n: m.maquinas.length },
+    ];
+
+    if (!carpetas.some(c => c.id === fichaCarpeta)) { fichaCarpeta = 'general'; }
+
+    $('detalle').innerHTML = `
+      <div class="ficha-cabecera">
+        <div class="detalle-hero"><div class="mosi-icon"><i data-lucide="heart-pulse"></i></div><div><h2 style="margin:0 0 4px">${escapeHtml(m.nombre)}</h2><span class="mono serie">${escapeHtml(m.numero_serie)}</span></div>${estadoBadge(m)}</div>
+      </div>
+      <div class="carpetas" role="tablist">${carpetas.map(c =>
+          `<button type="button" role="tab" data-carpeta="${c.id}" aria-selected="${c.id === fichaCarpeta}" class="${c.id === fichaCarpeta ? 'activa' : ''}">${escapeHtml(c.titulo)}${c.n !== undefined ? `<span class="n">${c.n}</span>` : ''}</button>`
+      ).join('')}</div>
+      <div class="ficha-panel">${carpetas.map(c =>
+          `<section data-panel="${c.id}" class="${c.id === fichaCarpeta ? 'activa' : ''}">${c.cuerpo}</section>`
+      ).join('')}</div>`;
+
+    const panel = $('detalle').querySelector('.ficha-panel');
+    $('detalle').querySelectorAll('.carpetas button').forEach(boton => {
+        boton.addEventListener('click', () => {
+            fichaCarpeta = boton.dataset.carpeta;
+            $('detalle').querySelectorAll('.carpetas button').forEach(b => {
+                const activa = b === boton;
+                b.classList.toggle('activa', activa);
+                b.setAttribute('aria-selected', String(activa));
+            });
+            $('detalle').querySelectorAll('.ficha-panel > section').forEach(sec => {
+                sec.classList.toggle('activa', sec.dataset.panel === fichaCarpeta);
+            });
+            // Cada carpeta empieza por arriba: heredar el desplazamiento de la
+            // anterior deja la nueva abierta por la mitad.
+            panel.scrollTop = 0;
+            window.mlRenderIcons?.();
+        });
+    });
     window.mlRenderIcons?.();
 }
+
 function abrir(id){$(id).classList.add('abierto');}
 function cerrar(el){el.closest('.overlay').classList.remove('abierto');}
 document.querySelectorAll('[data-cerrar]').forEach(b=>b.onclick=()=>cerrar(b));
