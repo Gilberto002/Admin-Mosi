@@ -12,9 +12,50 @@ use App\Telemedicina\MosiApi;
 Auth::requireLogin();
 header('Content-Type: application/json; charset=utf-8');
 
+/**
+ * De las columnas candidatas, devuelve solo las que la tabla tiene de verdad.
+ *
+ * Este panel se despliega copiando archivos a mano, asi que es normal que
+ * convivan un rato una version nueva de este endpoint y una vieja de
+ * MosiApi.php -- la que trae los ALTER TABLE. Sin este filtro, esa ventana
+ * deja el directorio de modulos en blanco con un error de SQL Server, que es
+ * el peor momento posible para quedarse sin monitor.
+ *
+ * Las columnas que falten simplemente no viajan; la ficha ya pinta
+ * "Sin reporte" cuando el campo no viene.
+ */
+function columnasDisponibles(PDO $pdo, string $tabla, array $candidatas): array
+{
+    static $cache = [];
+    if (!array_key_exists($tabla, $cache)) {
+        try {
+            $stmt = $pdo->prepare('SELECT c.name FROM sys.columns c WHERE c.object_id = OBJECT_ID(:tabla)');
+            $stmt->execute(['tabla' => $tabla]);
+            $cache[$tabla] = array_map('strval', $stmt->fetchAll(PDO::FETCH_COLUMN));
+        } catch (Throwable) {
+            // Si ni siquiera se puede consultar el catalogo, se asume lo minimo.
+            $cache[$tabla] = [];
+        }
+    }
+    return array_values(array_intersect($candidatas, $cache[$tabla]));
+}
+
 try {
     $pdo = Connection::get();
     MosiApi::asegurarTablas($pdo);
+
+    $camposRedFicha = columnasDisponibles($pdo, 'vendingm.telemedicina_mosi', [
+        'ip_local_reportada', 'mac_reportada', 'interfaz_red', 'senal_dbm', 'senal_nivel',
+        'enlace_bajada_kbps', 'enlace_subida_kbps',
+        'velocidad_bajada_mbps', 'velocidad_subida_mbps', 'latencia_ms', 'ip_publica',
+    ]);
+    $selectRed = $camposRedFicha
+        ? implode('', array_map(static fn(string $c): string => "t.{$c}, ", $camposRedFicha))
+        : '';
+    if (in_array('fecha_medicion_red', columnasDisponibles($pdo, 'vendingm.telemedicina_mosi', ['fecha_medicion_red']), true)) {
+        $selectRed .= "CONVERT(NVARCHAR(19), t.fecha_medicion_red, 120) AS fecha_medicion_red,
+                   DATEDIFF(minute, t.fecha_medicion_red, SYSDATETIME()) AS minutos_desde_medicion_red, ";
+    }
 
     $idMosi = filter_input(INPUT_GET, 'id_mosi', FILTER_VALIDATE_INT) ?: null;
     $q = trim((string) ($_GET['q'] ?? ''));
@@ -86,11 +127,7 @@ try {
                    (SELECT MAX(tk.ultimo_uso) FROM vendingm.telemedicina_mosi_api_tokens tk WHERE tk.id_mosi=t.id_mosi AND tk.revocado=0) AS ultimo_uso_token,
                    g.nombre AS grupo_nombre, g.clave AS grupo_clave,
                    t.ultimo_rechazo_auth, t.rechazo_auth_motivo, t.rechazos_auth,
-                   t.ip_local_reportada, t.mac_reportada, t.interfaz_red, t.senal_dbm, t.senal_nivel,
-                   t.enlace_bajada_kbps, t.enlace_subida_kbps,
-                   t.velocidad_bajada_mbps, t.velocidad_subida_mbps, t.latencia_ms, t.ip_publica,
-                   CONVERT(NVARCHAR(19), t.fecha_medicion_red, 120) AS fecha_medicion_red,
-                   DATEDIFF(minute, t.fecha_medicion_red, SYSDATETIME()) AS minutos_desde_medicion_red,
+                   {$selectRed}
                    CASE WHEN t.ultimo_rechazo_auth IS NOT NULL
                              AND t.ultimo_rechazo_auth >= DATEADD(minute, -" . Schema::MINUTOS_ONLINE . ", SYSDATETIME())
                         THEN 'rechazada'
@@ -150,14 +187,17 @@ try {
         );
         $eventos->execute(['id' => $idMosi]);
         $data[0]['eventos'] = $eventos->fetchAll(PDO::FETCH_ASSOC);
+        $camposRedHistorial = columnasDisponibles($pdo, 'vendingm.telemedicina_mosi_telemetria', [
+            'ip_local', 'mac_address', 'senal_dbm', 'latencia_ms',
+            'velocidad_bajada_mbps', 'velocidad_subida_mbps',
+        ]);
+        $selectHistorial = $camposRedHistorial ? ', ' . implode(', ', $camposRedHistorial) : '';
         $historial = $pdo->prepare(
-            'SELECT TOP 30 id_telemetria, request_id, version_code, version_name, tipo_conexion,
+            "SELECT TOP 30 id_telemetria, request_id, version_code, version_name, tipo_conexion,
                     internet_disponible, pendientes_sincronizacion, errores_recientes,
-                    ultima_sincronizacion, fecha_recepcion,
-                    ip_local, mac_address, senal_dbm, latencia_ms,
-                    velocidad_bajada_mbps, velocidad_subida_mbps
+                    ultima_sincronizacion, fecha_recepcion{$selectHistorial}
              FROM vendingm.telemedicina_mosi_telemetria
-             WHERE id_mosi=:id ORDER BY fecha_recepcion DESC, id_telemetria DESC'
+             WHERE id_mosi=:id ORDER BY fecha_recepcion DESC, id_telemetria DESC"
         );
         $historial->execute(['id' => $idMosi]);
         $data[0]['historial_telemetria'] = $historial->fetchAll(PDO::FETCH_ASSOC);
