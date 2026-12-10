@@ -86,6 +86,11 @@ try {
                    (SELECT MAX(tk.ultimo_uso) FROM vendingm.telemedicina_mosi_api_tokens tk WHERE tk.id_mosi=t.id_mosi AND tk.revocado=0) AS ultimo_uso_token,
                    g.nombre AS grupo_nombre, g.clave AS grupo_clave,
                    t.ultimo_rechazo_auth, t.rechazo_auth_motivo, t.rechazos_auth,
+                   t.ip_local_reportada, t.mac_reportada, t.interfaz_red, t.senal_dbm, t.senal_nivel,
+                   t.enlace_bajada_kbps, t.enlace_subida_kbps,
+                   t.velocidad_bajada_mbps, t.velocidad_subida_mbps, t.latencia_ms, t.ip_publica,
+                   CONVERT(NVARCHAR(19), t.fecha_medicion_red, 120) AS fecha_medicion_red,
+                   DATEDIFF(minute, t.fecha_medicion_red, SYSDATETIME()) AS minutos_desde_medicion_red,
                    CASE WHEN t.ultimo_rechazo_auth IS NOT NULL
                              AND t.ultimo_rechazo_auth >= DATEADD(minute, -" . Schema::MINUTOS_ONLINE . ", SYSDATETIME())
                         THEN 'rechazada'
@@ -148,7 +153,9 @@ try {
         $historial = $pdo->prepare(
             'SELECT TOP 30 id_telemetria, request_id, version_code, version_name, tipo_conexion,
                     internet_disponible, pendientes_sincronizacion, errores_recientes,
-                    ultima_sincronizacion, fecha_recepcion
+                    ultima_sincronizacion, fecha_recepcion,
+                    ip_local, mac_address, senal_dbm, latencia_ms,
+                    velocidad_bajada_mbps, velocidad_subida_mbps
              FROM vendingm.telemedicina_mosi_telemetria
              WHERE id_mosi=:id ORDER BY fecha_recepcion DESC, id_telemetria DESC'
         );

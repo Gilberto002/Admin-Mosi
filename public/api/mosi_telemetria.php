@@ -31,6 +31,26 @@ try {
     $versionName = texto($telemetria['version_name'] ?? $telemetria['app_version'] ?? $body['version_name'] ?? null, 60);
     $tipoConexion = texto($telemetria['tipo_conexion'] ?? $telemetria['network_type'] ?? null, 50);
     $ultimaSync = fecha($telemetria['ultima_sincronizacion'] ?? $telemetria['last_sync_at'] ?? null);
+
+    // Identidad de red reportada por la cabina. Va en todos los latidos porque
+    // no cuesta trafico: la app ya la tenia medida.
+    $ipLocal = ipValida($telemetria['ip_local'] ?? $telemetria['local_ip'] ?? null);
+    $macReportada = macNormalizada($telemetria['mac_address'] ?? $telemetria['mac'] ?? null);
+    $interfazRed = texto($telemetria['interfaz_red'] ?? $telemetria['interface'] ?? null, 40);
+    $senalDbm = enteroConSigno($telemetria['senal_dbm'] ?? $telemetria['signal_dbm'] ?? null, -120, 0);
+    $senalNivel = entero($telemetria['senal_nivel'] ?? $telemetria['signal_level'] ?? null, 4);
+    $enlaceBajada = entero($telemetria['enlace_bajada_kbps'] ?? null, 10000000);
+    $enlaceSubida = entero($telemetria['enlace_subida_kbps'] ?? null, 10000000);
+
+    // Medicion real contra Cloudflare. Solo llega en uno de cada tantos latidos
+    // (la app la corre cada 6 h), asi que la ausencia de estos campos es normal
+    // y no debe pisar la ultima medicion buena: de ahi el COALESCE de abajo.
+    $velBajada = decimalPositivo($telemetria['velocidad_bajada_mbps'] ?? null);
+    $velSubida = decimalPositivo($telemetria['velocidad_subida_mbps'] ?? null);
+    $latencia = entero($telemetria['latencia_ms'] ?? null, 600000);
+    $ipPublica = ipValida($telemetria['ip_publica'] ?? null);
+    $midioVelocidad = $velBajada !== null || $velSubida !== null || $latencia !== null;
+
     $payloadTecnico = [
         'device_id' => texto($body['device_id'] ?? $telemetria['device_id'] ?? null, 100),
         'android_version' => texto($telemetria['android_version'] ?? null, 40),
@@ -38,6 +58,14 @@ try {
         'almacenamiento_libre_mb' => entero($telemetria['almacenamiento_libre_mb'] ?? $telemetria['free_storage_mb'] ?? null),
         'device_owner' => bit($telemetria['device_owner'] ?? null),
         'sensores' => $sensores,
+        'red' => [
+            'ip_local' => $ipLocal, 'mac_address' => $macReportada, 'interfaz' => $interfazRed,
+            'senal_dbm' => $senalDbm, 'senal_nivel' => $senalNivel,
+            'enlace_bajada_kbps' => $enlaceBajada, 'enlace_subida_kbps' => $enlaceSubida,
+            'velocidad_bajada_mbps' => $velBajada, 'velocidad_subida_mbps' => $velSubida,
+            'latencia_ms' => $latencia, 'ip_publica' => $ipPublica,
+            'velocidad_error' => texto($telemetria['velocidad_error'] ?? null, 200),
+        ],
     ];
 
     $pdo->beginTransaction();
@@ -52,9 +80,11 @@ try {
 
     $insert = $pdo->prepare(
         'INSERT INTO vendingm.telemedicina_mosi_telemetria
-         (id_mosi,request_id,version_code,version_name,tipo_conexion,internet_disponible,wifi_conectado,ethernet_conectado,pendientes_sincronizacion,errores_recientes,ultima_sincronizacion,payload_json)
+         (id_mosi,request_id,version_code,version_name,tipo_conexion,internet_disponible,wifi_conectado,ethernet_conectado,pendientes_sincronizacion,errores_recientes,ultima_sincronizacion,payload_json,
+          ip_local,mac_address,senal_dbm,latencia_ms,velocidad_bajada_mbps,velocidad_subida_mbps)
          OUTPUT INSERTED.id_telemetria,CONVERT(NVARCHAR(33),INSERTED.fecha_recepcion,126)
-         VALUES (:id,:request_id,:version_code,:version_name,:conexion,:internet,:wifi,:ethernet,:pendientes,:errores,:ultima_sync,:payload)'
+         VALUES (:id,:request_id,:version_code,:version_name,:conexion,:internet,:wifi,:ethernet,:pendientes,:errores,:ultima_sync,:payload,
+          :ip_local,:mac,:senal_dbm,:latencia,:vel_bajada,:vel_subida)'
     );
     $params = [
         'id' => $idMosi, 'request_id' => $requestId, 'version_code' => $versionCode, 'version_name' => $versionName,
@@ -62,6 +92,8 @@ try {
         'wifi' => bit($telemetria['wifi_conectado'] ?? $telemetria['wifi'] ?? null), 'ethernet' => bit($telemetria['ethernet_conectado'] ?? $telemetria['ethernet'] ?? null),
         'pendientes' => entero($telemetria['pendientes_sincronizacion'] ?? $telemetria['pending_sync'] ?? null), 'errores' => $errores,
         'ultima_sync' => $ultimaSync, 'payload' => json_encode($payloadTecnico, JSON_UNESCAPED_UNICODE),
+        'ip_local' => $ipLocal, 'mac' => $macReportada, 'senal_dbm' => $senalDbm,
+        'latencia' => $latencia, 'vel_bajada' => $velBajada, 'vel_subida' => $velSubida,
     ];
     $insert->execute($params);
     $registro = $insert->fetch(PDO::FETCH_NUM);
@@ -72,7 +104,14 @@ try {
          internet_disponible=COALESCE(:internet,internet_disponible),wifi_conectado=COALESCE(:wifi,wifi_conectado),ethernet_conectado=COALESCE(:ethernet,ethernet_conectado),
          nombre_red=COALESCE(:ssid,nombre_red),sensores_json=COALESCE(:sensores,sensores_json),pendientes_sincronizacion=COALESCE(:pendientes,pendientes_sincronizacion),
          errores_recientes=COALESCE(:errores,errores_recientes),ultima_medicion=COALESCE(:ultima_medicion,ultima_medicion),ultima_sincronizacion=COALESCE(:ultima_sync,ultima_sincronizacion),
-         device_owner=COALESCE(:device_owner,device_owner),fecha_actualizacion=SYSDATETIME() WHERE id_mosi=:id'
+         device_owner=COALESCE(:device_owner,device_owner),
+         ip_local_reportada=COALESCE(:ip_local,ip_local_reportada),mac_reportada=COALESCE(:mac,mac_reportada),
+         interfaz_red=COALESCE(:interfaz,interfaz_red),senal_dbm=COALESCE(:senal_dbm,senal_dbm),senal_nivel=COALESCE(:senal_nivel,senal_nivel),
+         enlace_bajada_kbps=COALESCE(:enlace_bajada,enlace_bajada_kbps),enlace_subida_kbps=COALESCE(:enlace_subida,enlace_subida_kbps),
+         velocidad_bajada_mbps=COALESCE(:vel_bajada,velocidad_bajada_mbps),velocidad_subida_mbps=COALESCE(:vel_subida,velocidad_subida_mbps),
+         latencia_ms=COALESCE(:latencia,latencia_ms),ip_publica=COALESCE(:ip_publica,ip_publica),
+         fecha_medicion_red=CASE WHEN :midio_velocidad=1 THEN SYSDATETIME() ELSE fecha_medicion_red END,
+         fecha_actualizacion=SYSDATETIME() WHERE id_mosi=:id'
     );
     $update->execute([
         'id' => $idMosi, 'device_id' => $payloadTecnico['device_id'], 'version_code' => $versionCode, 'version_name' => $versionName,
@@ -81,6 +120,11 @@ try {
         'ssid' => texto($telemetria['nombre_red'] ?? $telemetria['ssid'] ?? null, 120),
         'sensores' => $sensores === null ? null : json_encode($sensores, JSON_UNESCAPED_UNICODE),
         'ultima_medicion' => fecha($telemetria['ultima_medicion'] ?? $telemetria['last_measurement_at'] ?? null), 'device_owner' => $payloadTecnico['device_owner'],
+        'ip_local' => $ipLocal, 'mac' => $macReportada, 'interfaz' => $interfazRed,
+        'senal_dbm' => $senalDbm, 'senal_nivel' => $senalNivel,
+        'enlace_bajada' => $enlaceBajada, 'enlace_subida' => $enlaceSubida,
+        'vel_bajada' => $velBajada, 'vel_subida' => $velSubida, 'latencia' => $latencia,
+        'ip_publica' => $ipPublica, 'midio_velocidad' => $midioVelocidad ? 1 : 0,
     ]);
 
     if ($eventos) {
@@ -106,6 +150,26 @@ try {
 function responder(int $status, array $data): never { http_response_code($status); echo json_encode($data, JSON_UNESCAPED_UNICODE); exit; }
 function texto(mixed $v, int $max): ?string { $s=trim((string)($v??'')); return $s===''?null:(function_exists('mb_substr')?mb_substr($s,0,$max):substr($s,0,$max)); }
 function bit(mixed $v): ?int { if ($v===null||$v==='') return null; if(is_bool($v)) return $v?1:0; $s=strtolower(trim((string)$v)); if(in_array($s,['1','true','si','sí','online','connected'],true)) return 1; if(in_array($s,['0','false','no','offline','disconnected'],true)) return 0; return null; }
+/** La senal Wi-Fi es negativa (-45 dBm), asi que entero() la aplastaria a 0. */
+function enteroConSigno(mixed $v, int $min, int $max): ?int { if($v===null||$v===''||filter_var($v,FILTER_VALIDATE_INT)===false) return null; return max($min,min($max,(int)$v)); }
+/**
+ * Devuelve cadena, no float, y formateada con sprintf('%.2f').
+ *
+ * PDO acaba pasando el parametro como texto, y la conversion de float a texto
+ * respeta el locale: con uno de coma decimal ("12,40") SQL Server rechazaria el
+ * INSERT en una columna DECIMAL. sprintf siempre usa punto.
+ */
+function decimalPositivo(mixed $v): ?string { if($v===null||$v===''||!is_numeric($v)) return null; $f=(float)$v; if(!is_finite($f)||$f<0) return null; return sprintf('%.2f', min($f,100000.0)); }
+/** Solo IPv4/IPv6 validas: un valor basura aqui se mostraria como si fuera la IP de la cabina. */
+function ipValida(mixed $v): ?string { $s=trim((string)($v??'')); return $s!=='' && filter_var($s,FILTER_VALIDATE_IP)!==false ? $s : null; }
+/** Normaliza a aa:bb:cc:dd:ee:ff y rechaza la MAC anonima de Android 11. */
+function macNormalizada(mixed $v): ?string {
+    $s=strtolower(trim((string)($v??'')));
+    if($s==='') return null;
+    $s=str_replace('-',':',$s);
+    if(!preg_match('/^([0-9a-f]{2}:){5}[0-9a-f]{2}$/',$s)) return null;
+    return in_array($s,['02:00:00:00:00:00','00:00:00:00:00:00'],true) ? null : $s;
+}
 function entero(mixed $v, int $max=1000000): ?int { if($v===null||$v===''||filter_var($v,FILTER_VALIDATE_INT)===false) return null; return max(0,min($max,(int)$v)); }
 function fecha(mixed $v): ?string { $s=trim((string)($v??'')); if($s==='') return null; try{return (new DateTimeImmutable($s))->format('Y-m-d H:i:s');}catch(Throwable){return null;} }
 function sensoresNormalizados(mixed $v): ?array { if(!is_array($v)) return null; $out=[]; foreach(array_slice($v,0,40) as $s){ if(is_string($s)){$n=texto($s,100);if($n!==null)$out[]=['nombre'=>$n,'conectado'=>null,'estado'=>null];continue;} if(!is_array($s))continue;$n=texto($s['nombre']??$s['name']??$s['id']??null,100);if($n===null)continue;$out[]=['nombre'=>$n,'conectado'=>bit($s['conectado']??$s['connected']??null),'estado'=>texto($s['estado']??$s['status']??null,60)];} return $out; }

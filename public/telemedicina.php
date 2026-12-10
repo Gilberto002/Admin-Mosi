@@ -590,6 +590,58 @@ function renderEventosMosi(lista) {
 // interesa su identificacion, no la pestania donde quedo la anterior.
 let fichaCarpeta = 'general';
 
+/** "12.40 / 3.10 Mbps", o null si no hay ninguna de las dos. */
+function velocidadTexto(bajada, subida) {
+    const hay = v => v !== null && v !== undefined && v !== '';
+    if (!hay(bajada) && !hay(subida)) return null;
+    const f = v => hay(v) ? Number(v).toFixed(2) : '—';
+    return `${f(bajada)} / ${f(subida)} Mbps`;
+}
+
+/**
+ * La señal solo tiene sentido en Wi-Fi: en ethernet la cabina no manda nada y
+ * dejarlo en blanco es la respuesta correcta, no un hueco.
+ */
+function senalTexto(dbm, nivel) {
+    if (dbm === null || dbm === undefined || dbm === '') return 'Sin reporte';
+    // Number(null) es 0 y Number('') tambien: sin este guardia, una cabina que
+    // reporta dBm pero no nivel aparecia etiquetada como "Muy mala".
+    const n = nivel === null || nivel === undefined || nivel === '' ? NaN : Number(nivel);
+    const calidad = Number.isFinite(n) ? ['Muy mala', 'Mala', 'Regular', 'Buena', 'Excelente'][Math.max(0, Math.min(4, n))] : null;
+    return `${Number(dbm)} dBm${calidad ? ' · ' + calidad : ''}`;
+}
+
+/**
+ * Capacidad que declara el enlace, no velocidad medida. Se muestra aparte de la
+ * medición real porque suele ser mucho mas optimista y confundirlas hace que una
+ * cabina con internet malo parezca sana.
+ */
+function enlaceTexto(bajadaKbps, subidaKbps) {
+    const hay = v => v !== null && v !== undefined && v !== '' && Number(v) > 0;
+    if (!hay(bajadaKbps) && !hay(subidaKbps)) return 'Sin reporte';
+    const f = v => hay(v) ? (Number(v) / 1000).toFixed(1) : '—';
+    return `${f(bajadaKbps)} / ${f(subidaKbps)} Mbps nominales`;
+}
+
+/**
+ * Antigüedad de la medición en el titulo del bloque. Una velocidad de hace tres
+ * dias puesta sin fecha se lee como la de ahora, que es justo el problema que
+ * tenian la IP y la MAC capturadas a mano.
+ */
+function frescuraMedicion(m) {
+    const bruto = m.minutos_desde_medicion_red;
+    // Mismo guardia que en senalTexto, y por la misma razon: sin el, una cabina
+    // que no ha medido nunca (DATEDIFF sobre NULL) mostraba "hace 0 min", que es
+    // precisamente la falsa frescura que este bloque existe para evitar.
+    if (bruto === null || bruto === undefined || bruto === '') return '';
+    const min = Number(bruto);
+    if (!Number.isFinite(min) || min < 0) return '';
+    if (min < 90) return ` · hace ${min} min`;
+    const horas = Math.round(min / 60);
+    if (horas < 48) return ` · hace ${horas} h`;
+    return ` · hace ${Math.round(horas / 24)} días`;
+}
+
 function renderDetalle(m) {
     const siNo = v => v === null || v === '' ? 'Sin reporte' : (Number(v) ? 'Sí' : 'No');
     const campos = pares => `<div class="detalle-grid">${pares
@@ -605,7 +657,17 @@ function renderDetalle(m) {
         ? `<div class="sensor-grid">${m.sensores.map(sn => `<div class="sensor"><span>${escapeHtml(sn.nombre)}</span><em>${sn.conectado === null ? (escapeHtml(sn.estado) || 'Sin estado') : (Number(sn.conectado) ? 'Conectado' : 'Desconectado')}</em></div>`).join('')}</div>`
         : '<div class="serie">La cabina aún no ha reportado sensores.</div>';
     const historial = m.historial_telemetria?.length
-        ? m.historial_telemetria.slice(0, 10).map(h => `<div class="evento"><strong>${escapeHtml(h.version_name) || 'Sin versión'}${h.version_code !== null ? ' (' + escapeHtml(h.version_code) + ')' : ''}</strong> · ${escapeHtml(h.tipo_conexion) || 'Sin red'}<small>${escapeHtml(h.fecha_recepcion)} · ${Number(h.pendientes_sincronizacion) || 0} pendientes · ${Number(h.errores_recientes) || 0} errores</small></div>`).join('')
+        ? m.historial_telemetria.slice(0, 10).map(h => {
+            // La velocidad no viaja en todos los latidos (la cabina la mide cada
+            // 6 h), asi que su ausencia es lo normal y no se pinta nada.
+            const red = [
+                h.ip_local ? escapeHtml(h.ip_local) : null,
+                h.senal_dbm !== null && h.senal_dbm !== '' ? `${escapeHtml(h.senal_dbm)} dBm` : null,
+                h.latencia_ms !== null && h.latencia_ms !== '' ? `${escapeHtml(h.latencia_ms)} ms` : null,
+                velocidadTexto(h.velocidad_bajada_mbps, h.velocidad_subida_mbps),
+            ].filter(Boolean).join(' · ');
+            return `<div class="evento"><strong>${escapeHtml(h.version_name) || 'Sin versión'}${h.version_code !== null ? ' (' + escapeHtml(h.version_code) + ')' : ''}</strong> · ${escapeHtml(h.tipo_conexion) || 'Sin red'}<small>${escapeHtml(h.fecha_recepcion)} · ${Number(h.pendientes_sincronizacion) || 0} pendientes · ${Number(h.errores_recientes) || 0} errores</small>${red ? `<small class="mono">${red}</small>` : ''}</div>`;
+        }).join('')
         : '<div class="serie">Todavía no hay historial de telemetría.</div>';
 
     // Los 35 campos que estaban en una sola rejilla, repartidos por lo que
@@ -633,9 +695,28 @@ function renderDetalle(m) {
                 ['Ethernet', siNo(m.ethernet_conectado)],
                 ['Nombre de red', m.nombre_red || 'No indicado'],
                 ['Tipo de red', m.tipo_conexion || 'No indicado'],
+            ])
+            // Lo que reporta la cabina y lo que alguien escribio en el alta van
+            // en bloques distintos a proposito. Antes compartian rejilla, y una
+            // IP tecleada el dia de la instalacion se leia como el estado de hoy.
+            + bloque('Reportado por la cabina', campos([
+                ['IP local', m.ip_local_reportada || 'Sin reporte'],
+                ['MAC address', m.mac_reportada || 'Sin reporte'],
+                ['Interfaz', m.interfaz_red || 'Sin reporte'],
+                ['Señal Wi-Fi', senalTexto(m.senal_dbm, m.senal_nivel)],
+                ['Capacidad del enlace', enlaceTexto(m.enlace_bajada_kbps, m.enlace_subida_kbps)],
+                ['IP pública', m.ip_publica || 'Sin reporte'],
+            ]))
+            + bloque('Velocidad medida' + frescuraMedicion(m), campos([
+                ['Bajada', m.velocidad_bajada_mbps !== null && m.velocidad_bajada_mbps !== '' ? `${Number(m.velocidad_bajada_mbps).toFixed(2)} Mbps` : 'Sin medición'],
+                ['Subida', m.velocidad_subida_mbps !== null && m.velocidad_subida_mbps !== '' ? `${Number(m.velocidad_subida_mbps).toFixed(2)} Mbps` : 'Sin medición'],
+                ['Latencia', m.latencia_ms !== null && m.latencia_ms !== '' ? `${Number(m.latencia_ms)} ms` : 'Sin medición'],
+                ['Medida el', m.fecha_medicion_red || 'Nunca'],
+            ]))
+            + bloque('Capturado a mano', campos([
                 ['IP local', m.ip_local || 'No indicada'],
                 ['MAC address', m.mac_address || 'No indicada'],
-            ]) },
+            ]) + '<div class="serie">Estos dos se escriben en el formulario de la MOSI. Sirven de referencia de la instalación; si no coinciden con lo reportado, lo que vale es lo reportado.</div>') },
         { id: 'software', titulo: 'Software', cuerpo:
             campos([
                 ['Software', m.version_software || 'No indicado'],

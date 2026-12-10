@@ -104,6 +104,49 @@ IF COL_LENGTH('vendingm.telemedicina_mosi', 'rechazo_auth_motivo') IS NULL
     ALTER TABLE vendingm.telemedicina_mosi ADD rechazo_auth_motivo NVARCHAR(200) NULL;
 IF COL_LENGTH('vendingm.telemedicina_mosi', 'rechazos_auth') IS NULL
     ALTER TABLE vendingm.telemedicina_mosi ADD rechazos_auth INT NULL;
+-- Red tal como la reporta la cabina en el latido. Deliberadamente separadas
+-- de ip_local y mac_address, que son captura manual del formulario de alta:
+-- mezclarlas haria imposible saber si lo que muestra el panel es el estado de
+-- ahora o lo que alguien tecleo el dia de la instalacion.
+IF COL_LENGTH('vendingm.telemedicina_mosi', 'ip_local_reportada') IS NULL
+    ALTER TABLE vendingm.telemedicina_mosi ADD ip_local_reportada NVARCHAR(64) NULL;
+IF COL_LENGTH('vendingm.telemedicina_mosi', 'mac_reportada') IS NULL
+    ALTER TABLE vendingm.telemedicina_mosi ADD mac_reportada NVARCHAR(32) NULL;
+IF COL_LENGTH('vendingm.telemedicina_mosi', 'interfaz_red') IS NULL
+    ALTER TABLE vendingm.telemedicina_mosi ADD interfaz_red NVARCHAR(40) NULL;
+IF COL_LENGTH('vendingm.telemedicina_mosi', 'senal_dbm') IS NULL
+    ALTER TABLE vendingm.telemedicina_mosi ADD senal_dbm INT NULL;
+IF COL_LENGTH('vendingm.telemedicina_mosi', 'senal_nivel') IS NULL
+    ALTER TABLE vendingm.telemedicina_mosi ADD senal_nivel INT NULL;
+IF COL_LENGTH('vendingm.telemedicina_mosi', 'enlace_bajada_kbps') IS NULL
+    ALTER TABLE vendingm.telemedicina_mosi ADD enlace_bajada_kbps INT NULL;
+IF COL_LENGTH('vendingm.telemedicina_mosi', 'enlace_subida_kbps') IS NULL
+    ALTER TABLE vendingm.telemedicina_mosi ADD enlace_subida_kbps INT NULL;
+-- Medicion real contra Cloudflare, cada seis horas. fecha_medicion_red dice
+-- cuando se tomo: sin ella, una velocidad de anteayer se leeria como actual.
+IF COL_LENGTH('vendingm.telemedicina_mosi', 'velocidad_bajada_mbps') IS NULL
+    ALTER TABLE vendingm.telemedicina_mosi ADD velocidad_bajada_mbps DECIMAL(9,2) NULL;
+IF COL_LENGTH('vendingm.telemedicina_mosi', 'velocidad_subida_mbps') IS NULL
+    ALTER TABLE vendingm.telemedicina_mosi ADD velocidad_subida_mbps DECIMAL(9,2) NULL;
+IF COL_LENGTH('vendingm.telemedicina_mosi', 'latencia_ms') IS NULL
+    ALTER TABLE vendingm.telemedicina_mosi ADD latencia_ms INT NULL;
+IF COL_LENGTH('vendingm.telemedicina_mosi', 'ip_publica') IS NULL
+    ALTER TABLE vendingm.telemedicina_mosi ADD ip_publica NVARCHAR(64) NULL;
+IF COL_LENGTH('vendingm.telemedicina_mosi', 'fecha_medicion_red') IS NULL
+    ALTER TABLE vendingm.telemedicina_mosi ADD fecha_medicion_red DATETIME2 NULL;
+-- Las mismas en el historial, para poder ver la evolucion y no solo el ultimo valor.
+IF COL_LENGTH('vendingm.telemedicina_mosi_telemetria', 'ip_local') IS NULL
+    ALTER TABLE vendingm.telemedicina_mosi_telemetria ADD ip_local NVARCHAR(64) NULL;
+IF COL_LENGTH('vendingm.telemedicina_mosi_telemetria', 'mac_address') IS NULL
+    ALTER TABLE vendingm.telemedicina_mosi_telemetria ADD mac_address NVARCHAR(32) NULL;
+IF COL_LENGTH('vendingm.telemedicina_mosi_telemetria', 'senal_dbm') IS NULL
+    ALTER TABLE vendingm.telemedicina_mosi_telemetria ADD senal_dbm INT NULL;
+IF COL_LENGTH('vendingm.telemedicina_mosi_telemetria', 'latencia_ms') IS NULL
+    ALTER TABLE vendingm.telemedicina_mosi_telemetria ADD latencia_ms INT NULL;
+IF COL_LENGTH('vendingm.telemedicina_mosi_telemetria', 'velocidad_bajada_mbps') IS NULL
+    ALTER TABLE vendingm.telemedicina_mosi_telemetria ADD velocidad_bajada_mbps DECIMAL(9,2) NULL;
+IF COL_LENGTH('vendingm.telemedicina_mosi_telemetria', 'velocidad_subida_mbps') IS NULL
+    ALTER TABLE vendingm.telemedicina_mosi_telemetria ADD velocidad_subida_mbps DECIMAL(9,2) NULL;
 IF COL_LENGTH('vendingm.telemedicina_mosi_eventos', 'request_id') IS NULL
     ALTER TABLE vendingm.telemedicina_mosi_eventos ADD request_id NVARCHAR(120) NULL;
 IF COL_LENGTH('vendingm.telemedicina_mosi_eventos', 'sesion_id') IS NULL
