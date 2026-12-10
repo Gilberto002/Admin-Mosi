@@ -181,6 +181,21 @@ $esAdmin = Auth::isAdmin() && !Auth::isUsuarioMaquinasDashboard();
         .evento { border-left:3px solid var(--linea); padding:8px 11px; margin-bottom:8px; background:var(--bg); border-radius:0 8px 8px 0; }
         .evento.error { border-color:var(--critico); } .evento.warning { border-color:var(--ambar); }
         .evento small { display:block; color:var(--texto-tenue); margin-top:3px; }
+        /* Diagnostico de red en vivo. Nada de esto se guarda: es una lectura
+           de este instante y el aviso del pie lo dice en voz alta, para que
+           nadie espere encontrarlo despues en un informe. */
+        .diag-cabecera { display:flex; align-items:center; justify-content:space-between; gap:14px; flex-wrap:wrap; }
+        .diag-cabecera small { color:var(--texto-tenue); font-size:11px; line-height:1.5; max-width:56ch; }
+        .diag-cabecera .btn { flex:none; }
+        .diag-espera { display:flex; align-items:center; gap:11px; margin-top:14px; padding:13px 14px; border:1px solid var(--linea-suave); border-radius:9px; background:var(--bg); font-size:12px; }
+        .diag-espera small { display:block; color:var(--texto-tenue); margin-top:3px; }
+        .diag-giro { flex:none; width:15px; height:15px; border:2px solid var(--linea); border-top-color:var(--petroleo); border-radius:50%; animation:diag-girar .8s linear infinite; }
+        @keyframes diag-girar { to { transform:rotate(360deg); } }
+        @media (prefers-reduced-motion:reduce) { .diag-giro { animation-duration:2.4s; } }
+        .diag-aviso { margin-top:14px; padding:12px 14px; border-radius:9px; font-size:12px; line-height:1.55; border:1px solid var(--linea-suave); background:var(--bg); }
+        .diag-aviso.malo { border-left:3px solid var(--critico); }
+        .diag-aviso.tibio { border-left:3px solid var(--ambar); }
+        .diag-pie { margin-top:11px; color:var(--texto-tenue); font-size:10px; letter-spacing:.02em; }
         @media(max-width:1050px){.stats{grid-template-columns:repeat(2,1fr)}.stat:nth-child(4n){border-right:1px solid var(--linea-suave)}.stat:nth-child(2n){border-right:0}.stat:nth-child(n+5){border-bottom:1px solid var(--linea-suave)}.stat:nth-child(n+7){border-bottom:0}}
         @media(max-width:780px){.grid-mosi{grid-template-columns:1fr}}
         @media(max-width:700px){.stats{grid-template-columns:1fr}.stat,.stat:nth-child(2n),.stat:nth-child(4n),.stat:nth-child(n+7){border-right:0;border-bottom:1px solid var(--linea-suave)}.stat:last-child{border-bottom:0}.toolbar{grid-template-columns:1fr}.contador{justify-content:flex-start}.form-grid,.detalle-grid{grid-template-columns:1fr}.campo.completo{grid-column:auto}.detalle-hero{grid-template-columns:48px 1fr}.detalle-hero>.badge{grid-column:1/-1}.mosi-meta{grid-template-columns:1fr}.mosi-meta .dato,.mosi-meta .dato:first-child,.mosi-meta .dato:last-child{padding:9px 0;border-right:0;border-bottom:1px solid var(--linea-suave)}.mosi-meta .dato:last-child{border-bottom:0}}
@@ -590,6 +605,153 @@ function renderEventosMosi(lista) {
 // interesa su identificacion, no la pestania donde quedo la anterior.
 let fichaCarpeta = 'general';
 
+/* ------------------------------------------------------------------
+   Diagnostico de red en vivo
+
+   Estos datos -- IP publica, MAC, latencia, bajada y subida -- NO se guardan
+   en ningun sitio. Ni aqui ni en la base. Existen mientras el modal este
+   abierto y se van con el. Son ciertos en el momento de medirlos y a la hora
+   ya no dicen nada; archivarlos solo llenaria tablas de ruido.
+
+   La cabina esta detras del NAT de la clinica, asi que no se la puede llamar:
+   el panel deja la orden en el servidor y la MOSI la recoge en su siguiente
+   sondeo, que es cada 30 s.
+   ------------------------------------------------------------------ */
+let diagTimer = null;      // el intervalo que pregunta como va
+let diagSerie = null;      // de que MOSI es el diagnostico en curso
+let diagNonce = null;      // que peticion concreta se esta esperando
+
+function diagDetener() {
+    if (diagTimer !== null) { clearInterval(diagTimer); diagTimer = null; }
+    diagSerie = null; diagNonce = null;
+}
+
+function cajaDiagnostico(m) {
+    return `<div class="diag" data-serie="${escapeHtml(m.numero_serie)}">
+        <div class="diag-cabecera">
+          <small>IP pública, MAC, latencia y velocidad medidas por la cabina en este momento.
+          No se guardan en la base de datos: se van al cerrar la ficha.</small>
+          <button type="button" class="btn primario" id="diag-pedir"><i data-lucide="activity"></i>Medir ahora</button>
+        </div>
+        <div id="diag-salida"></div>
+      </div>`;
+}
+
+/** Pinta el estado actual dentro de la caja, si la caja sigue en pantalla. */
+function diagPintar(html) {
+    const salida = document.getElementById('diag-salida');
+    if (salida) { salida.innerHTML = html; window.mlRenderIcons?.(); }
+}
+
+function diagEsperando(texto, detalle) {
+    return `<div class="diag-espera"><span class="diag-giro"></span><div><strong>${escapeHtml(texto)}</strong>${detalle ? `<small>${escapeHtml(detalle)}</small>` : ''}</div></div>`;
+}
+
+function diagAviso(texto, clase) {
+    return `<div class="diag-aviso ${clase}">${escapeHtml(texto)}</div>`;
+}
+
+/** Unidades legibles. Un null es "no se pudo medir", que no es lo mismo que cero. */
+function diagMbps(v)  { return v === null || v === undefined ? 'No se pudo medir' : Number(v).toFixed(2) + ' Mbps'; }
+function diagMs(v)    { return v === null || v === undefined ? 'No se pudo medir' : Number(v) + ' ms'; }
+function diagKbps(v)  { return v === null || v === undefined ? 'No reportado' : (Number(v) / 1000).toFixed(1) + ' Mbps'; }
+
+/**
+ * dBm a palabras. El null NO se convierte: Number(null) es 0, y un 0 aqui se
+ * leeria como una senial perfecta cuando lo que pasa es que no hay dato.
+ */
+function diagSenal(dbm) {
+    if (dbm === null || dbm === undefined) return 'No reportada';
+    const n = Number(dbm);
+    const etiqueta = n >= -55 ? 'excelente' : n >= -67 ? 'buena' : n >= -75 ? 'regular' : n >= -85 ? 'débil' : 'muy débil';
+    return `${n} dBm · ${etiqueta}`;
+}
+
+function diagResultado(d, respondidoEn) {
+    const pares = [
+        ['IP pública', d.ip_publica || 'No se pudo consultar'],
+        ['IP local', d.ip_local || 'No reportada'],
+        ['MAC', d.mac || 'No reportada'],
+        ['Interfaz', d.interfaz || 'No reportada'],
+        ['Tipo de red', d.tipo_conexion || 'No reportado'],
+        ['Nombre de red', d.nombre_red || 'No reportado'],
+        ['Señal', diagSenal(d.senal_dbm)],
+        ['Latencia', diagMs(d.latencia_ms)],
+        ['Bajada medida', diagMbps(d.bajada_mbps)],
+        ['Subida medida', diagMbps(d.subida_mbps)],
+        ['Enlace que declara el sistema', `${diagKbps(d.enlace_bajada_kbps)} / ${diagKbps(d.enlace_subida_kbps)}`],
+    ];
+    const tardo = d.duracion_ms === null || d.duracion_ms === undefined
+        ? ''
+        : ` · la medición tardó ${(Number(d.duracion_ms) / 1000).toFixed(1)} s`;
+    const cuando = respondidoEn ? new Date(Number(respondidoEn) * 1000).toLocaleTimeString('es-MX', { hour:'2-digit', minute:'2-digit', second:'2-digit' }) : '';
+    return `<div class="detalle-grid">${pares
+        .map(d2 => `<div class="dato"><small>${escapeHtml(d2[0])}</small><span>${escapeHtml(d2[1])}</span></div>`)
+        .join('')}</div>
+      <div class="diag-pie">Medido por la cabina${cuando ? ' a las ' + escapeHtml(cuando) : ''}${escapeHtml(tardo)}. Este resultado no queda guardado.</div>`;
+}
+
+async function diagPedir(serie) {
+    diagDetener();
+    diagSerie = serie;
+    const boton = document.getElementById('diag-pedir');
+    if (boton) boton.disabled = true;
+    diagPintar(diagEsperando('Enviando la orden…'));
+
+    try {
+        const r = await fetch('api/mosi_diagnostico_solicitar.php', {
+            method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ numero_serie: serie }),
+        });
+        const j = await r.json();
+        if (!j.ok) throw new Error(j.error || 'No se pudo pedir el diagnóstico.');
+        diagNonce = j.data.nonce;
+    } catch (e) {
+        if (boton) boton.disabled = false;
+        diagPintar(diagAviso(e.message || 'No se pudo pedir el diagnóstico.', 'malo'));
+        return;
+    }
+
+    diagPintar(diagEsperando('Esperando a que la cabina pregunte…', 'La MOSI consulta cada 30 segundos.'));
+
+    const nonceDeEstaVuelta = diagNonce;
+    diagTimer = setInterval(async () => {
+        // Si entretanto se cerro la ficha o se pidio otro diagnostico, esta
+        // vuelta ya no le interesa a nadie.
+        if (diagNonce !== nonceDeEstaVuelta) { return; }
+        if (!document.getElementById('diag-salida')) { diagDetener(); return; }
+        try {
+            const r = await fetch(`api/mosi_diagnostico_estado.php?serie=${encodeURIComponent(serie)}&nonce=${encodeURIComponent(nonceDeEstaVuelta)}`);
+            const j = await r.json();
+            if (!j.ok) throw new Error(j.error || 'No se pudo consultar el diagnóstico.');
+            const d = j.data;
+
+            if (d.estado === 'pendiente') {
+                diagPintar(diagEsperando('Esperando a que la cabina pregunte…', 'La MOSI consulta cada 30 segundos.'));
+                return;
+            }
+            if (d.estado === 'tomada') {
+                diagPintar(diagEsperando('La cabina está midiendo…', 'El test de velocidad descarga unos megas: tarda entre 10 y 30 segundos.'));
+                return;
+            }
+
+            diagDetener();
+            if (boton) boton.disabled = false;
+            if (d.estado === 'lista' && d.datos) {
+                diagPintar(diagResultado(d.datos, d.respondido_en));
+            } else if (d.estado === 'error') {
+                diagPintar(diagAviso(d.error || 'La cabina no pudo medir su red.', 'malo'));
+            } else {
+                diagPintar(diagAviso('La cabina no respondió. Puede estar apagada, sin internet, o con una versión de la app que todavía no sabe atender esta petición.', 'tibio'));
+            }
+        } catch (e) {
+            diagDetener();
+            if (boton) boton.disabled = false;
+            diagPintar(diagAviso(e.message || 'Se perdió la consulta del diagnóstico.', 'malo'));
+        }
+    }, 2000);
+}
+
 function renderDetalle(m) {
     const siNo = v => v === null || v === '' ? 'Sin reporte' : (Number(v) ? 'Sí' : 'No');
     const campos = pares => `<div class="detalle-grid">${pares
@@ -635,7 +797,7 @@ function renderDetalle(m) {
                 ['Tipo de red', m.tipo_conexion || 'No indicado'],
                 ['IP local', m.ip_local || 'No indicada'],
                 ['MAC address', m.mac_address || 'No indicada'],
-            ]) },
+            ]) + bloque('Diagnóstico de red en vivo', cajaDiagnostico(m)) },
         { id: 'software', titulo: 'Software', cuerpo:
             campos([
                 ['Software', m.version_software || 'No indicado'],
@@ -681,6 +843,12 @@ function renderDetalle(m) {
           `<section data-panel="${c.id}" class="${c.id === fichaCarpeta ? 'activa' : ''}">${c.cuerpo}</section>`
       ).join('')}</div>`;
 
+    // Cada ficha que se abre empieza sin diagnostico: el de la MOSI anterior
+    // no tiene nada que ver con esta.
+    diagDetener();
+    const botonDiag = $('detalle').querySelector('#diag-pedir');
+    if (botonDiag) botonDiag.addEventListener('click', () => diagPedir(m.numero_serie));
+
     const panel = $('detalle').querySelector('.ficha-panel');
     $('detalle').querySelectorAll('.carpetas button').forEach(boton => {
         boton.addEventListener('click', () => {
@@ -703,9 +871,9 @@ function renderDetalle(m) {
 }
 
 function abrir(id){$(id).classList.add('abierto');}
-function cerrar(el){el.closest('.overlay').classList.remove('abierto');}
+function cerrar(el){el.closest('.overlay').classList.remove('abierto');diagDetener();}
 document.querySelectorAll('[data-cerrar]').forEach(b=>b.onclick=()=>cerrar(b));
-document.querySelectorAll('.overlay').forEach(o=>o.onclick=e=>{if(e.target===o)o.classList.remove('abierto');});
+document.querySelectorAll('.overlay').forEach(o=>o.onclick=e=>{if(e.target===o){o.classList.remove('abierto');diagDetener();}});
 
 function abrirFormulario(m=null) {
     $('form-mosi').reset(); $('m-id').value=m?.id_mosi||''; $('form-titulo').textContent=m?'Editar MOSI':'Dar de alta MOSI'; $('m-mensaje').textContent='';
