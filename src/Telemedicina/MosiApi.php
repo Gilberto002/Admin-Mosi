@@ -355,6 +355,42 @@ SQL);
     }
 
     /**
+     * Comprueba el token de una cabina sin tocar nada mas.
+     *
+     * autenticar() hace tres cosas de mas que aqui saldrian caras: llama a
+     * asegurarTablas() -- que recorre todos los CREATE/ALTER en cada peticion
+     * --, escribe ultimo_uso y apunta los rechazos. Esto esta bien para un
+     * latido cada cinco minutos, pero el sondeo de ordenes pregunta cada 30 s:
+     * son unas 2,900 llamadas al dia por cabina, y no van a costar 2,900
+     * escrituras ni 2,900 pasadas de esquema. Aqui solo hay un SELECT por
+     * indice y nada se modifica.
+     *
+     * Devuelve null si el token no vale, en vez de lanzar. Quien llama a esto
+     * NO debe traducir el null a 401 ni a 403: las cabinas que hay en campo
+     * borran su activacion al recibir cualquiera de los dos, y ningun endpoint
+     * de diagnostico merece ese poder.
+     */
+    public static function autenticarLigero(PDO $pdo, ?string $serie = null): ?array
+    {
+        $token = self::tokenPeticion();
+        if ($token === '' || !str_starts_with($token, 'MLMOSI_')) return null;
+
+        $sql = "SELECT t.id_token,t.id_mosi,m.numero_serie,m.nombre,m.estatus
+                FROM vendingm.telemedicina_mosi_api_tokens t
+                INNER JOIN vendingm.telemedicina_mosi m ON m.id_mosi=t.id_mosi
+                WHERE t.token_hash=:hash AND t.revocado=0 AND m.estatus<>'baja'";
+        $params = ['hash' => hash('sha256', $token)];
+        if ($serie !== null && trim($serie) !== '') {
+            $sql .= ' AND UPPER(m.numero_serie)=:serie';
+            $params['serie'] = strtoupper(trim($serie));
+        }
+        $stmt = $pdo->prepare($sql);
+        $stmt->execute($params);
+        $row = $stmt->fetch(PDO::FETCH_ASSOC);
+        return is_array($row) ? $row : null;
+    }
+
+    /**
      * Deja constancia de que una cabina llamo y fue rechazada por su token.
      *
      * Se identifica por numero de serie, que es lo unico fiable cuando el token no vale.

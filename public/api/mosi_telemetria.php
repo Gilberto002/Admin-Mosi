@@ -21,7 +21,26 @@ if ($serie === '') responder(422, ['ok' => false, 'error' => 'numero_serie es ob
 
 try {
     $pdo = Connection::get();
-    $mosi = MosiApi::autenticar($pdo, $serie);
+/*
+ * El 401 esta reservado a un rechazo real de credenciales, y nada mas.
+ *
+ * La app, al recibir 401 o 403 en una llamada autenticada, BORRA la activacion
+ * de la cabina: token y numero de serie. Es irreversible sin ir fisicamente al
+ * equipo. Y hasta ahora cualquier RuntimeException acababa aqui como 401 --
+ * incluida PDOException, que en PHP extiende RuntimeException.
+ *
+ * Es decir: un ALTER TABLE que falle dentro de asegurarTablas(), o cualquier
+ * tropiezo de la base, desactivaba todas las cabinas que latieran en ese rato.
+ * Un fallo del servidor no es un token invalido, y no debe costarle la
+ * identidad a una cabina que no hizo nada mal.
+ */
+    try {
+        $mosi = MosiApi::autenticar($pdo, $serie);
+    } catch (PDOException $e) {
+        responder(500, ['ok' => false, 'error' => Security::publicError($e, 'mosi_telemetria_bd')]);
+    } catch (RuntimeException $e) {
+        responder(401, ['ok' => false, 'error' => $e->getMessage()]);
+    }
     $idMosi = (int) $mosi['id_mosi'];
     $requestId = texto($body['request_id'] ?? $telemetria['request_id'] ?? null, 120);
     $sensores = sensoresNormalizados($telemetria['sensores'] ?? $telemetria['sensors'] ?? null);
@@ -96,8 +115,11 @@ try {
     $pdo->commit();
     responder(200, ['ok' => true, 'data' => ['id_mosi' => $idMosi, 'duplicado' => false, 'id_telemetria' => (int) $registro[0], 'fecha_recepcion' => $registro[1]]]);
 } catch (RuntimeException $e) {
+    // La autenticacion ya se resolvio arriba. Lo que llegue hasta aqui es un
+    // fallo del servidor, asi que se responde 500: con 401 la cabina se
+    // desactivaria sola.
     if (isset($pdo) && $pdo->inTransaction()) $pdo->rollBack();
-    responder(401, ['ok' => false, 'error' => $e->getMessage()]);
+    responder(500, ['ok' => false, 'error' => Security::publicError($e, 'mosi_telemetria')]);
 } catch (Throwable $e) {
     if (isset($pdo) && $pdo->inTransaction()) $pdo->rollBack();
     responder(500, ['ok' => false, 'error' => Security::publicError($e, 'mosi_telemetria')]);

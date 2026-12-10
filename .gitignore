@@ -10,3 +10,6 @@
 !/public/uploads/**/.gitkeep
 /composer.phar
 .DS_Store
+/storage/diagnostico_red/*
+!/storage/diagnostico_red/.htaccess
+!/storage/diagnostico_red/.gitkeep

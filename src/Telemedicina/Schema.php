@@ -8,7 +8,25 @@ use PDO;
 
 final class Schema
 {
-    public const MINUTOS_ONLINE = 10;
+    /**
+     * Cuanto puede pasar sin latido antes de dar una MOSI por desconectada.
+     *
+     * Esta atado al latido de la cabina y no se puede bajar sin mirar alla.
+     * El latido normal es cada 2 minutos, pero solo vive mientras la cadena no
+     * se rompa; cuando se rompe entra el periodico de respaldo, y ese no puede
+     * ir mas rapido de 15 minutos porque es el minimo que admite WorkManager.
+     * Con su margen de flex, entre dos ejecuciones pueden pasar hasta 20.
+     *
+     * Con los 10 minutos de antes, una cabina que reportaba de forma impecable
+     * por el respaldo salia "Sin conexion" siempre: el respaldo existe justo
+     * para las cabinas cuya cadena murio, y eran las que el panel marcaba como
+     * caidas. 30 deja margen para el flex y para un reintento con backoff, sin
+     * llegar a hacer que una cabina muerta parezca viva media hora.
+     *
+     * Las vendings usan ConexionMaquina::MINUTOS_ONLINE, que es otra constante
+     * y otro ritmo: esta solo manda sobre las MOSI.
+     */
+    public const MINUTOS_ONLINE = 30;
 
     public static function ensure(PDO $pdo): void
     {
