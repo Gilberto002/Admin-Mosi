@@ -2,14 +2,15 @@
 declare(strict_types=1);
 
 /**
- * El tecnico pide, desde el panel, el diagnostico de red de una MOSI.
+ * El tecnico pide, desde el panel, que una MOSI mande su log de red.
  *
- * No devuelve la medicion: deja la orden escrita y devuelve un nonce. La
- * cabina la recogera en su siguiente sondeo -- hasta 30 segundos -- medira, y
- * el panel la lee despues con mosi_diagnostico_estado.php.
+ * No devuelve ninguna medicion y no hay nada que consultar despues: deja el
+ * aviso y se acaba. La cabina lo recoge en su siguiente sondeo -- hasta 30
+ * segundos -- y manda su log al correo de soporte, igual que hace al terminar
+ * una teleconsulta.
  *
- * Nada de esto pasa por la base de datos. Lo unico que se consulta ahi es a
- * que numero de serie corresponde el id_mosi que mando el navegador.
+ * Lo unico que se consulta en la base es a que numero de serie corresponde el
+ * id_mosi que mando el navegador.
  */
 
 require_once dirname(__DIR__, 2) . '/config/bootstrap.php';
@@ -47,12 +48,15 @@ try {
         exit;
     }
 
-    $registro = DiagnosticoRed::solicitar($serie, Auth::id());
+    if (!DiagnosticoRed::solicitar($serie)) {
+        http_response_code(500);
+        echo json_encode(['ok' => false, 'error' => 'No se pudo dejar el aviso para la cabina'], JSON_UNESCAPED_UNICODE);
+        exit;
+    }
+
     echo json_encode(['ok' => true, 'data' => [
         'serie' => $serie,
-        'nonce' => $registro['nonce'] ?? null,
-        'estado' => $registro['estado'] ?? DiagnosticoRed::PENDIENTE,
-        'espera_maxima_segundos' => DiagnosticoRed::ESPERA_RECOGIDA_SEGUNDOS,
+        'espera_maxima_segundos' => DiagnosticoRed::VIDA_SEGUNDOS,
     ]], JSON_UNESCAPED_UNICODE);
 } catch (Throwable $e) {
     http_response_code(500);
