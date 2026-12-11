@@ -152,7 +152,7 @@ try {
         try {
             $data[0]['reactivacion'] = \App\Telemedicina\Reactivacion::estado($pdo, (int) $idMosi);
         } catch (\Throwable $e) {
-            $data[0]['reactivacion'] = ['disponible' => false];
+            $data[0]['reactivacion'] = ['escribible' => false, 'autorizada' => false];
         }
         $historial = $pdo->prepare(
             'SELECT TOP 30 id_telemetria, request_id, version_code, version_name, tipo_conexion,

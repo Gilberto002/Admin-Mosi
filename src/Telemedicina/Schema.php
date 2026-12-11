@@ -72,12 +72,6 @@ SELECT CASE WHEN
     COL_LENGTH('vendingm.telemedicina_mosi', 'ultima_medicion') IS NOT NULL AND
     COL_LENGTH('vendingm.telemedicina_mosi', 'version_disponible') IS NOT NULL AND
     COL_LENGTH('vendingm.telemedicina_mosi', 'wifi_conectado') IS NOT NULL AND
-    COL_LENGTH('vendingm.telemedicina_mosi', 'reactivacion_autorizada') IS NOT NULL AND
-    COL_LENGTH('vendingm.telemedicina_mosi', 'reactivacion_expira') IS NOT NULL AND
-    COL_LENGTH('vendingm.telemedicina_mosi', 'reactivacion_autorizada_por') IS NOT NULL AND
-    COL_LENGTH('vendingm.telemedicina_mosi', 'reactivacion_entregada') IS NOT NULL AND
-    COL_LENGTH('vendingm.telemedicina_mosi', 'reactivacion_dispositivo') IS NOT NULL AND
-    COL_LENGTH('vendingm.telemedicina_mosi', 'reactivacion_origen_ip') IS NOT NULL AND
     COL_LENGTH('vendingm.telemedicina_mosi_eventos', 'tipo_evento') IS NOT NULL
 THEN 1 ELSE 0 END
 SQL)->fetchColumn();
@@ -190,24 +184,6 @@ IF COL_LENGTH('vendingm.telemedicina_mosi', 'device_owner') IS NULL
 -- mas util que haberla limpiado en silencio.
 IF COL_LENGTH('vendingm.telemedicina_mosi', 'logo_inicio_archivo') IS NULL
     ALTER TABLE vendingm.telemedicina_mosi ADD logo_inicio_archivo NVARCHAR(260) NULL;
-
--- Ventana de reactivacion: el permiso que un administrador abre para que una
--- cabina que perdio su token pueda pedir uno nuevo sin que nadie vaya a teclear
--- un codigo. Es un permiso, no una credencial: aqui no se guarda ningun codigo
--- ni token en claro. El codigo se genera en el momento de la entrega y viaja una
--- sola vez por la respuesta.
-IF COL_LENGTH('vendingm.telemedicina_mosi', 'reactivacion_autorizada') IS NULL
-    ALTER TABLE vendingm.telemedicina_mosi ADD reactivacion_autorizada BIT NOT NULL CONSTRAINT DF_tm_mosi_react_aut DEFAULT 0;
-IF COL_LENGTH('vendingm.telemedicina_mosi', 'reactivacion_expira') IS NULL
-    ALTER TABLE vendingm.telemedicina_mosi ADD reactivacion_expira DATETIME2 NULL;
-IF COL_LENGTH('vendingm.telemedicina_mosi', 'reactivacion_autorizada_por') IS NULL
-    ALTER TABLE vendingm.telemedicina_mosi ADD reactivacion_autorizada_por INT NULL;
-IF COL_LENGTH('vendingm.telemedicina_mosi', 'reactivacion_entregada') IS NULL
-    ALTER TABLE vendingm.telemedicina_mosi ADD reactivacion_entregada DATETIME2 NULL;
-IF COL_LENGTH('vendingm.telemedicina_mosi', 'reactivacion_dispositivo') IS NULL
-    ALTER TABLE vendingm.telemedicina_mosi ADD reactivacion_dispositivo NVARCHAR(100) NULL;
-IF COL_LENGTH('vendingm.telemedicina_mosi', 'reactivacion_origen_ip') IS NULL
-    ALTER TABLE vendingm.telemedicina_mosi ADD reactivacion_origen_ip NVARCHAR(64) NULL;
 
 IF OBJECT_ID('vendingm.telemedicina_mosi_eventos', 'U') IS NULL
 BEGIN

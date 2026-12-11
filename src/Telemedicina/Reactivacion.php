@@ -11,25 +11,32 @@ use RuntimeException;
  *
  * El problema que resuelve: una MOSI sin token no puede llamar a ningun
  * endpoint autenticado, asi que el panel no le puede "mandar" nada -- la cabina
- * vive detras del NAT de la clinica y nadie la puede alcanzar desde fuera. La
- * unica direccion que funciona es la contraria: la cabina pregunta, y el
- * servidor le contesta si alguien le dio permiso.
+ * vive detras del NAT de la clinica y nadie la alcanza desde fuera. La unica
+ * direccion que funciona es la contraria: la cabina pregunta, y el servidor le
+ * contesta si alguien le dio permiso.
  *
- * De ahi la forma de esto. Lo que se guarda en la base es un PERMISO con fecha
- * de caducidad -- "esta cabina puede pedir token hasta tal hora" -- y nada mas.
- * Aqui no hay ningun codigo ni token en claro guardado: el codigo se genera en
- * el instante de la entrega, viaja una sola vez por la respuesta, y la base solo
- * conserva su hash, igual que en la activacion normal. Si alguien lee esta tabla
- * no se lleva nada con lo que activar una cabina.
+ * De ahi la forma de esto. Lo que se guarda es un PERMISO con fecha de
+ * caducidad -- "esta cabina puede pedir token hasta tal hora" -- y nada mas.
+ *
+ * Ese permiso vive en un archivo, NO en la base de datos. Dos razones, y la
+ * primera manda: aqui no se cambia el esquema de nada. La segunda es que encaja:
+ * un permiso de treinta minutos no es informacion que haya que conservar, y
+ * perderlo en un despliegue no rompe nada -- se vuelve a autorizar y ya. Es el
+ * mismo sitio y el mismo patron que usa DiagnosticoRed para su estado efimero.
+ *
+ * Tampoco se guarda ningun codigo ni token: el codigo se genera en el instante
+ * de la entrega llamando a la activacion normal, viaja una sola vez por la
+ * respuesta, y de el solo queda el hash que ya guardaba
+ * telemedicina_mosi_tokens_activacion. Quien lea este archivo no se lleva nada
+ * con lo que activar una cabina.
  *
  * La ventana se cierra sola de tres maneras: cuando caduca, cuando la cabina
- * consigue activarse de verdad (MosiApi::activar la apaga), o cuando un
- * administrador la cancela. Nunca se queda abierta "por si acaso".
+ * consigue activarse de verdad (MosiApi::activar borra el archivo), o cuando un
+ * administrador la cancela.
  *
- * El modelo es el mismo que ya usan las maquinas de vending con
- * permitir_reactivacion, con tres cerrojos de mas que alli no existen: caduca,
- * exige que coincidan numero de serie Y cliente, y deja escrito desde que
- * dispositivo e IP se recogio.
+ * Lo unico que se consulta en la base son lecturas sobre tablas que ya existian
+ * -- la ficha de la cabina y sus tokens vivos -- y la escritura que ya hacia la
+ * activacion manual al generar un codigo.
  */
 final class Reactivacion
 {
@@ -44,29 +51,84 @@ final class Reactivacion
      *
      * Cada entrega genera un codigo nuevo y revoca el anterior. Sin este freno,
      * dos procesos de la misma cabina preguntando a la vez podrian pisarse: el
-     * segundo codigo invalidaria el primero justo cuando el primero se esta
-     * usando.
+     * segundo codigo invalidaria el primero justo cuando el primero se usa.
      */
     private const SEGUNDOS_ENTRE_ENTREGAS = 15;
 
-    /** Si la migracion de las columnas todavia no corrio en este servidor. */
-    public static function disponible(PDO $pdo): bool
+    /**
+     * Donde viven las ventanas abiertas.
+     *
+     * Dentro del propio despliegue, para que la carpeta viaje con el y no haya
+     * que crearla a mano en cada servidor.
+     */
+    private static function directorio(): string
     {
-        try {
-            return (bool) $pdo->query(
-                "SELECT CASE WHEN COL_LENGTH('vendingm.telemedicina_mosi', 'reactivacion_autorizada') IS NOT NULL
-                    AND COL_LENGTH('vendingm.telemedicina_mosi', 'reactivacion_expira') IS NOT NULL
-                    THEN 1 ELSE 0 END"
-            )->fetchColumn();
-        } catch (\Throwable $e) {
-            return false;
+        $propio = dirname(__DIR__, 2) . '/storage/reactivacion';
+        if ((is_dir($propio) || @mkdir($propio, 0775, true)) && is_writable($propio)) {
+            return $propio;
         }
+
+        // Si el despliegue quedo de solo lectura, el temporal del sistema sirve
+        // igual: estos archivos no tienen que sobrevivir a nada.
+        $temporal = sys_get_temp_dir() . '/mosi_reactivacion';
+        if ((is_dir($temporal) || @mkdir($temporal, 0775, true)) && is_writable($temporal)) {
+            return $temporal;
+        }
+
+        throw new RuntimeException('No se pudo preparar el directorio de reactivaciones.');
+    }
+
+    /**
+     * El nombre del archivo se construye desde el id, nunca desde la serie.
+     *
+     * La serie la teclea una persona y llega tambien desde la cabina, asi que no
+     * puede decidir una ruta. El id es un entero que sale de la base.
+     */
+    private static function ruta(int $idMosi): string
+    {
+        return self::directorio() . '/' . $idMosi . '.json';
     }
 
     /** Normaliza para comparar: ni los espacios ni las mayusculas distinguen una cabina de otra. */
     private static function clave(?string $valor): string
     {
         return strtoupper(trim((string) $valor));
+    }
+
+    /**
+     * Lee el permiso de una cabina, o null si no hay ninguno vivo.
+     *
+     * Un archivo caducado se trata como si no existiera y se borra al pasar: asi
+     * la carpeta no crece con ventanas que ya nadie va a usar.
+     */
+    private static function leer(int $idMosi): ?array
+    {
+        $ruta = self::ruta($idMosi);
+        if (!is_file($ruta)) {
+            return null;
+        }
+        $crudo = @file_get_contents($ruta);
+        $datos = is_string($crudo) && trim($crudo) !== '' ? json_decode($crudo, true) : null;
+        if (!is_array($datos) || !isset($datos['expira'])) {
+            @unlink($ruta);
+            return null;
+        }
+        if ((int) $datos['expira'] <= time()) {
+            @unlink($ruta);
+            return null;
+        }
+        return $datos;
+    }
+
+    private static function escribir(int $idMosi, array $datos): void
+    {
+        $json = json_encode($datos, JSON_UNESCAPED_UNICODE);
+        if ($json === false) {
+            throw new RuntimeException('No se pudo preparar la autorizacion.');
+        }
+        if (@file_put_contents(self::ruta($idMosi), $json, LOCK_EX) === false) {
+            throw new RuntimeException('No se pudo guardar la autorizacion.');
+        }
     }
 
     /**
@@ -89,9 +151,6 @@ final class Reactivacion
         int $minutos,
         int $usuario
     ): array {
-        if (!self::disponible($pdo)) {
-            throw new RuntimeException('Falta subir la migracion de reactivacion en este servidor.');
-        }
         $minutos = max(5, min(self::MINUTOS_MAXIMOS, $minutos));
 
         $stmt = $pdo->prepare(
@@ -111,45 +170,43 @@ final class Reactivacion
         }
 
         $clienteEnFicha = self::clave($fila['id_cliente_externo'] ?? null);
-        $clienteRecibido = self::clave($cliente);
-        if ($clienteEnFicha !== '' && $clienteRecibido !== $clienteEnFicha) {
+        if ($clienteEnFicha !== '' && self::clave($cliente) !== $clienteEnFicha) {
             throw new RuntimeException('El cliente no es el de esta MOSI.');
         }
 
-        $pdo->beginTransaction();
-        try {
-            $pdo->prepare(
-                "UPDATE vendingm.telemedicina_mosi
-                 SET reactivacion_autorizada = 1,
-                     reactivacion_expira = DATEADD(minute, CAST(:minutos AS INT), SYSDATETIME()),
-                     reactivacion_autorizada_por = :usuario,
-                     reactivacion_entregada = NULL,
-                     reactivacion_dispositivo = NULL,
-                     reactivacion_origen_ip = NULL,
-                     fecha_actualizacion = SYSDATETIME()
-                 WHERE id_mosi = :id"
-            )->execute(['minutos' => $minutos, 'usuario' => $usuario ?: null, 'id' => $idMosi]);
+        // El permiso se escribe antes de revocar. Si la revocacion falla, queda
+        // una ventana abierta sin dano -- caduca sola -- mientras que al reves
+        // la cabina se quedaria sin token y sin permiso para pedir otro, que es
+        // exactamente la averia que esto viene a arreglar.
+        self::escribir($idMosi, [
+            'id_mosi' => $idMosi,
+            'serie' => (string) $fila['numero_serie'],
+            'abierta' => time(),
+            'expira' => time() + ($minutos * 60),
+            'minutos' => $minutos,
+            'usuario' => $usuario ?: null,
+            'entregada' => null,
+            'dispositivo' => null,
+            'origen_ip' => null,
+        ]);
 
+        try {
             $pdo->prepare(
                 "UPDATE vendingm.telemedicina_mosi_api_tokens
                  SET revocado = 1, fecha_revocacion = SYSDATETIME()
                  WHERE id_mosi = :id AND revocado = 0"
             )->execute(['id' => $idMosi]);
-
-            self::registrar(
-                $pdo,
-                $idMosi,
-                'warning',
-                'REACTIVACION_AUTORIZADA',
-                sprintf('Reactivacion autorizada por %d minutos. Se revoco el token vigente.', $minutos)
-            );
-            $pdo->commit();
         } catch (\Throwable $e) {
-            if ($pdo->inTransaction()) {
-                $pdo->rollBack();
-            }
-            throw $e;
+            throw new RuntimeException('Se abrio la ventana pero no se pudo revocar el token vigente: ' . $e->getMessage());
         }
+
+        self::registrar(
+            $pdo,
+            $idMosi,
+            'warning',
+            'REACTIVACION_AUTORIZADA',
+            sprintf('Reactivacion autorizada por %d minutos. Se revoco el token vigente.', $minutos)
+        );
 
         return self::estado($pdo, $idMosi);
     }
@@ -157,14 +214,7 @@ final class Reactivacion
     /** Cierra la ventana a mano, sin esperar a que caduque. */
     public static function cancelar(PDO $pdo, int $idMosi): array
     {
-        if (!self::disponible($pdo)) {
-            throw new RuntimeException('Falta subir la migracion de reactivacion en este servidor.');
-        }
-        $pdo->prepare(
-            "UPDATE vendingm.telemedicina_mosi
-             SET reactivacion_autorizada = 0, reactivacion_expira = NULL, fecha_actualizacion = SYSDATETIME()
-             WHERE id_mosi = :id"
-        )->execute(['id' => $idMosi]);
+        @unlink(self::ruta($idMosi));
         self::registrar($pdo, $idMosi, 'info', 'REACTIVACION_CANCELADA', 'Se cancelo la autorizacion de reactivacion.');
         return self::estado($pdo, $idMosi);
     }
@@ -172,58 +222,57 @@ final class Reactivacion
     /**
      * Lo que el panel necesita para pintar el apartado.
      *
-     * `activada` mira los tokens, no las columnas: es la unica fuente que dice
-     * de verdad si la cabina puede hablar con el servidor.
+     * `activada` mira los tokens, no el archivo: es la unica fuente que dice de
+     * verdad si la cabina puede hablar con el servidor. Y va aparte en su try,
+     * porque una ventana que no se puede leer no debe esconder el dato que mas
+     * importa de los dos.
      */
     public static function estado(PDO $pdo, int $idMosi): array
     {
-        $base = [
-            'disponible' => false,
-            'activada' => null,
-            'autorizada' => false,
-            'expira' => null,
-            'segundos_restantes' => null,
-            'entregada' => null,
-            'dispositivo' => null,
-            'origen_ip' => null,
-            'autorizada_por' => null,
-        ];
-        if (!self::disponible($pdo)) {
-            return $base;
-        }
-        $base['disponible'] = true;
-
-        $stmt = $pdo->prepare(
-            "SELECT m.reactivacion_autorizada,
-                    CONVERT(NVARCHAR(33), m.reactivacion_expira, 126) AS expira,
-                    CASE WHEN m.reactivacion_expira IS NULL THEN NULL
-                         ELSE DATEDIFF(second, SYSDATETIME(), m.reactivacion_expira) END AS restantes,
-                    CONVERT(NVARCHAR(33), m.reactivacion_entregada, 126) AS entregada,
-                    m.reactivacion_dispositivo, m.reactivacion_origen_ip, m.reactivacion_autorizada_por,
-                    (SELECT COUNT(1) FROM vendingm.telemedicina_mosi_api_tokens t
-                      WHERE t.id_mosi = m.id_mosi AND t.revocado = 0) AS tokens_vivos
-             FROM vendingm.telemedicina_mosi m WHERE m.id_mosi = :id"
-        );
-        $stmt->execute(['id' => $idMosi]);
-        $fila = $stmt->fetch(PDO::FETCH_ASSOC);
-        if (!$fila) {
-            return $base;
+        $activada = null;
+        try {
+            $stmt = $pdo->prepare(
+                "SELECT COUNT(1) FROM vendingm.telemedicina_mosi_api_tokens
+                 WHERE id_mosi = :id AND revocado = 0"
+            );
+            $stmt->execute(['id' => $idMosi]);
+            $activada = ((int) $stmt->fetchColumn()) > 0;
+        } catch (\Throwable $e) {
+            $activada = null;
         }
 
-        $restantes = $fila['restantes'] === null ? null : (int) $fila['restantes'];
-        $viva = ((int) $fila['reactivacion_autorizada'] === 1) && $restantes !== null && $restantes > 0;
+        $ventana = null;
+        $escribible = true;
+        try {
+            $ventana = self::leer($idMosi);
+        } catch (\Throwable $e) {
+            $escribible = false;
+        }
+
+        if ($ventana === null) {
+            return [
+                'escribible' => $escribible,
+                'activada' => $activada,
+                'autorizada' => false,
+                'expira' => null,
+                'segundos_restantes' => null,
+                'entregada' => null,
+                'dispositivo' => null,
+                'origen_ip' => null,
+                'autorizada_por' => null,
+            ];
+        }
 
         return [
-            'disponible' => true,
-            'activada' => ((int) $fila['tokens_vivos']) > 0,
-            'autorizada' => $viva,
-            'expira' => $fila['expira'] ?: null,
-            'segundos_restantes' => $viva ? $restantes : null,
-            'entregada' => $fila['entregada'] ?: null,
-            'dispositivo' => $fila['reactivacion_dispositivo'] ?: null,
-            'origen_ip' => $fila['reactivacion_origen_ip'] ?: null,
-            'autorizada_por' => $fila['reactivacion_autorizada_por'] === null
-                ? null : (int) $fila['reactivacion_autorizada_por'],
+            'escribible' => true,
+            'activada' => $activada,
+            'autorizada' => true,
+            'expira' => date('c', (int) $ventana['expira']),
+            'segundos_restantes' => max(0, ((int) $ventana['expira']) - time()),
+            'entregada' => $ventana['entregada'] ? date('c', (int) $ventana['entregada']) : null,
+            'dispositivo' => $ventana['dispositivo'] ?? null,
+            'origen_ip' => $ventana['origen_ip'] ?? null,
+            'autorizada_por' => $ventana['usuario'] ?? null,
         ];
     }
 
@@ -235,61 +284,48 @@ final class Reactivacion
      * que no lleva autenticacion, porque una cabina sin token no puede
      * autenticarse -- seria un buscador de numeros de serie validos.
      *
-     * El codigo se crea aqui y ahora. No estaba guardado en ningun sitio antes
-     * de esta llamada y no queda guardado despues: la base solo se lleva su
-     * hash.
+     * El codigo se crea aqui y ahora, con la misma funcion que usa la activacion
+     * manual. No estaba guardado en ningun sitio antes de esta llamada y no
+     * queda guardado despues.
      */
     public static function entregar(PDO $pdo, string $serie, array $dispositivo, ?string $ip): ?array
     {
-        // La serie se revisa antes de preguntar nada a la base: una peticion sin
-        // serie no merece una consulta.
         $serieNormalizada = self::clave($serie);
-        if ($serieNormalizada === '' || !self::disponible($pdo)) {
+        if ($serieNormalizada === '') {
             return null;
         }
 
-        $pdo->beginTransaction();
-        try {
-            $stmt = $pdo->prepare(
-                "SELECT id_mosi, numero_serie,
-                        CASE WHEN reactivacion_entregada IS NULL THEN 99999
-                             ELSE DATEDIFF(second, reactivacion_entregada, SYSDATETIME()) END AS desde_entrega
-                 FROM vendingm.telemedicina_mosi WITH (UPDLOCK, ROWLOCK)
-                 WHERE UPPER(LTRIM(RTRIM(numero_serie))) = :serie
-                   AND estatus <> 'baja'
-                   AND reactivacion_autorizada = 1
-                   AND reactivacion_expira > SYSDATETIME()"
-            );
-            $stmt->execute(['serie' => $serieNormalizada]);
-            $fila = $stmt->fetch(PDO::FETCH_ASSOC);
-            if (!$fila || (int) $fila['desde_entrega'] < self::SEGUNDOS_ENTRE_ENTREGAS) {
-                $pdo->rollBack();
-                return null;
-            }
-            $idMosi = (int) $fila['id_mosi'];
+        // La serie se resuelve a un id contra la ficha. Hace falta el id para
+        // saber que archivo mirar, y asi la serie nunca decide una ruta.
+        $stmt = $pdo->prepare(
+            "SELECT id_mosi, numero_serie FROM vendingm.telemedicina_mosi
+             WHERE UPPER(LTRIM(RTRIM(numero_serie))) = :serie AND estatus <> 'baja'"
+        );
+        $stmt->execute(['serie' => $serieNormalizada]);
+        $fila = $stmt->fetch(PDO::FETCH_ASSOC);
+        if (!$fila) {
+            return null;
+        }
+        $idMosi = (int) $fila['id_mosi'];
 
-            $pdo->prepare(
-                "UPDATE vendingm.telemedicina_mosi
-                 SET reactivacion_entregada = SYSDATETIME(),
-                     reactivacion_dispositivo = :dispositivo,
-                     reactivacion_origen_ip = :ip
-                 WHERE id_mosi = :id"
-            )->execute([
-                'dispositivo' => self::recorte($dispositivo['device_id'] ?? null, 100),
-                'ip' => self::recorte($ip, 64),
-                'id' => $idMosi,
-            ]);
-            $pdo->commit();
-        } catch (\Throwable $e) {
-            if ($pdo->inTransaction()) {
-                $pdo->rollBack();
-            }
-            throw $e;
+        $ventana = self::leer($idMosi);
+        if ($ventana === null) {
+            return null;
+        }
+        // Freno anti-rafaga.
+        if ($ventana['entregada'] !== null
+            && (time() - (int) $ventana['entregada']) < self::SEGUNDOS_ENTRE_ENTREGAS) {
+            return null;
         }
 
-        // Fuera de la transaccion a proposito: crearCodigoActivacion abre la
-        // suya. Si esto falla, la ventana sigue abierta y el siguiente sondeo
-        // de la cabina lo vuelve a intentar.
+        // Se anota la entrega ANTES de generar el codigo. Si la generacion
+        // falla, lo que queda escrito es un intento, no una entrega fantasma, y
+        // el freno evita que un bucle de fallos genere codigos sin parar.
+        $ventana['entregada'] = time();
+        $ventana['dispositivo'] = self::recorte($dispositivo['device_id'] ?? null, 100);
+        $ventana['origen_ip'] = self::recorte($ip, 64);
+        self::escribir($idMosi, $ventana);
+
         $codigo = MosiApi::crearCodigoActivacion($pdo, $idMosi, 0, 1);
         self::registrar(
             $pdo,
@@ -316,20 +352,13 @@ final class Reactivacion
      * Sin esto la ventana seguiria abierta hasta caducar, y cada sondeo de la
      * cabina pediria un codigo que ya no necesita.
      */
-    public static function cerrarPorActivacion(PDO $pdo, int $idMosi): void
+    public static function cerrarPorActivacion(int $idMosi): void
     {
         try {
-            if (!self::disponible($pdo)) {
-                return;
-            }
-            $pdo->prepare(
-                "UPDATE vendingm.telemedicina_mosi
-                 SET reactivacion_autorizada = 0, reactivacion_expira = NULL
-                 WHERE id_mosi = :id AND reactivacion_autorizada = 1"
-            )->execute(['id' => $idMosi]);
+            @unlink(self::ruta($idMosi));
         } catch (\Throwable $e) {
             // Que no se caiga una activacion que ya salio bien por no poder
-            // cerrar la ventana. Caduca sola.
+            // borrar un archivo. Caduca solo.
         }
     }
 
@@ -345,6 +374,13 @@ final class Reactivacion
         return mb_substr($texto, 0, $largo);
     }
 
+    /**
+     * Deja la huella en el registro de eventos de la cabina.
+     *
+     * Es un INSERT en una tabla que ya existe y que esta hecha para esto: el
+     * panel ya la llena desde la telemetria. No cambia nada del esquema. Si
+     * falla, la operacion sigue: el registro es para auditar, no para bloquear.
+     */
     private static function registrar(PDO $pdo, int $idMosi, string $nivel, string $codigo, string $mensaje): void
     {
         try {
@@ -353,7 +389,7 @@ final class Reactivacion
                  VALUES (:id, :nivel, :codigo, :mensaje)"
             )->execute(['id' => $idMosi, 'nivel' => $nivel, 'codigo' => $codigo, 'mensaje' => $mensaje]);
         } catch (\Throwable $e) {
-            // El registro es para auditar, no para bloquear la operacion.
+            // Nada que hacer: auditar es util, bloquear no.
         }
     }
 }

@@ -846,11 +846,12 @@ function reactPintar(html) {
 function reactRender() {
     const m = reactMosi;
     if (!m) return;
-    const r = m.reactivacion || { disponible: false };
+    const r = m.reactivacion || {};
 
-    if (!r.disponible) {
-        reactPintar(`<div class="diag-aviso tibio">Falta subir la migración de reactivación en este servidor.
-            Sube <code>src/Telemedicina/Schema.php</code> y vuelve a cargar el tablero.</div>`);
+    if (r.escribible === false) {
+        reactPintar(`<div class="diag-aviso tibio">El servidor no puede escribir en
+            <code>storage/reactivacion/</code> ni en el temporal del sistema, así que no hay dónde
+            anotar la autorización. Es un problema de permisos del despliegue.</div>`);
         return;
     }
 

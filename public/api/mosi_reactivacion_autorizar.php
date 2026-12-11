@@ -20,7 +20,6 @@ require_once dirname(__DIR__, 2) . '/config/bootstrap.php';
 use App\Auth\Auth;
 use App\Database\Connection;
 use App\Telemedicina\Reactivacion;
-use App\Telemedicina\Schema;
 
 Auth::requireAdmin();
 header('Content-Type: application/json; charset=utf-8');
@@ -46,17 +45,6 @@ try {
     }
 
     $pdo = Connection::get();
-    Schema::ensure($pdo);
-
-    if (!Reactivacion::disponible($pdo)) {
-        http_response_code(409);
-        echo json_encode([
-            'ok' => false,
-            'error' => 'Falta subir la migracion de reactivacion en este servidor. '
-                . 'Sube src/Telemedicina/Schema.php y vuelve a cargar el tablero.',
-        ], JSON_UNESCAPED_UNICODE);
-        exit;
-    }
 
     $cancelar = ($body['cancelar'] ?? false) === true;
     if ($cancelar) {
