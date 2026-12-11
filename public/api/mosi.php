@@ -145,6 +145,15 @@ try {
         );
         $eventos->execute(['id' => $idMosi]);
         $data[0]['eventos'] = $eventos->fetchAll(PDO::FETCH_ASSOC);
+
+        // Estado de la reactivacion. Va dentro de un try a proposito: si esto
+        // falla, lo unico que se pierde es un apartado de la ficha. Que una
+        // columna que falta tumbe la pantalla entera ya paso una vez.
+        try {
+            $data[0]['reactivacion'] = \App\Telemedicina\Reactivacion::estado($pdo, (int) $idMosi);
+        } catch (\Throwable $e) {
+            $data[0]['reactivacion'] = ['escribible' => false, 'autorizada' => false];
+        }
         $historial = $pdo->prepare(
             'SELECT TOP 30 id_telemetria, request_id, version_code, version_name, tipo_conexion,
                     internet_disponible, pendientes_sincronizacion, errores_recientes,

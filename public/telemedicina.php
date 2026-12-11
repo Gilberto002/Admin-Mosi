@@ -197,6 +197,15 @@ $esAdmin = Auth::isAdmin() && !Auth::isUsuarioMaquinasDashboard();
         .diag-aviso.tibio { border-left:3px solid var(--ambar); }
         .diag-pie { margin-top:11px; color:var(--texto-tenue); font-size:10px; letter-spacing:.02em; }
 
+        /* Reactivacion: la ventana que se le abre a una cabina que perdio su
+           token. Se parece al diagnostico a proposito -- las dos cosas son
+           "pedirle algo a la cabina y esperar" -- pero esta deja huella, asi
+           que lleva su propio reloj y el detalle de quien recogio el codigo. */
+        .react-reloj { font-variant-numeric:tabular-nums; font-weight:600; }
+        .react-detalle { margin-top:10px; display:grid; gap:4px; }
+        .react-detalle span { color:var(--texto-tenue); font-size:11px; line-height:1.5; }
+        .react-acciones { display:flex; gap:9px; flex-wrap:wrap; margin-top:13px; }
+
         /* Galeria de logotipos del cliente: lista a la izquierda, preview a la derecha. */
         .logos { margin-top:4px; }
         .logos-cabecera { display:flex; align-items:center; justify-content:space-between; gap:14px; flex-wrap:wrap; margin-bottom:12px; }
@@ -783,6 +792,191 @@ async function diagPedir(serie) {
 // cabina en su pantalla de inicio. Todo pasa por public/api/mosi_logos_*.php,
 // porque la clave de esa API no tiene nada que hacer en el navegador.
 
+/* ------------------------------------------------------------------
+   Reactivacion de una cabina que perdio su token.
+
+   Lo que este boton hace NO es mandarle nada a la cabina: la MOSI esta
+   detras del NAT de la clinica y no se la puede llamar. Lo que hace es
+   abrir un permiso con caducidad en el servidor. La cabina pregunta cada
+   dos minutos mientras no tiene token; cuando encuentra el permiso abierto
+   recoge un codigo de activacion recien hecho y se activa sola.
+
+   Por eso la pantalla no puede prometer que ya quedo: solo que la ventana
+   esta abierta y hasta cuando. Lo que confirma el final es que la ficha
+   vuelva a decir "activa".
+   ------------------------------------------------------------------ */
+let reactTimer = null;   // el reloj que descuenta la ventana
+let reactMosi  = null;   // la ficha abierta, para repintar sin volver a pedir
+
+function reactDetener() {
+    if (reactTimer !== null) { clearInterval(reactTimer); reactTimer = null; }
+    reactMosi = null;
+}
+
+function reactReloj(segundos) {
+    const s = Math.max(0, Math.floor(segundos));
+    const m = Math.floor(s / 60);
+    return m > 0 ? `${m} min ${String(s % 60).padStart(2, '0')} s` : `${s} s`;
+}
+
+function reactFecha(iso) {
+    if (!iso) return null;
+    const d = new Date(iso);
+    return isNaN(d) ? null : d.toLocaleString('es-MX');
+}
+
+function cajaReactivacion(m) {
+    return `<div class="diag react" data-id="${escapeHtml(String(m.id_mosi))}">
+        <div id="react-salida"></div>
+      </div>`;
+}
+
+function reactPintar(html) {
+    const salida = document.getElementById('react-salida');
+    if (salida) { salida.innerHTML = html; window.mlRenderIcons?.(); }
+}
+
+/**
+ * Dibuja el apartado a partir del estado que vino con la ficha.
+ *
+ * Se llama tambien cada segundo mientras hay ventana abierta, para que el
+ * reloj baje de verdad. Sin eso habria que creerse una hora de caducidad
+ * escrita hace rato, que es justo lo que nadie mira.
+ */
+function reactRender() {
+    const m = reactMosi;
+    if (!m) return;
+    const r = m.reactivacion || {};
+
+    if (r.escribible === false) {
+        reactPintar(`<div class="diag-aviso tibio">El servidor no puede escribir en
+            <code>storage/reactivacion/</code> ni en el temporal del sistema, así que no hay dónde
+            anotar la autorización. Es un problema de permisos del despliegue.</div>`);
+        return;
+    }
+
+    const serie = m.numero_serie || '';
+    const cliente = m.cliente_nombre || m.id_cliente_externo || null;
+
+    // Ventana abierta: reloj y, si ya paso, de donde se recogio el codigo.
+    if (r.autorizada) {
+        const restantes = Math.max(0, (r.segundos_restantes || 0) - reactRender.transcurrido);
+        if (restantes <= 0) {
+            // Caduco mirandola. Se repinta como cerrada en vez de dejar un
+            // reloj en cero que no significa nada.
+            r.autorizada = false;
+            reactRender();
+            return;
+        }
+        const entregada = reactFecha(r.entregada);
+        reactPintar(
+            `<div class="diag-espera"><span class="diag-giro"></span><div>
+                <strong>Ventana abierta: <span class="react-reloj">${escapeHtml(reactReloj(restantes))}</span></strong>
+                <small>${entregada
+                    ? 'La cabina ya recogió su código. Si se activó, esta ficha dirá «activa» en cuanto vuelva a reportar.'
+                    : 'Esperando a que la cabina pregunte. Lo hace cada 2 minutos mientras no tiene token.'}</small>
+             </div></div>` +
+            (entregada ? `<div class="react-detalle">
+                <span>Código entregado el ${escapeHtml(entregada)}</span>
+                ${r.dispositivo ? `<span>Dispositivo que lo recogió: ${escapeHtml(r.dispositivo)}</span>` : ''}
+                ${r.origen_ip ? `<span>Desde la IP ${escapeHtml(r.origen_ip)}</span>` : ''}
+            </div>` : '') +
+            `<div class="react-acciones">
+                <button type="button" class="btn" id="react-cancelar"><i data-lucide="x"></i>Cancelar autorización</button>
+             </div>`
+        );
+        return;
+    }
+
+    // Sin ventana. El texto cambia segun si la cabina tiene token o no,
+    // porque reactivar una cabina que si responde es una decision distinta:
+    // le revoca el token que ahora mismo le funciona.
+    const activa = r.activada === true;
+    reactPintar(
+        `<div class="diag-cabecera">
+            <small>${activa
+                ? 'Esta cabina tiene token y responde. Autorizar la reactivación le revoca el token actual, '
+                  + 'y dejará de reportar hasta que recoja el nuevo.'
+                : 'Esta cabina no tiene token: no puede llamar al servidor, y por eso el panel la ve sin conexión. '
+                  + 'Autorizar la reactivación le permite pedir uno nuevo sin que nadie vaya a teclear un código.'}</small>
+            <button type="button" class="btn ${activa ? '' : 'primario'}" id="react-autorizar">
+                <i data-lucide="key-round"></i>Autorizar reactivación</button>
+         </div>
+         <div class="react-detalle">
+            <span>Número de serie: ${escapeHtml(serie) || 'sin registrar'}</span>
+            <span>Cliente: ${cliente ? escapeHtml(cliente) : 'sin asignar'}</span>
+            ${r.entregada ? `<span>Última entrega de código: ${escapeHtml(reactFecha(r.entregada) || '')}</span>` : ''}
+         </div>`
+    );
+}
+reactRender.transcurrido = 0;
+
+/** Arranca el apartado con la ficha recien abierta. */
+function reactIniciar(m) {
+    reactDetener();
+    reactMosi = m;
+    reactRender.transcurrido = 0;
+    reactRender();
+    const r = m.reactivacion || {};
+    if (r.autorizada) {
+        reactTimer = setInterval(() => { reactRender.transcurrido += 1; reactRender(); }, 1000);
+    }
+}
+
+async function reactAutorizar() {
+    const m = reactMosi;
+    if (!m) return;
+    const serie = m.numero_serie || '';
+    const cliente = m.cliente_nombre || m.id_cliente_externo || 'sin asignar';
+    const activa = (m.reactivacion || {}).activada === true;
+
+    // Se le ponen delante los dos datos que el servidor va a comprobar. Si lo
+    // que lee aqui no es la cabina que tiene en la cabeza, este es el momento
+    // de darse cuenta -- despues ya estaria el token revocado.
+    const seguir = confirm(
+        'Autorizar la reactivación de esta cabina:\n\n' +
+        '  Número de serie: ' + serie + '\n' +
+        '  Cliente: ' + cliente + '\n\n' +
+        (activa
+            ? 'ATENCIÓN: esta cabina tiene un token que funciona. Se le revoca ahora y dejará de reportar hasta que recoja el nuevo.\n\n'
+            : '') +
+        'Durante los próximos 30 minutos, la cabina con ese número de serie podrá pedir un token nuevo ' +
+        'sin que nadie teclee un código en el equipo. Pasado ese plazo la autorización caduca sola.\n\n' +
+        '¿Continuar?'
+    );
+    if (!seguir) return;
+
+    try {
+        const r = await fetch('api/mosi_reactivacion_autorizar.php', {
+            method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ id_mosi: Number(m.id_mosi) || 0, numero_serie: serie, id_cliente: m.id_cliente_externo || '', minutos: 30 }),
+        });
+        const j = await r.json().catch(() => ({}));
+        if (!r.ok || !j.ok) throw new Error(j.error || 'No se pudo autorizar');
+        m.reactivacion = j.data;
+        reactIniciar(m);
+    } catch (e) {
+        reactPintar(`<div class="diag-aviso malo">${escapeHtml(e.message || 'No se pudo autorizar la reactivación')}</div>`);
+    }
+}
+
+async function reactCancelar() {
+    const m = reactMosi;
+    if (!m) return;
+    try {
+        const r = await fetch('api/mosi_reactivacion_autorizar.php', {
+            method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ id_mosi: Number(m.id_mosi) || 0, cancelar: true }),
+        });
+        const j = await r.json().catch(() => ({}));
+        if (!r.ok || !j.ok) throw new Error(j.error || 'No se pudo cancelar');
+        m.reactivacion = j.data;
+        reactIniciar(m);
+    } catch (e) {
+        reactPintar(`<div class="diag-aviso malo">${escapeHtml(e.message || 'No se pudo cancelar')}</div>`);
+    }
+}
+
 let logosEstado = { idMosi: null, archivos: [], seleccion: null, inicio: null, cargando: false, migracionPendiente: false };
 
 function cajaLogos(m) {
@@ -1023,7 +1217,8 @@ function renderDetalle(m) {
                 ['Tipo de red', m.tipo_conexion || 'No indicado'],
                 ['IP local', m.ip_local || 'No indicada'],
                 ['MAC address', m.mac_address || 'No indicada'],
-            ]) + bloque('Diagnóstico de red en vivo', cajaDiagnostico(m)) },
+            ]) + bloque('Diagnóstico de red en vivo', cajaDiagnostico(m))
+              + bloque('Activación de la cabina', cajaReactivacion(m)) },
         { id: 'software', titulo: 'Software', cuerpo:
             campos([
                 ['Software', m.version_software || 'No indicado'],
@@ -1075,6 +1270,19 @@ function renderDetalle(m) {
     const botonDiag = $('detalle').querySelector('#diag-pedir');
     if (botonDiag) botonDiag.addEventListener('click', () => diagPedir(m.numero_serie));
 
+    // Reactivacion: igual que el diagnostico, cada ficha empieza limpia. Un
+    // listener delegado porque el apartado se repinta entero cada segundo
+    // mientras hay ventana abierta, y los botones de dentro se van con el.
+    reactDetener();
+    const cajaReact = $('detalle').querySelector('.react');
+    if (cajaReact) {
+        cajaReact.addEventListener('click', e => {
+            if (e.target.closest('#react-autorizar')) { reactAutorizar(); return; }
+            if (e.target.closest('#react-cancelar')) { reactCancelar(); return; }
+        });
+        reactIniciar(m);
+    }
+
     // Logotipos: un solo listener delegado en el contenedor, porque la lista y
     // los botones se repintan enteros en cada cambio.
     const cajaLogo = $('detalle').querySelector('.logos');
@@ -1119,7 +1327,7 @@ function renderDetalle(m) {
 }
 
 function abrir(id){$(id).classList.add('abierto');}
-function cerrar(el){el.closest('.overlay').classList.remove('abierto');diagDetener();}
+function cerrar(el){el.closest('.overlay').classList.remove('abierto');diagDetener();reactDetener();}
 document.querySelectorAll('[data-cerrar]').forEach(b=>b.onclick=()=>cerrar(b));
 document.querySelectorAll('.overlay').forEach(o=>o.onclick=e=>{if(e.target===o){o.classList.remove('abierto');diagDetener();}});
 

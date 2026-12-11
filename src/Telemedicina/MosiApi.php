@@ -205,6 +205,10 @@ SQL);
             throw $e;
         }
 
+        // La cabina ya tiene token: si habia una ventana de reactivacion abierta
+        // para ella, deja de hacer falta.
+        Reactivacion::cerrarPorActivacion($idMosi);
+
         return ['token' => $token, 'id_mosi' => $idMosi, 'numero_serie' => (string) $row['numero_serie'], 'nombre' => (string) $row['nombre']];
     }
 
@@ -312,6 +316,10 @@ SQL);
             if ($pdo->inTransaction()) $pdo->rollBack();
             throw $e;
         }
+
+        // La cabina ya tiene token: si habia una ventana de reactivacion abierta
+        // para ella, deja de hacer falta.
+        Reactivacion::cerrarPorActivacion($idMosi);
 
         return [
             'token' => $token,
