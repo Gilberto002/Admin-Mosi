@@ -4,62 +4,75 @@ declare(strict_types=1);
 
 namespace App\Telemedicina;
 
+use PDO;
 use RuntimeException;
 
 /**
  * Los logotipos de un cliente, vistos desde el panel de MOSI.
  *
- * Aqui no se guarda ninguna imagen. Los archivos viven en medical-life, en
- * system/uploads/subrogados_logos/<id_cliente>/, y se manejan por su API
- * (APIRest/Usuario_mosi). Esta clase es solo el intermediario: el navegador del
- * tecnico no puede llamar a esa API directamente porque la clave no tiene nada
- * que hacer en el navegador.
+ * Admin-Mosi vive dentro del propio sitio de medical-life
+ * (medical-life/php8/Admin-Mosi), asi que la carpeta de logotipos esta a dos
+ * niveles de aqui y las imagenes las sirve el mismo dominio. No hace falta
+ * ninguna API por HTTP ni ninguna clave: se lee el disco.
  *
- * Lo unico que esta base de datos guarda es CUAL de esos archivos usa cada
- * cabina en su pantalla de inicio, y eso es un nombre de archivo en
- * telemedicina_mosi.logo_inicio_archivo. La imagen sigue siendo de medical-life.
+ * La tabla logosCliente -- las tres ranuras del PDF -- vive en la base de
+ * medical-life, no en vendingm, asi que se llega por LegacyConnection.
+ *
+ * Reparto de responsabilidades: los ARCHIVOS son de medical-life y aqui solo se
+ * manipulan; lo unico que guarda la base de MOSI es cual usa cada cabina en su
+ * pantalla de inicio (telemedicina_mosi.logo_inicio_archivo), que es un nombre
+ * de archivo y nada mas.
  */
 final class LogosCliente
 {
-    /** Mas que esto y no es la red: es que la API esta caida. */
-    private const TIMEOUT_SEGUNDOS = 12;
-
-    private const MAX_BYTES_RESPUESTA = 2 * 1024 * 1024;
-
-    /** Lo que acepta el POST de subida de medical-life. */
+    /** Lo mismo que acepta la subida de la app, para no tener dos reglas. */
     public const MAX_BYTES_SUBIDA = 2 * 1024 * 1024;
 
+    private const EXTENSIONES = ['svg', 'png', 'jpg', 'jpeg', 'webp'];
+
+    private const SLOTS = ['izquierdo' => 'logoI', 'derecho' => 'logoD', 'firma' => 'firma'];
+
+    private const SUBCARPETA = 'system/uploads/subrogados_logos';
+
     /**
-     * Base de la API, sin barra final. Se configura en .env porque cambia entre
-     * produccion y desarrollo, y porque la clave no debe estar en el repositorio.
+     * Raiz del sitio de medical-life.
+     *
+     * Por defecto se deduce: desde src/Telemedicina/ son dos niveles hasta la
+     * raiz de Admin-Mosi y dos mas hasta medical-life. Si algun dia el panel se
+     * despliega en otro sitio, MEDICALLIFE_RAIZ lo corrige sin tocar codigo.
      */
-    public static function base(): string
+    public static function raiz(): string
     {
-        $base = trim((string) ($_ENV['MEDICALLIFE_API_BASE'] ?? ''));
-        if ($base === '') {
-            throw new RuntimeException('Falta MEDICALLIFE_API_BASE en la configuracion.');
+        $configurada = trim((string) ($_ENV['MEDICALLIFE_RAIZ'] ?? ''));
+        $raiz = $configurada !== ''
+            ? rtrim(str_replace('\\', '/', $configurada), '/')
+            : dirname(__DIR__, 4);
+
+        if (!is_dir($raiz . '/' . self::SUBCARPETA)) {
+            throw new RuntimeException(
+                'No se encontro la carpeta de logotipos de medical-life. '
+                . 'Si el panel no esta dentro del sitio de medical-life, define MEDICALLIFE_RAIZ.'
+            );
         }
-        return rtrim($base, '/');
+        return $raiz;
     }
 
-    private static function clave(): string
+    /**
+     * Prefijo para las URL de las imagenes.
+     *
+     * Vacio por defecto: el panel y medical-life los sirve el mismo dominio, asi
+     * que una ruta absoluta desde la raiz basta y sigue funcionando aunque
+     * cambie el dominio o se pase a https. Solo hace falta llenarlo si algun dia
+     * las imagenes se sirven desde otro host.
+     */
+    private static function urlBase(): string
     {
-        $clave = trim((string) ($_ENV['MEDICALLIFE_API_KEY'] ?? ''));
-        if ($clave === '') {
-            throw new RuntimeException('Falta MEDICALLIFE_API_KEY en la configuracion.');
-        }
-        return $clave;
-    }
-
-    private static function nombreCabecera(): string
-    {
-        $nombre = trim((string) ($_ENV['MEDICALLIFE_API_KEY_HEADER'] ?? 'X-Api-Key'));
-        return $nombre === '' ? 'X-Api-Key' : $nombre;
+        return rtrim(trim((string) ($_ENV['MEDICALLIFE_URL_BASE'] ?? '')), '/');
     }
 
     /**
      * El id de cliente que trae la ficha de la MOSI es texto libre en esta base
-     * (id_cliente_externo), pero del otro lado es un entero. Se valida aqui en
+     * (id_cliente_externo), pero la carpeta es un numero. Se valida aqui en
      * lugar de confiar en que lo sea.
      */
     public static function idClienteValido(mixed $v): ?int
@@ -74,8 +87,7 @@ final class LogosCliente
      * Nombre de archivo tal y como lo devuelve el listado.
      *
      * Se queda con el basename y nada mas: este valor viene del navegador y
-     * acaba viajando a un borrado. La API tiene su propia defensa, pero que
-     * dependa de una sola no es una defensa.
+     * acaba en un unlink(). Un '../..' aqui borraria archivos del sitio.
      */
     public static function archivoValido(mixed $v): ?string
     {
@@ -83,193 +95,314 @@ final class LogosCliente
         $nombre = basename(str_replace('\\', '/', trim($v)));
         if ($nombre === '' || $nombre === '.' || $nombre === '..') return null;
         if (strlen($nombre) > 260) return null;
-        // Controles fuera: un salto de linea en un nombre de archivo solo puede
-        // venir de alguien probando cosas.
         $nombre = preg_replace('/[\x00-\x1f\x7f]/u', '', $nombre) ?? '';
         return $nombre === '' ? null : $nombre;
     }
 
-    /**
-     * Si telemedicina_mosi ya tiene la columna del logo de inicio.
-     *
-     * Existe porque el despliegue es manual y por archivos sueltos: se puede
-     * subir este codigo antes que Schema.php, o subirlo todo y que nadie haya
-     * entrado aun al panel para que corra la migracion. Consultar una columna
-     * que todavia no esta tumba la pantalla entera con un SQLSTATE en la cara,
-     * y eso ya paso una vez. Preguntar primero cuesta una consulta trivial.
-     */
-    public static function columnaInicioDisponible(\PDO $pdo): bool
+    /** Carpeta de un cliente, sin crearla. */
+    public static function carpeta(int $idCliente): string
     {
-        $r = $pdo->query(
-            "SELECT CASE WHEN COL_LENGTH('vendingm.telemedicina_mosi', 'logo_inicio_archivo') IS NULL THEN 0 ELSE 1 END"
-        );
-        return $r !== false && (bool) $r->fetchColumn();
+        return self::raiz() . '/' . self::SUBCARPETA . '/' . $idCliente;
     }
 
     /**
-     * @return array{codigo:int, cuerpo:array<string,mixed>}
+     * Ruta absoluta de un archivo del cliente, comprobando que de verdad cae
+     * dentro de su carpeta. Devuelve null si no existe o si se sale.
      */
-    private static function llamar(string $metodo, string $ruta, array $campos = [], ?array $archivo = null): array
+    private static function rutaSegura(int $idCliente, string $archivo): ?string
     {
-        $url = self::base() . $ruta;
-        $ch = curl_init();
-        if ($ch === false) {
-            throw new RuntimeException('No se pudo iniciar la llamada a medical-life.');
-        }
+        $carpeta = realpath(self::carpeta($idCliente));
+        if ($carpeta === false) return null;
 
-        $opciones = [
-            CURLOPT_URL => $url,
-            CURLOPT_RETURNTRANSFER => true,
-            CURLOPT_TIMEOUT => self::TIMEOUT_SEGUNDOS,
-            CURLOPT_CONNECTTIMEOUT => 5,
-            CURLOPT_FOLLOWLOCATION => false,
-            CURLOPT_HTTPHEADER => [
-                self::nombreCabecera() . ': ' . self::clave(),
-                'Accept: application/json',
-            ],
-        ];
+        $ruta = realpath($carpeta . DIRECTORY_SEPARATOR . $archivo);
+        if ($ruta === false || !is_file($ruta)) return null;
 
-        if ($metodo === 'POST') {
-            $opciones[CURLOPT_POST] = true;
-            if ($archivo !== null) {
-                $campos['archivo'] = new \CURLFile($archivo['ruta'], $archivo['tipo'], $archivo['nombre']);
-                $opciones[CURLOPT_POSTFIELDS] = $campos;
-            } else {
-                // http_build_query y no un array: con array suelto cURL manda
-                // multipart aunque no haya archivo, y la API lee $_POST igual,
-                // pero el form-urlencoded es lo que espera cualquier proxy.
-                $opciones[CURLOPT_POSTFIELDS] = http_build_query($campos);
-            }
-        }
-
-        curl_setopt_array($ch, $opciones);
-        $cuerpo = curl_exec($ch);
-        $codigo = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
-        $error = curl_error($ch);
-        curl_close($ch);
-
-        if ($cuerpo === false) {
-            throw new RuntimeException('No se pudo hablar con medical-life: ' . ($error !== '' ? $error : 'sin detalle'));
-        }
-        if (strlen((string) $cuerpo) > self::MAX_BYTES_RESPUESTA) {
-            throw new RuntimeException('medical-life devolvio una respuesta desproporcionada.');
-        }
-
-        $json = json_decode((string) $cuerpo, true);
-        if (!is_array($json)) {
-            // La API vieja contesta texto plano cuando algo revienta de verdad.
-            throw new RuntimeException('medical-life no devolvio JSON (HTTP ' . $codigo . ').');
-        }
-
-        return ['codigo' => $codigo, 'cuerpo' => $json];
+        // Segundo cinturon, por si un enlace simbolico apuntara fuera: la ruta
+        // resuelta tiene que seguir colgando de la carpeta del cliente.
+        $prefijo = rtrim($carpeta, DIRECTORY_SEPARATOR) . DIRECTORY_SEPARATOR;
+        return str_starts_with($ruta, $prefijo) ? $ruta : null;
     }
 
     /**
-     * Todos los archivos que el cliente tiene cargados, con su preview y con
-     * donde se usa cada uno.
+     * Todos los archivos que el cliente tiene cargados, con su URL y con donde
+     * se usa cada uno.
      *
      * @return list<array<string,mixed>>
      */
     public static function listar(int $idCliente): array
     {
-        $r = self::llamar('GET', '/usuariosWeb/logosClienteArchivos?id_cliente=' . $idCliente);
-        if (($r['cuerpo']['success'] ?? false) !== true) {
-            throw new RuntimeException((string) ($r['cuerpo']['mensaje'] ?? 'medical-life rechazo la consulta.'));
+        $carpeta = self::carpeta($idCliente);
+        if (!is_dir($carpeta)) {
+            // Un cliente al que nadie le ha subido nada todavia. No es un fallo.
+            return [];
         }
-        $archivos = $r['cuerpo']['archivos'] ?? [];
-        if (!is_array($archivos)) return [];
 
-        $limpios = [];
-        foreach ($archivos as $a) {
-            if (!is_array($a)) continue;
-            $nombre = self::archivoValido($a['archivo'] ?? null);
-            if ($nombre === null) continue;
-            $limpios[] = [
-                'archivo' => $nombre,
-                'url' => self::urlValida($a['url'] ?? null),
-                'tipo' => self::textoCorto($a['tipo'] ?? null, 10),
-                'bytes' => self::entero($a['bytes'] ?? null),
-                'modificado' => self::textoCorto($a['modificado'] ?? null, 40),
-                'usos' => self::usos($a['usos'] ?? null),
+        $enUso = self::enUso($idCliente);
+        $urlCarpeta = self::urlBase() . '/' . self::SUBCARPETA . '/' . $idCliente;
+
+        $archivos = [];
+        foreach (scandir($carpeta) ?: [] as $entrada) {
+            if ($entrada === '.' || $entrada === '..') continue;
+            $ruta = $carpeta . '/' . $entrada;
+            if (!is_file($ruta)) continue;
+
+            $ext = strtolower(pathinfo($entrada, PATHINFO_EXTENSION));
+            if (!in_array($ext, self::EXTENSIONES, true)) continue;
+
+            $fecha = @filemtime($ruta);
+            $archivos[] = [
+                'archivo' => $entrada,
+                'url' => $urlCarpeta . '/' . rawurlencode($entrada),
+                'tipo' => $ext,
+                'bytes' => (int) @filesize($ruta),
+                'modificado' => $fecha ? date('c', $fecha) : null,
+                'modificado_ts' => $fecha ?: 0,
+                'usos' => $enUso[$entrada] ?? [],
             ];
         }
-        return $limpios;
+
+        // El mas reciente primero: es casi siempre el que alguien viene a mirar.
+        usort($archivos, static function (array $a, array $b): int {
+            return $b['modificado_ts'] <=> $a['modificado_ts']
+                ?: strcmp((string) $b['archivo'], (string) $a['archivo']);
+        });
+
+        return $archivos;
     }
 
     /**
-     * Borra un archivo. Devuelve las ranuras del PDF que quedaron vacias, para
-     * que el panel pueda decirlo en lugar de que alguien lo descubra semanas
-     * despues en un informe sin encabezado.
+     * Que ranura del PDF ocupa cada archivo, para poder avisar antes de borrar.
      *
-     * @return list<string>
+     * @return array<string, list<string>>
+     */
+    private static function enUso(int $idCliente): array
+    {
+        $uso = [];
+        $apuntar = static function (?string $valor, string $etiqueta) use (&$uso): void {
+            $valor = trim((string) $valor);
+            if ($valor === '') return;
+            $base = basename(str_replace('\\', '/', $valor));
+            if ($base === '') return;
+            if (!in_array($etiqueta, $uso[$base] ?? [], true)) {
+                $uso[$base][] = $etiqueta;
+            }
+        };
+
+        $fila = self::filaLogos($idCliente);
+        if ($fila !== null) {
+            $apuntar($fila['logoI'] ?? null, 'Logo izquierdo del PDF');
+            $apuntar($fila['logoD'] ?? null, 'Logo derecho del PDF');
+            $apuntar($fila['firma'] ?? null, 'Firma del PDF');
+        }
+
+        // El SVG de la carpeta GANA sobre la columna: la API lo prioriza por
+        // convencion de nombre. Asi que lo que de verdad sale en el PDF puede
+        // no ser lo que dice la tabla, y hay que marcar los dos.
+        foreach (['izquierdo' => 'Logo izquierdo del PDF', 'derecho' => 'Logo derecho del PDF'] as $lado => $etiqueta) {
+            $svg = self::svgPorLado($idCliente, $lado);
+            if ($svg !== null) $apuntar($svg, $etiqueta);
+        }
+
+        return $uso;
+    }
+
+    /**
+     * El SVG que la API elegiria para un lado: prefijo del nombre delimitado
+     * por '_', '-' o '.', y gana el de fecha mas reciente.
+     *
+     * Esto replica _logoSvgPorLado() de usuariosWeb.php a proposito. Si aquella
+     * cambia, esta tiene que cambiar igual, o el panel dira que un archivo no
+     * se usa cuando si se usa.
+     */
+    private static function svgPorLado(int $idCliente, string $lado): ?string
+    {
+        $carpeta = self::carpeta($idCliente);
+        if (!is_dir($carpeta)) return null;
+
+        $lado = strtolower($lado);
+        $largo = strlen($lado);
+        $mejor = null;
+        $mejorFecha = -1;
+
+        foreach (scandir($carpeta) ?: [] as $entrada) {
+            if ($entrada === '.' || $entrada === '..') continue;
+            $nombre = strtolower($entrada);
+            if (!str_ends_with($nombre, '.svg')) continue;
+            if (!str_starts_with($nombre, $lado)) continue;
+
+            // Delimitado, para que 'derecho' no pegue con 'derechoXY'.
+            $siguiente = substr($nombre, $largo, 1);
+            if ($siguiente !== '_' && $siguiente !== '-' && $siguiente !== '.') continue;
+
+            $ruta = $carpeta . '/' . $entrada;
+            if (!is_file($ruta)) continue;
+
+            $fecha = (int) (@filemtime($ruta) ?: 0);
+            if ($fecha > $mejorFecha || ($fecha === $mejorFecha && $mejor !== null && strcmp($entrada, $mejor) > 0)) {
+                $mejorFecha = $fecha;
+                $mejor = $entrada;
+            }
+        }
+        return $mejor;
+    }
+
+    /** @return array<string,mixed>|null */
+    private static function filaLogos(int $idCliente): ?array
+    {
+        try {
+            $stmt = LegacyConnection::get()->prepare(
+                'SELECT logoI, logoD, firma FROM logosCliente WHERE id_Cliente = :id'
+            );
+            $stmt->execute(['id' => $idCliente]);
+            $fila = $stmt->fetch(PDO::FETCH_ASSOC);
+            return is_array($fila) ? $fila : null;
+        } catch (\Throwable $e) {
+            // Throwable y no PDOException: si la base legada no responde -- mal
+            // configurada, caida, o sin la tabla -- la galeria sigue siendo
+            // util. Lo unico que se pierde es poder decir en que ranura esta
+            // cada archivo, y eso no justifica tumbar el apartado entero.
+            // pero la galeria sigue siendo util: se listan sin marcar usos en
+            // lugar de tumbar el apartado entero.
+            error_log('[LogosCliente] No se pudo leer logosCliente: ' . $e->getMessage());
+            return null;
+        }
+    }
+
+    /**
+     * Borra un archivo y limpia las ranuras que lo apuntaran.
+     *
+     * @return list<string> las ranuras que quedaron vacias
      */
     public static function eliminar(int $idCliente, string $archivo): array
     {
-        $r = self::llamar('POST', '/usuariosWeb/logosClienteEliminar', [
-            'id_cliente' => (string) $idCliente,
-            'archivo' => $archivo,
-        ]);
-        if (($r['cuerpo']['success'] ?? false) !== true) {
-            throw new RuntimeException((string) ($r['cuerpo']['mensaje'] ?? 'No se pudo eliminar el logotipo.'));
+        $ruta = self::rutaSegura($idCliente, $archivo);
+        if ($ruta === null) {
+            // Ya no estaba. Para quien llamo el resultado es el mismo.
+            return [];
         }
-        return self::usos($r['cuerpo']['ranuras_limpiadas'] ?? null);
+        if (!@unlink($ruta)) {
+            throw new RuntimeException('No se pudo borrar el archivo. Revisa los permisos de la carpeta.');
+        }
+
+        $fila = self::filaLogos($idCliente);
+        if ($fila === null) return [];
+
+        $limpiadas = [];
+        $etiquetas = ['logoI' => 'Logo izquierdo del PDF', 'logoD' => 'Logo derecho del PDF', 'firma' => 'Firma del PDF'];
+        foreach ($etiquetas as $col => $etiqueta) {
+            $valor = trim((string) ($fila[$col] ?? ''));
+            if ($valor === '' || basename(str_replace('\\', '/', $valor)) !== $archivo) continue;
+            try {
+                // Dejarla apuntando a un archivo que ya no existe produce un PDF
+                // roto, que es peor y mas dificil de diagnosticar que uno vacio.
+                LegacyConnection::get()
+                    ->prepare("UPDATE logosCliente SET {$col} = NULL WHERE id_Cliente = :id")
+                    ->execute(['id' => $idCliente]);
+                $limpiadas[] = $etiqueta;
+            } catch (\Throwable $e) {
+                error_log('[LogosCliente] No se pudo limpiar ' . $col . ': ' . $e->getMessage());
+            }
+        }
+        return $limpiadas;
     }
 
     /**
-     * Sube un archivo a una de las tres ranuras del cliente.
+     * Guarda un archivo nuevo en la carpeta del cliente y lo deja como esa
+     * ranura del PDF.
      *
-     * No hay subida "suelta": el POST de medical-life siempre guarda en una
-     * ranura. Subir a 'izquierdo' deja el archivo en la carpeta Y lo pone como
-     * logo izquierdo del PDF, que es el comportamiento que ya tenia la cabina.
+     * Mismo nombre que genera la API -- <slot>_<timestamp>.<ext> -- porque de
+     * ese prefijo depende la prioridad del SVG sobre la columna.
      */
-    public static function subir(int $idCliente, string $slot, string $rutaTemporal, string $nombre, string $tipoMime): void
+    public static function subir(int $idCliente, string $slot, string $rutaTemporal): string
     {
-        $r = self::llamar('POST', '/usuariosWeb/logosCliente', [
-            'id_cliente' => (string) $idCliente,
-            'slot' => $slot,
-        ], [
-            'ruta' => $rutaTemporal,
-            'nombre' => $nombre,
-            'tipo' => $tipoMime,
-        ]);
-        if (($r['cuerpo']['success'] ?? false) !== true) {
-            throw new RuntimeException((string) ($r['cuerpo']['mensaje'] ?? 'medical-life rechazo el archivo.'));
+        if (!isset(self::SLOTS[$slot])) {
+            throw new RuntimeException('Ranura invalida.');
+        }
+        $ext = self::extensionReal($rutaTemporal);
+        if ($ext === null) {
+            throw new RuntimeException('Tipo de archivo no permitido (solo SVG, PNG o JPG).');
+        }
+
+        $carpeta = self::carpeta($idCliente);
+        if (!is_dir($carpeta) && !@mkdir($carpeta, 0775, true) && !is_dir($carpeta)) {
+            throw new RuntimeException('No se pudo crear la carpeta del cliente.');
+        }
+
+        $nombre = $slot . '_' . date('YmdHis') . '.' . $ext;
+        $destino = $carpeta . '/' . $nombre;
+        if (!@move_uploaded_file($rutaTemporal, $destino) && !@rename($rutaTemporal, $destino)) {
+            throw new RuntimeException('No se pudo guardar el archivo. Revisa los permisos de la carpeta.');
+        }
+        @chmod($destino, 0644);
+
+        // La ruta se guarda con el prefijo '../../../../' que usan los uploads
+        // antiguos desde bionline/Logos/, para que la API la resuelva igual que
+        // todo lo que ya estaba.
+        $rutaColumna = '../../../../' . self::SUBCARPETA . '/' . $idCliente . '/' . $nombre;
+        self::fijarRanura($idCliente, self::SLOTS[$slot], $rutaColumna);
+
+        return $nombre;
+    }
+
+    private static function fijarRanura(int $idCliente, string $columna, string $ruta): void
+    {
+        try {
+            $pdo = LegacyConnection::get();
+            $existe = $pdo->prepare('SELECT 1 FROM logosCliente WHERE id_Cliente = :id');
+            $existe->execute(['id' => $idCliente]);
+            if ($existe->fetchColumn()) {
+                $pdo->prepare("UPDATE logosCliente SET {$columna} = :ruta WHERE id_Cliente = :id")
+                    ->execute(['ruta' => $ruta, 'id' => $idCliente]);
+            } else {
+                $pdo->prepare("INSERT INTO logosCliente (id_Cliente, {$columna}) VALUES (:id, :ruta)")
+                    ->execute(['id' => $idCliente, 'ruta' => $ruta]);
+            }
+        } catch (\Throwable $e) {
+            // El archivo ya esta en la carpeta y, si es SVG, la API lo
+            // encontrara igual por el prefijo del nombre. Que no se haya podido
+            // escribir la columna no vuelve inutil la subida.
+            error_log('[LogosCliente] No se pudo fijar la ranura ' . $columna . ': ' . $e->getMessage());
         }
     }
 
-    /** @return list<string> */
-    private static function usos(mixed $v): array
+    /**
+     * Extension real por magic bytes, no por el Content-Type que mande el
+     * navegador. Rechaza el SVG que traiga algo ejecutable: esa imagen se va a
+     * servir desde nuestro propio dominio.
+     */
+    public static function extensionReal(string $ruta): ?string
     {
-        if (!is_array($v)) return [];
-        $out = [];
-        foreach ($v as $u) {
-            $t = self::textoCorto($u, 60);
-            if ($t !== null) $out[] = $t;
+        $fh = @fopen($ruta, 'rb');
+        if ($fh === false) return null;
+        $cabecera = (string) fread($fh, 512);
+        fclose($fh);
+
+        if (str_starts_with($cabecera, "\x89PNG\r\n\x1a\n")) return 'png';
+        if (str_starts_with($cabecera, "\xff\xd8\xff")) return 'jpg';
+        if (str_starts_with($cabecera, 'RIFF') && str_contains(substr($cabecera, 0, 16), 'WEBP')) return 'webp';
+
+        $muestra = ltrim($cabecera);
+        if (stripos($muestra, '<svg') === false && stripos($muestra, '<?xml') !== 0) return null;
+
+        $contenido = strtolower((string) @file_get_contents($ruta));
+        foreach (['<script', 'javascript:', '<foreignobject', ' onload=', ' onerror=', ' onclick=', ' onmouseover='] as $prohibido) {
+            if (str_contains($contenido, $prohibido)) return null;
         }
-        return $out;
+        return 'svg';
     }
 
-    private static function urlValida(mixed $v): ?string
+    /**
+     * Si telemedicina_mosi ya tiene la columna del logo de inicio.
+     *
+     * El despliegue es manual y por archivos sueltos: se puede subir este
+     * codigo antes que Schema.php. Consultar una columna que todavia no esta
+     * tumba la pantalla entera con un SQLSTATE en la cara, y eso ya paso.
+     */
+    public static function columnaInicioDisponible(PDO $pdo): bool
     {
-        if (!is_string($v)) return null;
-        $u = trim($v);
-        // Solo http(s): un 'javascript:' aqui acabaria en el src de una <img>
-        // del panel.
-        if (!preg_match('#^https?://#i', $u)) return null;
-        return strlen($u) > 600 ? null : $u;
-    }
-
-    private static function textoCorto(mixed $v, int $max): ?string
-    {
-        if (!is_string($v) && !is_int($v) && !is_float($v)) return null;
-        $s = preg_replace('/[\x00-\x1f\x7f]/u', '', trim((string) $v)) ?? '';
-        if ($s === '') return null;
-        return function_exists('mb_substr') ? mb_substr($s, 0, $max) : substr($s, 0, $max);
-    }
-
-    private static function entero(mixed $v): ?int
-    {
-        if (is_bool($v) || filter_var($v, FILTER_VALIDATE_INT) === false) return null;
-        return max(0, (int) $v);
+        $r = $pdo->query(
+            "SELECT CASE WHEN COL_LENGTH('vendingm.telemedicina_mosi', 'logo_inicio_archivo') IS NULL THEN 0 ELSE 1 END"
+        );
+        return $r !== false && (bool) $r->fetchColumn();
     }
 }

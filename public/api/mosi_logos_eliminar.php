@@ -4,8 +4,8 @@ declare(strict_types=1);
 /**
  * Borra un logotipo de la carpeta del cliente.
  *
- * Borra de verdad: el archivo desaparece de medical-life y lo pierden todos
- * los que lo usaran, no solo esta MOSI. El panel ya avisa de donde se usa
+ * Borra de verdad: el archivo desaparece del disco y lo pierden todos los que
+ * lo usaran, no solo esta MOSI. El panel ya avisa de donde se usa
  * antes de llegar aqui -- el listado trae 'usos' justo para eso -- y la
  * decision es de quien lo pulsa.
  *

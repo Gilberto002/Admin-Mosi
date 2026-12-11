@@ -5,9 +5,8 @@ declare(strict_types=1);
  * Los logotipos que tiene cargados el cliente de esta MOSI.
  *
  * El navegador manda el id_mosi, que es lo que la ficha tiene a mano; aqui se
- * traduce a id_cliente_externo y se le pregunta a medical-life. La clave de esa
- * API no baja al navegador: por eso esto es un intermediario y no un fetch
- * directo desde telemedicina.php.
+ * traduce a id_cliente_externo y se lee la carpeta de ese cliente dentro del
+ * sitio de medical-life, con el que el panel comparte disco.
  */
 
 require_once dirname(__DIR__, 2) . '/config/bootstrap.php';

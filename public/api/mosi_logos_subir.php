@@ -4,14 +4,16 @@ declare(strict_types=1);
 /**
  * Sube un logotipo nuevo a la carpeta del cliente de esta MOSI.
  *
- * Reenvia el archivo a medical-life, que es quien lo valida de verdad: tipo por
- * magic bytes, 2 MB de tope y rechazo de SVG con scripts. Aqui se cortan antes
- * los casos obvios para no gastar una llamada de red en algo que va a volver
- * rechazado igual.
+ * El archivo se guarda directo en la carpeta del cliente: el panel vive dentro
+ * del sitio de medical-life y comparte disco con el. Se valida el tipo por
+ * magic bytes -- no por el Content-Type que mande el navegador -- con 2 MB de
+ * tope, y se rechaza el SVG que traiga scripts o manejadores: esa imagen se va
+ * a servir despues desde nuestro propio dominio.
  *
- * El POST de medical-life siempre guarda en una ranura (izquierdo, derecho o
- * firma): no existe la subida suelta. Asi que subir tambien reasigna esa ranura
- * del PDF del cliente, y el panel lo dice antes.
+ * Siempre va a una ranura (izquierdo, derecho o firma), con el mismo nombre
+ * <slot>_<timestamp>.<ext> que genera la API: de ese prefijo depende que el
+ * SVG gane sobre la columna. Asi que subir tambien reasigna esa ranura del PDF
+ * del cliente, y el panel lo dice antes.
  */
 
 require_once dirname(__DIR__, 2) . '/config/bootstrap.php';
@@ -72,12 +74,9 @@ try {
         exit;
     }
 
-    $nombre = LogosCliente::archivoValido($archivo['name'] ?? null) ?? 'logo';
-    $tipo = (string) ($archivo['type'] ?? 'application/octet-stream');
+    $guardado = LogosCliente::subir($idCliente, $slot, (string) $archivo['tmp_name']);
 
-    LogosCliente::subir($idCliente, $slot, (string) $archivo['tmp_name'], $nombre, $tipo);
-
-    echo json_encode(['ok' => true, 'data' => ['slot' => $slot]], JSON_UNESCAPED_UNICODE);
+    echo json_encode(['ok' => true, 'data' => ['slot' => $slot, 'archivo' => $guardado]], JSON_UNESCAPED_UNICODE);
 } catch (Throwable $e) {
     http_response_code(502);
     echo json_encode(['ok' => false, 'error' => Security::publicError($e, 'mosi_logos_subir')], JSON_UNESCAPED_UNICODE);
