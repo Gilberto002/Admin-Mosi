@@ -152,6 +152,15 @@ IF COL_LENGTH('vendingm.telemedicina_mosi', 'ultima_sincronizacion') IS NULL
 IF COL_LENGTH('vendingm.telemedicina_mosi', 'device_owner') IS NULL
     ALTER TABLE vendingm.telemedicina_mosi ADD device_owner BIT NULL;
 
+-- Cual de los logotipos del cliente usa ESTA cabina en su pantalla de inicio.
+-- Se guarda el nombre del archivo, no la ruta: los archivos viven en la carpeta
+-- del cliente en medical-life (system/uploads/subrogados_logos/<id_cliente>/) y
+-- esa ruta no es asunto de esta base. Si el archivo se borra, la columna queda
+-- apuntando a algo que no existe y el panel lo muestra como "ya no esta", que es
+-- mas util que haberla limpiado en silencio.
+IF COL_LENGTH('vendingm.telemedicina_mosi', 'logo_inicio_archivo') IS NULL
+    ALTER TABLE vendingm.telemedicina_mosi ADD logo_inicio_archivo NVARCHAR(260) NULL;
+
 IF OBJECT_ID('vendingm.telemedicina_mosi_eventos', 'U') IS NULL
 BEGIN
     CREATE TABLE vendingm.telemedicina_mosi_eventos (

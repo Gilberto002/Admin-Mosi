@@ -196,6 +196,30 @@ $esAdmin = Auth::isAdmin() && !Auth::isUsuarioMaquinasDashboard();
         .diag-aviso.malo { border-left:3px solid var(--critico); }
         .diag-aviso.tibio { border-left:3px solid var(--ambar); }
         .diag-pie { margin-top:11px; color:var(--texto-tenue); font-size:10px; letter-spacing:.02em; }
+
+        /* Galeria de logotipos del cliente: lista a la izquierda, preview a la derecha. */
+        .logos { margin-top:4px; }
+        .logos-cabecera { display:flex; align-items:center; justify-content:space-between; gap:14px; flex-wrap:wrap; margin-bottom:12px; }
+        .logos-cabecera small { color:var(--texto-tenue); font-size:11px; line-height:1.5; max-width:60ch; }
+        .logos-cuerpo { display:grid; grid-template-columns:minmax(200px,260px) 1fr; gap:14px; align-items:start; }
+        @media (max-width:760px) { .logos-cuerpo { grid-template-columns:1fr; } }
+        .logos-lista { border:1px solid var(--linea-suave); border-radius:9px; overflow:hidden; max-height:320px; overflow-y:auto; }
+        .logos-item { display:block; width:100%; text-align:left; border:0; border-bottom:1px solid var(--linea-suave); background:transparent; color:inherit; padding:9px 11px; cursor:pointer; font:inherit; font-size:12px; }
+        .logos-item:last-child { border-bottom:0; }
+        .logos-item:hover, .logos-item:focus-visible { background:var(--bg); }
+        .logos-item[aria-selected="true"] { background:var(--bg); box-shadow:inset 3px 0 0 var(--petroleo); }
+        .logos-item strong { display:block; font-weight:600; overflow-wrap:anywhere; }
+        .logos-item small { display:block; color:var(--texto-tenue); font-size:10px; margin-top:2px; }
+        .logos-inicio { display:inline-block; width:7px; height:7px; border-radius:50%; background:var(--petroleo); margin-right:6px; vertical-align:middle; }
+        .logos-preview { border:1px solid var(--linea-suave); border-radius:9px; padding:14px; min-height:200px; display:flex; flex-direction:column; gap:12px; }
+        .logos-lienzo { flex:1; min-height:130px; display:flex; align-items:center; justify-content:center; border-radius:7px; padding:12px;
+            /* Tablero: un logo blanco sobre fondo blanco es invisible, y casi todos lo son. */
+            background-color:#fff; background-image:linear-gradient(45deg,#e9edf1 25%,transparent 25%,transparent 75%,#e9edf1 75%),linear-gradient(45deg,#e9edf1 25%,transparent 25%,transparent 75%,#e9edf1 75%); background-size:16px 16px; background-position:0 0,8px 8px; }
+        .logos-lienzo img { max-width:100%; max-height:180px; object-fit:contain; }
+        .logos-datos { font-size:11px; color:var(--texto-tenue); line-height:1.6; }
+        .logos-datos b { color:var(--texto); font-weight:600; }
+        .logos-acciones { display:flex; gap:8px; flex-wrap:wrap; }
+        .logos-vacio { color:var(--texto-tenue); font-size:12px; padding:18px 4px; }
         @media(max-width:1050px){.stats{grid-template-columns:repeat(2,1fr)}.stat:nth-child(4n){border-right:1px solid var(--linea-suave)}.stat:nth-child(2n){border-right:0}.stat:nth-child(n+5){border-bottom:1px solid var(--linea-suave)}.stat:nth-child(n+7){border-bottom:0}}
         @media(max-width:780px){.grid-mosi{grid-template-columns:1fr}}
         @media(max-width:700px){.stats{grid-template-columns:1fr}.stat,.stat:nth-child(2n),.stat:nth-child(4n),.stat:nth-child(n+7){border-right:0;border-bottom:1px solid var(--linea-suave)}.stat:last-child{border-bottom:0}.toolbar{grid-template-columns:1fr}.contador{justify-content:flex-start}.form-grid,.detalle-grid{grid-template-columns:1fr}.campo.completo{grid-column:auto}.detalle-hero{grid-template-columns:48px 1fr}.detalle-hero>.badge{grid-column:1/-1}.mosi-meta{grid-template-columns:1fr}.mosi-meta .dato,.mosi-meta .dato:first-child,.mosi-meta .dato:last-child{padding:9px 0;border-right:0;border-bottom:1px solid var(--linea-suave)}.mosi-meta .dato:last-child{border-bottom:0}}
@@ -752,6 +776,200 @@ async function diagPedir(serie) {
     }, 2000);
 }
 
+// ─── Logotipos del cliente ───────────────────────────────────────────────────
+//
+// Los archivos no son de este panel: viven en medical-life, en la carpeta del
+// cliente. Aqui solo se listan, se suben, se borran y se marca cual usa esta
+// cabina en su pantalla de inicio. Todo pasa por public/api/mosi_logos_*.php,
+// porque la clave de esa API no tiene nada que hacer en el navegador.
+
+let logosEstado = { idMosi: null, archivos: [], seleccion: null, inicio: null, cargando: false };
+
+function cajaLogos(m) {
+    return `<div class="logos" data-id-mosi="${Number(m.id_mosi) || 0}">
+        <div class="logos-cabecera">
+          <small>Los que tiene cargados <b>${escapeHtml(m.cliente_nombre || m.id_cliente_externo || 'el cliente')}</b>.
+          Se comparten con todas sus cabinas y con el encabezado del PDF de resultados.</small>
+          <button type="button" class="btn primario" id="logos-subir-btn"><i data-lucide="upload"></i>Subir</button>
+        </div>
+        <input type="file" id="logos-archivo" accept=".svg,.png,.jpg,.jpeg,image/svg+xml,image/png,image/jpeg" hidden>
+        <div id="logos-salida"><div class="logos-vacio">Cargando…</div></div>
+      </div>`;
+}
+
+function logosPintar(html) {
+    const salida = document.getElementById('logos-salida');
+    if (salida) { salida.innerHTML = html; window.mlRenderIcons?.(); }
+}
+
+function logosPeso(bytes) {
+    const n = Number(bytes);
+    if (!Number.isFinite(n) || n <= 0) return 'tamaño desconocido';
+    return n < 1024 ? `${n} B` : (n < 1048576 ? `${(n / 1024).toFixed(0)} KB` : `${(n / 1048576).toFixed(1)} MB`);
+}
+
+function logosFecha(iso) {
+    if (!iso) return 'sin fecha';
+    const d = new Date(iso);
+    return Number.isNaN(d.getTime()) ? 'sin fecha' : d.toLocaleString('es-MX', { dateStyle: 'medium', timeStyle: 'short' });
+}
+
+async function logosCargar(idMosi) {
+    logosEstado = { idMosi, archivos: [], seleccion: null, inicio: null, cargando: true };
+    logosPintar('<div class="logos-vacio">Cargando…</div>');
+    try {
+        const r = await fetch(`api/mosi_logos_listar.php?id_mosi=${encodeURIComponent(idMosi)}`);
+        const j = await r.json();
+        if (!j.ok) throw new Error(j.error || 'No se pudieron cargar los logotipos.');
+        if (logosEstado.idMosi !== idMosi) return;   // se cambio de ficha mientras tanto
+        if (j.data.sin_cliente) {
+            logosPintar('<div class="logos-vacio">Esta MOSI todavía no tiene cliente asignado, así que no hay carpeta de logotipos que mostrar.</div>');
+            return;
+        }
+        logosEstado.archivos = Array.isArray(j.data.archivos) ? j.data.archivos : [];
+        logosEstado.inicio = j.data.logo_inicio || null;
+        logosEstado.seleccion = logosEstado.inicio
+            || (logosEstado.archivos[0] ? logosEstado.archivos[0].archivo : null);
+        logosRender();
+    } catch (e) {
+        logosPintar(`<div class="diag-aviso malo">${escapeHtml(e.message || 'No se pudieron cargar los logotipos.')}</div>`);
+    } finally {
+        logosEstado.cargando = false;
+    }
+}
+
+function logosRender() {
+    const { archivos, seleccion, inicio } = logosEstado;
+    if (!archivos.length) {
+        logosPintar('<div class="logos-vacio">Este cliente no tiene ningún logotipo cargado. Usa <b>Subir</b> para agregar el primero.</div>');
+        return;
+    }
+
+    const lista = archivos.map(a => {
+        const esInicio = a.archivo === inicio;
+        const usos = (a.usos || []).join(' · ');
+        return `<button type="button" class="logos-item" role="option" data-archivo="${escapeHtml(a.archivo)}"
+                  aria-selected="${a.archivo === seleccion ? 'true' : 'false'}">
+            <strong>${esInicio ? '<span class="logos-inicio" title="Pantalla de inicio"></span>' : ''}${escapeHtml(a.archivo)}</strong>
+            <small>${escapeHtml((a.tipo || '?').toUpperCase())} · ${escapeHtml(logosPeso(a.bytes))}${usos ? ' · ' + escapeHtml(usos) : ''}</small>
+          </button>`;
+    }).join('');
+
+    const act = archivos.find(a => a.archivo === seleccion) || archivos[0];
+    const usos = (act.usos || []);
+    const esInicio = act.archivo === inicio;
+
+    const preview = `<div class="logos-preview">
+        <div class="logos-lienzo">${act.url
+            ? `<img src="${escapeHtml(act.url)}" alt="${escapeHtml(act.archivo)}" loading="lazy">`
+            : '<span class="logos-datos">Sin vista previa</span>'}</div>
+        <div class="logos-datos">
+          <b>${escapeHtml(act.archivo)}</b><br>
+          ${escapeHtml((act.tipo || '?').toUpperCase())} · ${escapeHtml(logosPeso(act.bytes))} · ${escapeHtml(logosFecha(act.modificado))}<br>
+          ${usos.length ? 'En uso: ' + escapeHtml(usos.join(' · ')) : 'No está asignado a ninguna ranura del PDF'}<br>
+          ${esInicio ? 'Pantalla de inicio de esta cabina: <b>sí</b> (pendiente de aplicar en el equipo)' : ''}
+        </div>
+        <div class="logos-acciones">
+          <button type="button" class="btn" id="logos-inicio-btn">${esInicio ? 'Quitar de la pantalla de inicio' : 'Usar en la pantalla de inicio'}</button>
+          <button type="button" class="btn" id="logos-eliminar-btn"><i data-lucide="trash-2"></i>Eliminar</button>
+        </div>
+      </div>`;
+
+    logosPintar(`<div class="logos-cuerpo"><div class="logos-lista" role="listbox">${lista}</div>${preview}</div>`);
+}
+
+async function logosFijarInicio() {
+    const { idMosi, seleccion, inicio } = logosEstado;
+    if (!idMosi || !seleccion) return;
+    const quitar = seleccion === inicio;
+
+    if (!quitar) {
+        // El panel gana sobre lo que alguien haya puesto a mano en la cabina.
+        // Se dice antes, porque desde aqui no hay forma de saber que hay puesto
+        // en el equipo ni de deshacerlo a distancia.
+        const seguir = confirm(
+            'Se va a cambiar el logotipo de la pantalla de inicio de esta cabina a:\n\n' +
+            seleccion + '\n\n' +
+            'Esto pisa el logotipo que alguien haya seleccionado a mano en el equipo. ¿Continuar?'
+        );
+        if (!seguir) return;
+    }
+
+    try {
+        const r = await fetch('api/mosi_logo_inicio.php', {
+            method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ id_mosi: idMosi, archivo: quitar ? null : seleccion }),
+        });
+        const j = await r.json();
+        if (!j.ok) throw new Error(j.error || 'No se pudo guardar la selección.');
+        logosEstado.inicio = j.data.logo_inicio || null;
+        logosRender();
+    } catch (e) {
+        alert(e.message || 'No se pudo guardar la selección.');
+    }
+}
+
+async function logosEliminar() {
+    const { idMosi, seleccion, archivos } = logosEstado;
+    if (!idMosi || !seleccion) return;
+    const act = archivos.find(a => a.archivo === seleccion);
+    const usos = act && act.usos ? act.usos : [];
+
+    let aviso = `Se va a borrar «${seleccion}» del servidor.\n\nEl archivo desaparece para TODAS las cabinas de este cliente, no solo para esta.`;
+    if (usos.length) {
+        aviso += `\n\nAhora mismo se usa en:\n  · ${usos.join('\n  · ')}\n\nEsa parte del PDF se quedará sin imagen hasta que se asigne otra.`;
+    }
+    if (!confirm(aviso + '\n\n¿Continuar?')) return;
+
+    try {
+        const r = await fetch('api/mosi_logos_eliminar.php', {
+            method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ id_mosi: idMosi, archivo: seleccion }),
+        });
+        const j = await r.json();
+        if (!j.ok) throw new Error(j.error || 'No se pudo eliminar el logotipo.');
+        const cabinas = Number(j.data.cabinas_sin_logo_inicio) || 0;
+        if (cabinas > 0) {
+            alert(`Eliminado. ${cabinas === 1 ? 'Una cabina se queda' : cabinas + ' cabinas se quedan'} sin logotipo de inicio.`);
+        }
+        await logosCargar(idMosi);
+    } catch (e) {
+        alert(e.message || 'No se pudo eliminar el logotipo.');
+    }
+}
+
+async function logosSubir(archivo) {
+    const idMosi = logosEstado.idMosi;
+    if (!idMosi || !archivo) return;
+    if (archivo.size > 2 * 1024 * 1024) { alert('El archivo debe pesar menos de 2 MB.'); return; }
+
+    // La subida de medical-life siempre guarda en una ranura: no existe la
+    // subida suelta. Hay que decir en cual, porque reasigna el PDF del cliente.
+    const respuesta = prompt(
+        'El servidor guarda cada logotipo en una ranura, y al subirlo pasa a ser ' +
+        'esa parte del PDF de resultados del cliente.\n\n' +
+        'Escribe la ranura:  izquierdo  ·  derecho  ·  firma',
+        'izquierdo'
+    );
+    if (respuesta === null) return;
+    const slot = respuesta.trim().toLowerCase();
+    if (!['izquierdo', 'derecho', 'firma'].includes(slot)) { alert('Ranura no válida.'); return; }
+
+    const cuerpo = new FormData();
+    cuerpo.append('id_mosi', String(idMosi));
+    cuerpo.append('slot', slot);
+    cuerpo.append('archivo', archivo);
+
+    try {
+        const r = await fetch('api/mosi_logos_subir.php', { method: 'POST', body: cuerpo });
+        const j = await r.json();
+        if (!j.ok) throw new Error(j.error || 'No se pudo subir el logotipo.');
+        await logosCargar(idMosi);
+    } catch (e) {
+        alert(e.message || 'No se pudo subir el logotipo.');
+    }
+}
+
 function renderDetalle(m) {
     const siNo = v => v === null || v === '' ? 'Sin reporte' : (Number(v) ? 'Sí' : 'No');
     const campos = pares => `<div class="detalle-grid">${pares
@@ -786,7 +1004,8 @@ function renderDetalle(m) {
                 ['Instalada por', m.instalador_nombre || 'No indicado'],
                 ['Fecha de instalación', m.fecha_instalacion || 'No indicada'],
                 ['Vendings enlazadas', String(m.maquinas.length)],
-            ]) + (m.notas ? `<div class="vinculos-detalle"><div class="dato"><small>Notas técnicas</small><span style="white-space:normal">${escapeHtml(m.notas)}</span></div></div>` : '') },
+            ]) + (m.notas ? `<div class="vinculos-detalle"><div class="dato"><small>Notas técnicas</small><span style="white-space:normal">${escapeHtml(m.notas)}</span></div></div>` : '')
+              + bloque('Logotipos del cliente', cajaLogos(m)) },
         { id: 'conexion', titulo: 'Conexión', cuerpo:
             campos([
                 ['Última conexión', tiempoConexion(m)],
@@ -848,6 +1067,28 @@ function renderDetalle(m) {
     diagDetener();
     const botonDiag = $('detalle').querySelector('#diag-pedir');
     if (botonDiag) botonDiag.addEventListener('click', () => diagPedir(m.numero_serie));
+
+    // Logotipos: un solo listener delegado en el contenedor, porque la lista y
+    // los botones se repintan enteros en cada cambio.
+    const cajaLogo = $('detalle').querySelector('.logos');
+    if (cajaLogo) {
+        const entrada = cajaLogo.querySelector('#logos-archivo');
+        cajaLogo.addEventListener('click', e => {
+            const item = e.target.closest('.logos-item');
+            if (item) { logosEstado.seleccion = item.dataset.archivo; logosRender(); return; }
+            if (e.target.closest('#logos-subir-btn')) { entrada?.click(); return; }
+            if (e.target.closest('#logos-inicio-btn')) { logosFijarInicio(); return; }
+            if (e.target.closest('#logos-eliminar-btn')) { logosEliminar(); return; }
+        });
+        entrada?.addEventListener('change', () => {
+            const archivo = entrada.files && entrada.files[0];
+            // El value se limpia para que elegir el mismo archivo dos veces
+            // seguidas vuelva a disparar 'change'.
+            entrada.value = '';
+            if (archivo) logosSubir(archivo);
+        });
+        logosCargar(Number(m.id_mosi) || 0);
+    }
 
     const panel = $('detalle').querySelector('.ficha-panel');
     $('detalle').querySelectorAll('.carpetas button').forEach(boton => {
