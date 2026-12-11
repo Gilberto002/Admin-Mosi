@@ -28,6 +28,19 @@ final class Schema
      */
     public const MINUTOS_ONLINE = 30;
 
+    /**
+     * Crea lo que falte del esquema de telemedicina.
+     *
+     * Empieza por una comprobacion: si ya esta todo, vuelve sin ejecutar nada,
+     * porque esto corre en cada peticion del tablero y el lote de CREATE/ALTER
+     * no es gratis.
+     *
+     * ESA LISTA TIENE QUE MENCIONAR TODAS LAS COLUMNAS QUE SE ANADEN ABAJO. Una
+     * columna que se ALTERa pero no se comprueba no se crea nunca en una base
+     * que ya existia: la comprobacion pasa, ensure() vuelve, y el ALTER no se
+     * llega a ejecutar. Lo unico que se ve despues es un "Invalid column name"
+     * en la cara del usuario, lejos de aqui y sin pista de por que.
+     */
     public static function ensure(PDO $pdo): void
     {
         $completo = (bool) $pdo->query(<<<'SQL'
@@ -46,8 +59,19 @@ SELECT CASE WHEN
     COL_LENGTH('vendingm.telemedicina_mosi', 'identificador_dispositivo') IS NOT NULL AND
     COL_LENGTH('vendingm.telemedicina_mosi', 'version_code') IS NOT NULL AND
     COL_LENGTH('vendingm.telemedicina_mosi', 'ultima_sincronizacion') IS NOT NULL AND
+    COL_LENGTH('vendingm.telemedicina_mosi', 'logo_inicio_archivo') IS NOT NULL AND
     COL_LENGTH('vendingm.telemedicina_mosi_eventos', 'request_id') IS NOT NULL AND
     COL_LENGTH('vendingm.telemedicina_mosi_eventos', 'sesion_id') IS NOT NULL AND
+    COL_LENGTH('vendingm.telemedicina_mosi', 'actualizacion_disponible') IS NOT NULL AND
+    COL_LENGTH('vendingm.telemedicina_mosi', 'cliente_nombre') IS NOT NULL AND
+    COL_LENGTH('vendingm.telemedicina_mosi', 'device_owner') IS NOT NULL AND
+    COL_LENGTH('vendingm.telemedicina_mosi', 'errores_recientes') IS NOT NULL AND
+    COL_LENGTH('vendingm.telemedicina_mosi', 'ethernet_conectado') IS NOT NULL AND
+    COL_LENGTH('vendingm.telemedicina_mosi', 'id_cliente_externo') IS NOT NULL AND
+    COL_LENGTH('vendingm.telemedicina_mosi', 'nombre_red') IS NOT NULL AND
+    COL_LENGTH('vendingm.telemedicina_mosi', 'ultima_medicion') IS NOT NULL AND
+    COL_LENGTH('vendingm.telemedicina_mosi', 'version_disponible') IS NOT NULL AND
+    COL_LENGTH('vendingm.telemedicina_mosi', 'wifi_conectado') IS NOT NULL AND
     COL_LENGTH('vendingm.telemedicina_mosi_eventos', 'tipo_evento') IS NOT NULL
 THEN 1 ELSE 0 END
 SQL)->fetchColumn();
@@ -151,6 +175,15 @@ IF COL_LENGTH('vendingm.telemedicina_mosi', 'ultima_sincronizacion') IS NULL
     ALTER TABLE vendingm.telemedicina_mosi ADD ultima_sincronizacion DATETIME2 NULL;
 IF COL_LENGTH('vendingm.telemedicina_mosi', 'device_owner') IS NULL
     ALTER TABLE vendingm.telemedicina_mosi ADD device_owner BIT NULL;
+
+-- Cual de los logotipos del cliente usa ESTA cabina en su pantalla de inicio.
+-- Se guarda el nombre del archivo, no la ruta: los archivos viven en la carpeta
+-- del cliente en medical-life (system/uploads/subrogados_logos/<id_cliente>/) y
+-- esa ruta no es asunto de esta base. Si el archivo se borra, la columna queda
+-- apuntando a algo que no existe y el panel lo muestra como "ya no esta", que es
+-- mas util que haberla limpiado en silencio.
+IF COL_LENGTH('vendingm.telemedicina_mosi', 'logo_inicio_archivo') IS NULL
+    ALTER TABLE vendingm.telemedicina_mosi ADD logo_inicio_archivo NVARCHAR(260) NULL;
 
 IF OBJECT_ID('vendingm.telemedicina_mosi_eventos', 'U') IS NULL
 BEGIN
