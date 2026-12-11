@@ -290,20 +290,8 @@ final class Reactivacion
      */
     public static function entregar(PDO $pdo, string $serie, array $dispositivo, ?string $ip): ?array
     {
-        $serieNormalizada = self::clave($serie);
-        if ($serieNormalizada === '') {
-            return null;
-        }
-
-        // La serie se resuelve a un id contra la ficha. Hace falta el id para
-        // saber que archivo mirar, y asi la serie nunca decide una ruta.
-        $stmt = $pdo->prepare(
-            "SELECT id_mosi, numero_serie FROM vendingm.telemedicina_mosi
-             WHERE UPPER(LTRIM(RTRIM(numero_serie))) = :serie AND estatus <> 'baja'"
-        );
-        $stmt->execute(['serie' => $serieNormalizada]);
-        $fila = $stmt->fetch(PDO::FETCH_ASSOC);
-        if (!$fila) {
+        $fila = self::resolver($pdo, $serie, $dispositivo);
+        if ($fila === null) {
             return null;
         }
         $idMosi = (int) $fila['id_mosi'];
@@ -333,7 +321,8 @@ final class Reactivacion
             'info',
             'REACTIVACION_ENTREGADA',
             sprintf(
-                'Se entrego un codigo de activacion a la cabina (dispositivo %s, IP %s).',
+                'Se entrego un codigo de activacion a la cabina, reconocida por %s (dispositivo %s, IP %s).',
+                (string) ($fila['origen'] ?? 'numero de serie'),
                 self::recorte($dispositivo['device_id'] ?? null, 40) ?: 'desconocido',
                 self::recorte($ip, 45) ?: 'desconocida'
             )
@@ -344,6 +333,86 @@ final class Reactivacion
             'numero_serie' => (string) $fila['numero_serie'],
             'expira_en' => $codigo['expira_en'],
         ];
+    }
+
+    /**
+     * Averigua de que cabina se trata, por los tres caminos que pueden quedar.
+     *
+     * El primero es el numero de serie, y es el que funciona casi siempre. Los
+     * otros dos existen por un caso real: una cabina reinstalada desde cero no
+     * sabe su propia serie -- no esta en el almacen cifrado, ni en las
+     * preferencias, ni queda respaldo -- y antes eso la dejaba fuera para
+     * siempre, por mucho que un administrador abriera la ventana desde el
+     * panel.
+     *
+     * Ninguno de los tres es una credencial, y no hacen falta que lo sean: lo
+     * que decide si se entrega algo es que exista una ventana abierta para esa
+     * cabina, que solo puede abrir un administrador confirmando serie y
+     * cliente. Esto solo responde a "quien pregunta".
+     *
+     * Regla dura: si un identificador apunta a mas de una cabina no se elige
+     * ninguna. El ANDROID_ID puede venir clonado en equipos con la misma
+     * imagen de fabrica, y entregar el codigo de la cabina equivocada seria
+     * peor que no entregar nada.
+     *
+     * Devuelve la fila de la ficha con una clave 'origen' que dice por donde se
+     * la reconocio, para que quede en la huella.
+     */
+    private static function resolver(PDO $pdo, string $serie, array $dispositivo): ?array
+    {
+        $serieNormalizada = self::clave($serie);
+        if ($serieNormalizada !== '') {
+            // La serie se resuelve a un id contra la ficha. Hace falta el id
+            // para saber que archivo mirar, y asi la serie nunca decide una
+            // ruta.
+            $stmt = $pdo->prepare(
+                "SELECT id_mosi, numero_serie FROM vendingm.telemedicina_mosi
+                 WHERE UPPER(LTRIM(RTRIM(numero_serie))) = :serie AND estatus <> 'baja'"
+            );
+            $stmt->execute(['serie' => $serieNormalizada]);
+            $fila = $stmt->fetch(PDO::FETCH_ASSOC);
+            if ($fila) {
+                $fila['origen'] = 'numero de serie';
+                return $fila;
+            }
+        }
+
+        // El identificador que la cabina genero al activarse. Sobrevive al
+        // borrado del token, que es el caso que trae aqui a casi todas.
+        $deviceId = self::recorte($dispositivo['device_id'] ?? null, 100);
+        if ($deviceId !== null && $deviceId !== '') {
+            $stmt = $pdo->prepare(
+                "SELECT id_mosi, numero_serie FROM vendingm.telemedicina_mosi
+                 WHERE identificador_dispositivo = :dev AND estatus <> 'baja'"
+            );
+            $stmt->execute(['dev' => $deviceId]);
+            $filas = $stmt->fetchAll(PDO::FETCH_ASSOC);
+            if (count($filas) === 1) {
+                $filas[0]['origen'] = 'identificador de dispositivo';
+                return $filas[0];
+            }
+        }
+
+        // El ANDROID_ID, que sobrevive incluso a reinstalar la app. Se busca en
+        // las activaciones pasadas, revocadas incluidas: lo que interesa no es
+        // si el token vale, sino que equipo fisico es.
+        $androidId = self::recorte($dispositivo['android_id'] ?? null, 100);
+        if ($androidId !== null && $androidId !== '') {
+            $stmt = $pdo->prepare(
+                "SELECT DISTINCT m.id_mosi, m.numero_serie
+                 FROM vendingm.telemedicina_mosi m
+                 INNER JOIN vendingm.telemedicina_mosi_api_tokens t ON t.id_mosi = m.id_mosi
+                 WHERE t.android_id = :aid AND m.estatus <> 'baja'"
+            );
+            $stmt->execute(['aid' => $androidId]);
+            $filas = $stmt->fetchAll(PDO::FETCH_ASSOC);
+            if (count($filas) === 1) {
+                $filas[0]['origen'] = 'Android ID de una activacion anterior';
+                return $filas[0];
+            }
+        }
+
+        return null;
     }
 
     /**

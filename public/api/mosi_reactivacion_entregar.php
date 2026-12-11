@@ -48,10 +48,23 @@ if (!is_array($body)) {
     exit;
 }
 
-$serie = isset($body['numero_serie']) && is_scalar($body['numero_serie'])
-    ? trim((string) $body['numero_serie'])
-    : '';
-if ($serie === '' || strlen($serie) > 100) {
+$texto = static function ($valor): string {
+    return is_scalar($valor) ? trim((string) $valor) : '';
+};
+
+$serie = $texto($body['numero_serie'] ?? null);
+$deviceId = $texto($body['device_id'] ?? null);
+$androidId = $texto($body['android_id'] ?? null);
+
+// Una cabina reinstalada desde cero no sabe su propia serie y pregunta con la
+// serie vacia. Eso ya no la descarta: el identificador del dispositivo tambien
+// sirve para reconocerla. Lo que si se descarta es una peticion que no trae
+// ninguna de las tres cosas, porque no hay nada que buscar.
+if ($serie === '' && $deviceId === '' && $androidId === '') {
+    echo json_encode($sinAutorizacion, JSON_UNESCAPED_UNICODE);
+    exit;
+}
+if (strlen($serie) > 100 || strlen($deviceId) > 100 || strlen($androidId) > 100) {
     echo json_encode($sinAutorizacion, JSON_UNESCAPED_UNICODE);
     exit;
 }
@@ -64,8 +77,8 @@ try {
         Connection::get(),
         $serie,
         [
-            'device_id' => $body['device_id'] ?? null,
-            'android_id' => $body['android_id'] ?? null,
+            'device_id' => $deviceId !== '' ? $deviceId : null,
+            'android_id' => $androidId !== '' ? $androidId : null,
         ],
         $ip !== '' ? $ip : null
     );
