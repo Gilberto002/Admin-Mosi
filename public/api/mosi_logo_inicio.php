@@ -5,10 +5,14 @@ declare(strict_types=1);
  * Fija cual de los logotipos del cliente usa ESTA cabina en su pantalla de
  * inicio. Mandar archivo = null quita la seleccion.
  *
- * Guardar aqui no cambia nada en la cabina todavia: solo deja escrito cual
- * debe ser. La cabina lo aplicara cuando se le mande, por el mismo canal de
- * ordenes que usa el diagnostico de red. Mientras tanto el panel muestra la
- * seleccion como "pendiente de aplicar", que es la verdad y no una promesa.
+ * Guardar aqui solo deja escrito cual debe ser. La cabina lo recoge en su
+ * siguiente sondeo -- hasta 30 segundos -- y lo aplica ella sola: la respuesta
+ * de mosi_orden_consultar.php lleva el nombre y la URL en cada vuelta, y la
+ * cabina compara con el que ya tiene puesto.
+ *
+ * Esa forma declarativa evita llevar aqui la cuenta de que cabina aplico que.
+ * Una cabina reinstalada o un equipo cambiado se corrigen solos en el
+ * siguiente sondeo, sin que nadie tenga que acordarse.
  *
  * El archivo tiene que existir hoy en la carpeta del cliente. Dejar guardado un
  * nombre que no esta solo produce una cabina con la pantalla en blanco y nadie

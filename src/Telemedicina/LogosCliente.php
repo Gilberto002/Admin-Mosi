@@ -392,6 +392,33 @@ final class LogosCliente
     }
 
     /**
+     * URL absoluta de un archivo del cliente, para la cabina.
+     *
+     * El panel se conforma con una ruta desde la raiz del dominio porque el
+     * navegador ya esta en el. La cabina no: necesita esquema y host. Si
+     * MEDICALLIFE_URL_BASE no esta puesta se deduce del propio servidor, que
+     * es el mismo que sirve las imagenes.
+     *
+     * Devuelve null si el archivo ya no esta en la carpeta: es mejor no
+     * mandar nada que mandar a la cabina a descargar un 404.
+     */
+    public static function urlAbsoluta(int $idCliente, string $archivo): ?string
+    {
+        if (self::rutaSegura($idCliente, $archivo) === null) return null;
+
+        $base = rtrim(trim((string) ($_ENV['MEDICALLIFE_URL_BASE'] ?? '')), '/');
+        if ($base === '') {
+            $host = (string) ($_SERVER['HTTP_HOST'] ?? '');
+            if ($host === '') return null;
+            $https = ($_SERVER['HTTPS'] ?? '') !== '' && ($_SERVER['HTTPS'] ?? '') !== 'off';
+            $base = ($https ? 'https://' : 'http://') . $host;
+        }
+        if (!preg_match('#^https?://#i', $base)) return null;
+
+        return $base . '/' . self::SUBCARPETA . '/' . $idCliente . '/' . rawurlencode($archivo);
+    }
+
+    /**
      * Si telemedicina_mosi ya tiene la columna del logo de inicio.
      *
      * El despliegue es manual y por archivos sueltos: se puede subir este

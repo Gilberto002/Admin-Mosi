@@ -23,6 +23,7 @@ require_once dirname(__DIR__, 2) . '/config/bootstrap.php';
 
 use App\Database\Connection;
 use App\Telemedicina\DiagnosticoRed;
+use App\Telemedicina\LogosCliente;
 use App\Telemedicina\MosiApi;
 
 header('Content-Type: application/json; charset=utf-8');
@@ -38,28 +39,77 @@ $body = json_decode((string) file_get_contents('php://input'), true);
 if (!is_array($body)) $body = [];
 $serie = DiagnosticoRed::serieValida($body['numero_serie'] ?? null);
 
-$sinOrden = ['ok' => true, 'data' => ['orden' => null]];
+/**
+ * Dos cosas distintas viajan en esta respuesta y conviene no confundirlas:
+ *
+ *  - 'orden' es imperativo y de un solo uso. Se entrega una vez y se consume.
+ *  - 'logo_inicio' es declarativo: dice cual DEBE ser el logo de la pantalla
+ *    de inicio, y va en cada respuesta. La cabina lo compara con el que ya
+ *    tiene y actua solo si cambio. Asi no hace falta llevar en el servidor la
+ *    cuenta de que cabina aplico que, ni que la cabina confirme nada: si se
+ *    reinstala la app o se cambia el equipo, el siguiente sondeo lo corrige
+ *    solo.
+ */
+$sinOrden = ['ok' => true, 'data' => ['orden' => null, 'logo_inicio' => null]];
 
 if ($serie === null) {
     echo json_encode($sinOrden, JSON_UNESCAPED_UNICODE);
     exit;
 }
 
+/**
+ * Que logotipo debe tener esta cabina en su pantalla de inicio, si es que se
+ * le marco alguno. Devuelve null cuando no hay seleccion, cuando la MOSI no
+ * tiene cliente, o cuando el archivo ya no esta en la carpeta.
+ *
+ * Todo lo que pueda fallar aqui se traga a proposito: esto es un extra del
+ * sondeo, y que la cabina no pueda preguntar por sus ordenes porque la
+ * consulta del logo tropezo seria desproporcionado.
+ *
+ * @return array{archivo:string, url:string}|null
+ */
+function logoInicioDe(PDO $pdo, int $idMosi): ?array
+{
+    try {
+        if (!LogosCliente::columnaInicioDisponible($pdo)) return null;
+
+        $stmt = $pdo->prepare(
+            'SELECT id_cliente_externo, logo_inicio_archivo FROM vendingm.telemedicina_mosi WHERE id_mosi = :id'
+        );
+        $stmt->execute(['id' => $idMosi]);
+        $fila = $stmt->fetch(PDO::FETCH_ASSOC);
+        if (!is_array($fila)) return null;
+
+        $archivo = LogosCliente::archivoValido($fila['logo_inicio_archivo'] ?? null);
+        $idCliente = LogosCliente::idClienteValido($fila['id_cliente_externo'] ?? null);
+        if ($archivo === null || $idCliente === null) return null;
+
+        $url = LogosCliente::urlAbsoluta($idCliente, $archivo);
+        return $url === null ? null : ['archivo' => $archivo, 'url' => $url];
+    } catch (Throwable $e) {
+        error_log('[mosi_orden_consultar] No se pudo resolver el logo de inicio: ' . $e->getMessage());
+        return null;
+    }
+}
+
 try {
-    $mosi = MosiApi::autenticarLigero(Connection::get(), $serie);
+    $pdo = Connection::get();
+    $mosi = MosiApi::autenticarLigero($pdo, $serie);
     if ($mosi === null) {
         // Token invalido o revocado. Se contesta 200 a proposito: ver cabecera.
         echo json_encode($sinOrden, JSON_UNESCAPED_UNICODE);
         exit;
     }
 
+    $logoInicio = logoInicioDe($pdo, (int) $mosi['id_mosi']);
+
     $orden = DiagnosticoRed::tomar($serie);
     if ($orden === null) {
-        echo json_encode($sinOrden, JSON_UNESCAPED_UNICODE);
+        echo json_encode(['ok' => true, 'data' => ['orden' => null, 'logo_inicio' => $logoInicio]], JSON_UNESCAPED_UNICODE);
         exit;
     }
 
-    echo json_encode(['ok' => true, 'data' => ['orden' => [
+    echo json_encode(['ok' => true, 'data' => ['logo_inicio' => $logoInicio, 'orden' => [
         'tipo' => 'diagnostico_red',
         'nonce' => (string) $orden['nonce'],
         'solicitado_en' => (int) $orden['solicitado_en'],

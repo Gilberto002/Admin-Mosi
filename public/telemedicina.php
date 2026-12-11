@@ -873,7 +873,7 @@ function logosRender() {
           <b>${escapeHtml(act.archivo)}</b><br>
           ${escapeHtml((act.tipo || '?').toUpperCase())} · ${escapeHtml(logosPeso(act.bytes))} · ${escapeHtml(logosFecha(act.modificado))}<br>
           ${usos.length ? 'En uso: ' + escapeHtml(usos.join(' · ')) : 'No está asignado a ninguna ranura del PDF'}<br>
-          ${esInicio ? 'Pantalla de inicio de esta cabina: <b>sí</b> (pendiente de aplicar en el equipo)' : ''}
+          ${esInicio ? 'Pantalla de inicio de esta cabina: <b>sí</b><br><small>La cabina lo aplica en menos de 30 s, si está encendida y con internet.</small>' : ''}
         </div>
         <div class="logos-acciones">
           <button type="button" class="btn" id="logos-inicio-btn"${migracionPendiente ? ' disabled' : ''}>${esInicio ? 'Quitar de la pantalla de inicio' : 'Usar en la pantalla de inicio'}</button>
@@ -896,7 +896,8 @@ async function logosFijarInicio() {
         const seguir = confirm(
             'Se va a cambiar el logotipo de la pantalla de inicio de esta cabina a:\n\n' +
             seleccion + '\n\n' +
-            'Esto pisa el logotipo que alguien haya seleccionado a mano en el equipo. ¿Continuar?'
+            'La cabina lo aplicará en menos de 30 segundos y pisará el logotipo que alguien ' +
+            'haya seleccionado a mano en el equipo. ¿Continuar?'
         );
         if (!seguir) return;
     }
