@@ -783,7 +783,7 @@ async function diagPedir(serie) {
 // cabina en su pantalla de inicio. Todo pasa por public/api/mosi_logos_*.php,
 // porque la clave de esa API no tiene nada que hacer en el navegador.
 
-let logosEstado = { idMosi: null, archivos: [], seleccion: null, inicio: null, cargando: false };
+let logosEstado = { idMosi: null, archivos: [], seleccion: null, inicio: null, cargando: false, migracionPendiente: false };
 
 function cajaLogos(m) {
     return `<div class="logos" data-id-mosi="${Number(m.id_mosi) || 0}">
@@ -815,13 +815,14 @@ function logosFecha(iso) {
 }
 
 async function logosCargar(idMosi) {
-    logosEstado = { idMosi, archivos: [], seleccion: null, inicio: null, cargando: true };
+    logosEstado = { idMosi, archivos: [], seleccion: null, inicio: null, cargando: true, migracionPendiente: false };
     logosPintar('<div class="logos-vacio">Cargando…</div>');
     try {
         const r = await fetch(`api/mosi_logos_listar.php?id_mosi=${encodeURIComponent(idMosi)}`);
         const j = await r.json();
         if (!j.ok) throw new Error(j.error || 'No se pudieron cargar los logotipos.');
         if (logosEstado.idMosi !== idMosi) return;   // se cambio de ficha mientras tanto
+        logosEstado.migracionPendiente = j.data.migracion_pendiente === true;
         if (j.data.sin_cliente) {
             logosPintar('<div class="logos-vacio">Esta MOSI todavía no tiene cliente asignado, así que no hay carpeta de logotipos que mostrar.</div>');
             return;
@@ -839,7 +840,12 @@ async function logosCargar(idMosi) {
 }
 
 function logosRender() {
-    const { archivos, seleccion, inicio } = logosEstado;
+    const { archivos, seleccion, inicio, migracionPendiente } = logosEstado;
+    // Si falta la columna se puede mirar y subir, pero no guardar cual va en el
+    // inicio. Decirlo es mejor que un boton que falla sin explicar por que.
+    const avisoMigracion = migracionPendiente
+        ? '<div class="diag-aviso tibio">La selección de pantalla de inicio no se puede guardar todavía: falta aplicar la migración de la base (sube <b>src/Telemedicina/Schema.php</b> y vuelve a abrir el tablero). Ver y subir logotipos sí funciona.</div>'
+        : '';
     if (!archivos.length) {
         logosPintar('<div class="logos-vacio">Este cliente no tiene ningún logotipo cargado. Usa <b>Subir</b> para agregar el primero.</div>');
         return;
@@ -870,12 +876,12 @@ function logosRender() {
           ${esInicio ? 'Pantalla de inicio de esta cabina: <b>sí</b> (pendiente de aplicar en el equipo)' : ''}
         </div>
         <div class="logos-acciones">
-          <button type="button" class="btn" id="logos-inicio-btn">${esInicio ? 'Quitar de la pantalla de inicio' : 'Usar en la pantalla de inicio'}</button>
+          <button type="button" class="btn" id="logos-inicio-btn"${migracionPendiente ? ' disabled' : ''}>${esInicio ? 'Quitar de la pantalla de inicio' : 'Usar en la pantalla de inicio'}</button>
           <button type="button" class="btn" id="logos-eliminar-btn"><i data-lucide="trash-2"></i>Eliminar</button>
         </div>
       </div>`;
 
-    logosPintar(`<div class="logos-cuerpo"><div class="logos-lista" role="listbox">${lista}</div>${preview}</div>`);
+    logosPintar(`${avisoMigracion}<div class="logos-cuerpo"><div class="logos-lista" role="listbox">${lista}</div>${preview}</div>`);
 }
 
 async function logosFijarInicio() {

@@ -56,16 +56,20 @@ try {
 
     // Las cabinas de ESE cliente que lo tuvieran como logo de inicio se quedan
     // sin seleccion, que es la verdad.
-    $limpiar = $pdo->prepare(
-        'UPDATE vendingm.telemedicina_mosi SET logo_inicio_archivo = NULL, fecha_actualizacion = SYSDATETIME()
-         WHERE id_cliente_externo = :cliente AND logo_inicio_archivo = :archivo'
-    );
-    $limpiar->execute(['cliente' => (string) $idCliente, 'archivo' => $archivo]);
+    $cabinas = 0;
+    if (LogosCliente::columnaInicioDisponible($pdo)) {
+        $limpiar = $pdo->prepare(
+            'UPDATE vendingm.telemedicina_mosi SET logo_inicio_archivo = NULL, fecha_actualizacion = SYSDATETIME()
+             WHERE id_cliente_externo = :cliente AND logo_inicio_archivo = :archivo'
+        );
+        $limpiar->execute(['cliente' => (string) $idCliente, 'archivo' => $archivo]);
+        $cabinas = $limpiar->rowCount();
+    }
 
     echo json_encode(['ok' => true, 'data' => [
         'archivo' => $archivo,
         'ranuras_limpiadas' => $ranuras,
-        'cabinas_sin_logo_inicio' => $limpiar->rowCount(),
+        'cabinas_sin_logo_inicio' => $cabinas,
     ]], JSON_UNESCAPED_UNICODE);
 } catch (Throwable $e) {
     http_response_code(502);

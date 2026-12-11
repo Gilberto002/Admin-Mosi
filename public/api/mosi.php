@@ -85,7 +85,6 @@ try {
                    (SELECT COUNT(*) FROM vendingm.telemedicina_mosi_api_tokens tk WHERE tk.id_mosi=t.id_mosi AND tk.revocado=0) AS tokens_activos,
                    (SELECT MAX(tk.ultimo_uso) FROM vendingm.telemedicina_mosi_api_tokens tk WHERE tk.id_mosi=t.id_mosi AND tk.revocado=0) AS ultimo_uso_token,
                    g.nombre AS grupo_nombre, g.clave AS grupo_clave,
-                   t.logo_inicio_archivo,
                    t.ultimo_rechazo_auth, t.rechazo_auth_motivo, t.rechazos_auth,
                    CASE WHEN t.ultimo_rechazo_auth IS NOT NULL
                              AND t.ultimo_rechazo_auth >= DATEADD(minute, -" . Schema::MINUTOS_ONLINE . ", SYSDATETIME())

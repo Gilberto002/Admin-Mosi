@@ -52,6 +52,15 @@ try {
     }
 
     $pdo = Connection::get();
+    if (!LogosCliente::columnaInicioDisponible($pdo)) {
+        http_response_code(409);
+        echo json_encode([
+            'ok' => false,
+            'error' => 'Falta aplicar la migracion: la columna logo_inicio_archivo no existe todavia. '
+                . 'Sube src/Telemedicina/Schema.php y vuelve a abrir el tablero.',
+        ], JSON_UNESCAPED_UNICODE);
+        exit;
+    }
 
     if ($archivo !== null) {
         $stmt = $pdo->prepare('SELECT id_cliente_externo FROM vendingm.telemedicina_mosi WHERE id_mosi = :id');

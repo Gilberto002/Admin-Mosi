@@ -90,6 +90,23 @@ final class LogosCliente
     }
 
     /**
+     * Si telemedicina_mosi ya tiene la columna del logo de inicio.
+     *
+     * Existe porque el despliegue es manual y por archivos sueltos: se puede
+     * subir este codigo antes que Schema.php, o subirlo todo y que nadie haya
+     * entrado aun al panel para que corra la migracion. Consultar una columna
+     * que todavia no esta tumba la pantalla entera con un SQLSTATE en la cara,
+     * y eso ya paso una vez. Preguntar primero cuesta una consulta trivial.
+     */
+    public static function columnaInicioDisponible(\PDO $pdo): bool
+    {
+        $r = $pdo->query(
+            "SELECT CASE WHEN COL_LENGTH('vendingm.telemedicina_mosi', 'logo_inicio_archivo') IS NULL THEN 0 ELSE 1 END"
+        );
+        return $r !== false && (bool) $r->fetchColumn();
+    }
+
+    /**
      * @return array{codigo:int, cuerpo:array<string,mixed>}
      */
     private static function llamar(string $metodo, string $ruta, array $campos = [], ?array $archivo = null): array

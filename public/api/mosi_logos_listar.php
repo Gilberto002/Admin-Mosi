@@ -29,9 +29,15 @@ try {
         exit;
     }
 
-    $stmt = Connection::get()->prepare(
-        'SELECT id_cliente_externo, cliente_nombre, logo_inicio_archivo
-         FROM vendingm.telemedicina_mosi WHERE id_mosi = :id'
+    $pdo = Connection::get();
+    // La columna puede no existir todavia: el despliegue es por archivos
+    // sueltos y la migracion corre cuando alguien entra al panel.
+    $hayColumna = LogosCliente::columnaInicioDisponible($pdo);
+
+    $stmt = $pdo->prepare(
+        'SELECT id_cliente_externo, cliente_nombre'
+        . ($hayColumna ? ', logo_inicio_archivo' : '')
+        . ' FROM vendingm.telemedicina_mosi WHERE id_mosi = :id'
     );
     $stmt->execute(['id' => (int) $idMosi]);
     $fila = $stmt->fetch(PDO::FETCH_ASSOC);
@@ -50,6 +56,7 @@ try {
             'cliente_nombre' => $fila['cliente_nombre'] ?? null,
             'archivos' => [],
             'logo_inicio' => null,
+            'migracion_pendiente' => !$hayColumna,
         ]], JSON_UNESCAPED_UNICODE);
         exit;
     }
@@ -59,7 +66,10 @@ try {
         'id_cliente' => $idCliente,
         'cliente_nombre' => $fila['cliente_nombre'] ?? null,
         'archivos' => LogosCliente::listar($idCliente),
-        'logo_inicio' => $fila['logo_inicio_archivo'] ?? null,
+        'logo_inicio' => $hayColumna ? ($fila['logo_inicio_archivo'] ?? null) : null,
+        // El panel lo dice en vez de mostrar "ninguno seleccionado", que seria
+        // mentira: no es que no haya seleccion, es que no se puede guardar aun.
+        'migracion_pendiente' => !$hayColumna,
     ]], JSON_UNESCAPED_UNICODE);
 } catch (Throwable $e) {
     http_response_code(502);
