@@ -178,9 +178,13 @@ final class Reactivacion
         // una ventana abierta sin dano -- caduca sola -- mientras que al reves
         // la cabina se quedaria sin token y sin permiso para pedir otro, que es
         // exactamente la averia que esto viene a arreglar.
+        // Sin el numero de serie a proposito. No se lee en ningun sitio -- la
+        // entrega lo saca de la ficha -- y escribirlo convertia este archivo en
+        // media llave: quien lo leyera sabria que cabina tiene ventana abierta
+        // y con que serie pedir el codigo. Lo unico que queda aqui es un id y
+        // unas fechas.
         self::escribir($idMosi, [
             'id_mosi' => $idMosi,
-            'serie' => (string) $fila['numero_serie'],
             'abierta' => time(),
             'expira' => time() + ($minutos * 60),
             'minutos' => $minutos,
