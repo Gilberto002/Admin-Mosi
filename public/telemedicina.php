@@ -174,6 +174,19 @@ $esAdmin = Auth::isAdmin() && !Auth::isUsuarioMaquinasDashboard();
         .ficha-panel .vinculos-detalle:first-child { margin-top:0; }
         .vinculo { display:grid; grid-template-columns:1fr auto auto; gap:10px; padding:11px 0; border-bottom:1px solid var(--linea-suave); color:inherit; text-decoration:none; align-items:center; }
         .vl-videos { display:flex; flex-wrap:wrap; gap:6px; margin-top:9px; }
+        .vl-aspa { margin-left:6px; border:0; background:none; color:inherit; font-size:14px; line-height:1; cursor:pointer; opacity:.55; padding:0 1px; }
+        .vl-aspa:hover { opacity:1; color:var(--rojo,#c0392b); }
+        .vl-guardados { margin-top:14px; padding-top:12px; border-top:1px solid var(--linea-suave); }
+        .vl-subcabecera { display:flex; align-items:center; justify-content:space-between; gap:10px; margin-bottom:8px; }
+        .vl-fila { display:flex; align-items:center; justify-content:space-between; gap:10px; padding:8px 0; border-bottom:1px solid var(--linea-suave); }
+        .vl-fila:last-of-type { border-bottom:0; }
+        .vl-fila.puesto .vl-nombre > span { color:var(--petroleo); font-weight:700; }
+        .vl-nombre { display:flex; flex-direction:column; gap:2px; min-width:0; }
+        .vl-nombre > span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+        .vl-nombre small { color:var(--texto-tenue); font-size:11.5px; }
+        .vl-botones { display:flex; gap:6px; flex:0 0 auto; }
+        .btn.vl-btn { padding:5px 9px; font-size:12px; }
+        .btn.vl-btn-malo:hover { color:var(--rojo,#c0392b); border-color:var(--rojo,#c0392b); }
         .vending-rol { display:flex; align-items:center; gap:6px; flex-wrap:wrap; justify-content:flex-end; }
         .vending-chip.rol-maestra { color:var(--petroleo); background:var(--petroleo-wash); border-color:transparent; font-weight:700; }
         .vending-chip.rol-esclava { color:var(--texto-tenue); background:var(--bg-elevada-2); border-color:transparent; }
@@ -1075,6 +1088,77 @@ const VL_SONDEO_MS = 5000;
 function cajaVideoLoop(m) {
     return `<div class="diag videoloop" data-id="${escapeHtml(String(m.id_mosi))}">
         <div id="vl-salida"></div>
+        <input type="file" id="vl-archivo" accept="video/*" hidden>
+      </div>`;
+}
+
+/** Megas, para que un numero de bytes se lea de un vistazo. */
+function vlPeso(bytes) {
+    const b = Number(bytes) || 0;
+    if (b < 1048576) return `${Math.max(1, Math.round(b / 1024))} KB`;
+    return `${(b / 1048576).toFixed(b < 10485760 ? 1 : 0)} MB`;
+}
+
+/**
+ * Los videos que hay guardados en el servidor para esta cabina.
+ *
+ * Lo guardado y lo que VideoLoop tiene puesto son dos listas distintas y se
+ * pintan aparte a proposito: confundirlas haria creer que borrar aqui lo quita
+ * de la pantalla, y no es asi -- aqui se borra la copia del servidor, y quitar
+ * lo que esta puesto es una orden que viaja hasta el equipo.
+ */
+function vlGuardados(v) {
+    const g = v.guardados || [];
+    const enVideoLoop = new Set((v.videos || []).map(x => x.nombre));
+    const filas = g.map(x => {
+        const puesto = x.nombre === v.reproduciendo;
+        const alla = enVideoLoop.has(x.nombre);
+        return `<div class="vl-fila${puesto ? ' puesto' : ''}">
+            <div class="vl-nombre">
+                <span>${escapeHtml(x.nombre)}</span>
+                <small>${escapeHtml(vlPeso(x.bytes))}${alla ? ' · ya está en VideoLoop' : ''}${puesto ? ' · es el que se está viendo' : ''}</small>
+            </div>
+            <div class="vl-botones">
+                <button type="button" class="btn vl-btn" data-vl-mandar="${escapeHtml(x.nombre)}"
+                        title="Mandárselo a VideoLoop"><i data-lucide="upload"></i>Mandar</button>
+                <button type="button" class="btn vl-btn" data-vl-bajar="${escapeHtml(x.nombre)}"
+                        title="Descargar una copia"><i data-lucide="download"></i></button>
+                <button type="button" class="btn vl-btn vl-btn-malo" data-vl-quitar="${escapeHtml(x.nombre)}"
+                        title="Borrar del servidor"><i data-lucide="trash-2"></i></button>
+            </div>
+         </div>`;
+    }).join('');
+
+    return `<div class="vl-guardados">
+        <div class="vl-subcabecera">
+            <strong>Videos guardados en el servidor</strong>
+            <button type="button" class="btn vl-btn" id="vl-subir"><i data-lucide="plus"></i>Subir un video</button>
+        </div>
+        ${filas || '<span class="serie">Todavía no hay ninguno. Súbelo aquí y luego mándaselo a VideoLoop.</span>'}
+        <div id="vl-progreso"></div>
+      </div>`;
+}
+
+/** Como va lo ultimo que se le encargo. */
+function vlOrden(v) {
+    const o = v.orden;
+    if (!o) return '';
+    const que = o.tipo === 'borrar_video'
+        ? `quitarle <b>${escapeHtml(o.nombre || '')}</b>`
+        : `ponerle <b>${escapeHtml(o.nombre || '')}</b>${o.modo === 'replace' ? ' (en lugar de los demás)' : ''}`;
+    const via = o.ejecutor === 'cabina' ? ' a través de la MOSI' : '';
+
+    if (!o.resultado) {
+        return `<div class="diag-espera"><span class="diag-giro"></span><div>
+            <strong>Encargado: ${que}${via}</strong>
+            <small>Lo recoge en su siguiente consulta. ${escapeHtml(vlHace(o.segundos))}.</small>
+         </div></div>`;
+    }
+    const clase = o.resultado.ok ? 'bueno' : 'malo';
+    const quien = o.resultado.quien === 'cabina' ? 'la MOSI' : 'VideoLoop';
+    return `<div class="diag-aviso ${clase}">
+        ${o.resultado.ok ? 'Hecho' : 'No se pudo'}: ${que}. Lo reportó ${escapeHtml(quien)}${
+            o.resultado.detalle ? ' — ' + escapeHtml(o.resultado.detalle) : ''}.
       </div>`;
 }
 
@@ -1111,8 +1195,13 @@ function vlRender() {
     // lo que se viene a ver; el enlace solo se mira cuando algo falla.
     let vivo = '';
     if (v.reportando) {
-        const lista = (v.videos || []).length
-            ? `<div class="vl-videos">${v.videos.map(x => `<span class="vending-chip${x.nombre === v.reproduciendo ? ' rol-maestra' : ''}">${escapeHtml(x.nombre)}</span>`).join('')}</div>`
+        // Lo que VideoLoop tiene cargado ahora mismo, cada uno con su aspa
+        // para quitarselo. El que se esta viendo va marcado.
+        const cuantos = (v.videos || []).length;
+        const lista = cuantos
+            ? `<div class="vl-videos">${v.videos.map(x => `<span class="vending-chip${x.nombre === v.reproduciendo ? ' rol-maestra' : ''}">${escapeHtml(x.nombre)}<button
+                    type="button" class="vl-aspa" title="Quitárselo a VideoLoop"
+                    data-vl-quitar-alla="${escapeHtml(x.nombre)}">×</button></span>`).join('')}</div>`
             : '<span class="serie">No tiene videos cargados.</span>';
         vivo = `<div class="react-detalle">
             <span><b>Reproduciendo:</b> ${v.reproduciendo ? escapeHtml(v.reproduciendo) : 'nada ahora mismo'}</span>
@@ -1122,6 +1211,11 @@ function vlRender() {
             <span>Reportó ${escapeHtml(vlHace(v.segundos_desde_reporte))}</span>
          </div>${lista}`;
     }
+
+    // Lo que hay guardado aqui y como va lo ultimo que se encargo. Se muestra
+    // siempre, tambien sin enlace: se puede dejar el video subido y mandarlo
+    // cuando el equipo este listo.
+    const extra = vlOrden(v) + vlGuardados(v);
 
     // Ventana abierta: se espera a que VideoLoop pregunte.
     if (v.enlazando) {
@@ -1136,7 +1230,7 @@ function vlRender() {
              </div></div>` + vivo +
             `<div class="react-acciones">
                 <button type="button" class="btn" id="vl-cancelar"><i data-lucide="x"></i>Cancelar enlace</button>
-             </div>`
+             </div>` + extra
         );
         return;
     }
@@ -1153,7 +1247,7 @@ function vlRender() {
          </div>` + (vivo ||
          `<div class="react-detalle">
             <span>${v.visto ? `Última vez que reportó: ${escapeHtml(vlHace(v.segundos_desde_reporte))}` : 'Nunca ha reportado.'}</span>
-         </div>`)
+         </div>`) + extra
     );
 }
 vlRender.transcurrido = 0;
@@ -1242,6 +1336,121 @@ async function vlCancelar() {
     } catch (e) {
         vlPintar(`<div class="diag-aviso malo">${escapeHtml(e.message || 'No se pudo cancelar')}</div>`);
     }
+}
+
+/**
+ * Sube el archivo elegido.
+ *
+ * Con XMLHttpRequest y no fetch porque hace falta la barra de progreso: son
+ * hasta 500 MB y una subida sin ningun indicio parece colgada, y alguien la
+ * cancelaria a medias.
+ */
+function vlSubirArchivo(archivo) {
+    const m = vlMosi;
+    if (!m || !archivo) return;
+    const MAX = 500 * 1024 * 1024;
+    const progreso = document.getElementById('vl-progreso');
+    const aviso = (clase, texto) => { if (progreso) progreso.innerHTML = `<div class="diag-aviso ${clase}">${escapeHtml(texto)}</div>`; };
+
+    if (archivo.size > MAX) {
+        aviso('malo', `Ese archivo pesa ${vlPeso(archivo.size)} y el límite son 500 MB.`);
+        return;
+    }
+
+    const datos = new FormData();
+    datos.append('id_mosi', String(Number(m.id_mosi) || 0));
+    datos.append('video', archivo, archivo.name);
+
+    const xhr = new XMLHttpRequest();
+    xhr.open('POST', 'api/videoloop_video_subir.php');
+    xhr.upload.addEventListener('progress', ev => {
+        if (!progreso || !ev.lengthComputable) return;
+        const pct = Math.round((ev.loaded / ev.total) * 100);
+        progreso.innerHTML = `<div class="diag-espera"><span class="diag-giro"></span><div>
+            <strong>Subiendo ${escapeHtml(archivo.name)}: ${pct}%</strong>
+            <small>${escapeHtml(vlPeso(ev.loaded))} de ${escapeHtml(vlPeso(ev.total))}. No cierres esta ficha.</small>
+         </div></div>`;
+        window.mlRenderIcons?.();
+    });
+    xhr.addEventListener('load', () => {
+        let j = {};
+        try { j = JSON.parse(xhr.responseText || '{}'); } catch (e) { /* respuesta no-JSON */ }
+        if (xhr.status >= 200 && xhr.status < 300 && j.ok) {
+            if (vlMosi && Number(vlMosi.id_mosi) === Number(m.id_mosi)) { vlMosi.videoloop = j.data; vlRender(); }
+            return;
+        }
+        aviso('malo', j.error || `No se pudo subir el video (HTTP ${xhr.status}).`);
+    });
+    xhr.addEventListener('error', () => aviso('malo', 'Se cortó la conexión durante la subida.'));
+    xhr.send(datos);
+}
+
+/** Pide al servidor algo sobre un video y repinta con lo que devuelva. */
+async function vlAccion(url, cuerpo, siFalla) {
+    const m = vlMosi;
+    if (!m) return;
+    try {
+        const r = await fetch(url, {
+            method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(Object.assign({ id_mosi: Number(m.id_mosi) || 0 }, cuerpo)),
+        });
+        const j = await r.json().catch(() => ({}));
+        if (!r.ok || !j.ok) throw new Error(j.error || siFalla);
+        if (vlMosi && Number(vlMosi.id_mosi) === Number(m.id_mosi)) { vlMosi.videoloop = j.data; vlRender(); }
+    } catch (e) {
+        const progreso = document.getElementById('vl-progreso');
+        if (progreso) progreso.innerHTML = `<div class="diag-aviso malo">${escapeHtml(e.message || siFalla)}</div>`;
+    }
+}
+
+/**
+ * Mandarle un video a VideoLoop.
+ *
+ * Dos caminos, y hay que elegir: VideoLoop se lo baja solo si tiene internet,
+ * o lo lleva la MOSI por la red local si no lo tiene. No se puede adivinar
+ * cual desde aqui, y mandarlo por los dos haria viajar el archivo dos veces.
+ */
+function vlMandar(nombre) {
+    const m = vlMosi;
+    if (!m) return;
+    const v = m.videoloop || {};
+    const reemplazar = confirm(
+        'Mandarle "' + nombre + '" a VideoLoop.\n\n' +
+        'Aceptar: dejarlo como único video, quitando los que ya tiene.\n' +
+        'Cancelar aquí y volver a intentarlo no cambia nada; para solo añadirlo, usa el aviso siguiente.\n\n' +
+        '¿Quitar los demás y dejar solo este?'
+    );
+    const porLaMosi = !v.reportando && confirm(
+        'Este VideoLoop no está reportando, así que puede que no tenga internet.\n\n' +
+        'Aceptar: que la MOSI se lo baje y se lo pase por la red local de la clínica.\n' +
+        'Cancelar: dejarlo encargado para que VideoLoop se lo baje él mismo cuando pueda.'
+    );
+    vlAccion('api/videoloop_orden_crear.php', {
+        tipo: 'cargar_video',
+        nombre: nombre,
+        modo: reemplazar ? 'replace' : 'add',
+        ejecutor: porLaMosi ? 'cabina' : 'videoloop',
+    }, 'No se pudo dejar la orden');
+}
+
+/** Quitarle a VideoLoop un video que tiene puesto. */
+function vlQuitarDeVideoLoop(nombre, esElQueSeVe, cuantos) {
+    let aviso = 'Quitarle "' + nombre + '" a VideoLoop.\n\n';
+    if (esElQueSeVe) aviso += 'Es el que se está viendo ahora mismo: la pantalla cambiará al siguiente.\n';
+    if (cuantos <= 1) aviso += 'Es el único que tiene: la pantalla se quedará en negro hasta que se le ponga otro.\n';
+    aviso += '\nEsto borra el archivo del equipo. ¿Continuar?';
+    if (!confirm(aviso)) return;
+    vlAccion('api/videoloop_orden_crear.php', { tipo: 'borrar_video', nombre: nombre }, 'No se pudo dejar la orden');
+}
+
+/** Borrar la copia del servidor. No toca lo que VideoLoop tenga puesto. */
+function vlBorrarDelServidor(nombre) {
+    if (!confirm(
+        'Borrar "' + nombre + '" del servidor.\n\n' +
+        'Solo se borra la copia de aquí. Si VideoLoop ya lo tiene cargado, lo sigue reproduciendo; ' +
+        'lo que se pierde es poder volver a mandárselo sin subirlo otra vez.\n\n¿Continuar?'
+    )) return;
+    vlAccion('api/videoloop_video_borrar.php', { nombre: nombre }, 'No se pudo borrar el video');
 }
 
 let logosEstado = { idMosi: null, archivos: [], seleccion: null, inicio: null, cargando: false, migracionPendiente: false };
@@ -1562,7 +1771,45 @@ function renderDetalle(m) {
         cajaVl.addEventListener('click', e => {
             if (e.target.closest('#vl-enlazar')) { vlEnlazar(); return; }
             if (e.target.closest('#vl-cancelar')) { vlCancelar(); return; }
+            if (e.target.closest('#vl-subir')) { cajaVl.querySelector('#vl-archivo')?.click(); return; }
+
+            const mandar = e.target.closest('[data-vl-mandar]');
+            if (mandar) { vlMandar(mandar.dataset.vlMandar); return; }
+
+            const bajar = e.target.closest('[data-vl-bajar]');
+            if (bajar) {
+                // El archivo no se sirve desde storage/, que esta denegado: sale
+                // por el endpoint, que comprueba quien lo pide.
+                window.open('api/videoloop_video_descargar.php?id_mosi='
+                    + encodeURIComponent(Number(m.id_mosi) || 0)
+                    + '&nombre=' + encodeURIComponent(bajar.dataset.vlBajar), '_blank');
+                return;
+            }
+
+            const quitar = e.target.closest('[data-vl-quitar]');
+            if (quitar) { vlBorrarDelServidor(quitar.dataset.vlQuitar); return; }
+
+            const quitarAlla = e.target.closest('[data-vl-quitar-alla]');
+            if (quitarAlla) {
+                const v = (vlMosi && vlMosi.videoloop) || {};
+                vlQuitarDeVideoLoop(
+                    quitarAlla.dataset.vlQuitarAlla,
+                    quitarAlla.dataset.vlQuitarAlla === v.reproduciendo,
+                    (v.videos || []).length
+                );
+                return;
+            }
         });
+        const entrada = cajaVl.querySelector('#vl-archivo');
+        if (entrada) {
+            entrada.addEventListener('change', () => {
+                const archivo = entrada.files && entrada.files[0];
+                // Se vacia para que elegir el mismo archivo otra vez vuelva a
+                // disparar el evento.
+                entrada.value = '';
+                if (archivo) vlSubirArchivo(archivo);
+            });
+        }
         vlIniciar(m);
     }
 

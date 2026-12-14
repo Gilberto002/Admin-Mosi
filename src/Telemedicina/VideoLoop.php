@@ -39,6 +39,15 @@ final class VideoLoop
     /** Largo de la clave que genera el panel. Lo que admite RemoteAuth es 4..32. */
     private const LARGO_CLAVE = 32;
 
+    /** Lo mas grande que se acepta subir. Ver la nota del PR sobre PHP. */
+    public const BYTES_MAXIMOS = 500 * 1024 * 1024;
+
+    /** Lo que VideoLoop sabe reproducir, copiado de su propia lista. */
+    private const EXTENSIONES = ['mp4', 'm4v', 'mkv', 'webm', 'mov', '3gp', 'ts', 'avi'];
+
+    /** Una orden sin recoger mas vieja que esto ya no le sirve a nadie. */
+    private const SEGUNDOS_ORDEN_VIGENTE = 86400;
+
     /**
      * El codigo que VideoLoop muestra en su pantalla: seis digitos.
      *
@@ -279,6 +288,13 @@ final class VideoLoop
                 'expira' => time() + (7 * 24 * 3600),
             ]);
 
+            // Y la huella, que es con lo que se reconocera a este VideoLoop
+            // cuando venga a por sus ordenes.
+            self::escribirJson(self::rutaClave($idMosi), [
+                'huella' => self::huella($clave),
+                'desde' => time(),
+            ]);
+
             self::registrar(
                 $pdo,
                 $idMosi,
@@ -359,7 +375,258 @@ final class VideoLoop
             'ip_local' => $vigente ? ($reporte['ip_local'] ?? null) : null,
             'version' => $vigente ? ($reporte['version'] ?? null) : null,
             'videos' => $vigente ? ($reporte['videos'] ?? []) : [],
+            // Lo que hay guardado aqui, listo para mandarselo, y como va lo
+            // ultimo que se le encargo.
+            'guardados' => self::videosGuardados($idMosi),
+            'orden' => self::ordenParaPanel($idMosi),
         ];
+    }
+
+    // ─────────────────────────────────────────────────────────────
+    //  Credencial de VideoLoop
+    // ─────────────────────────────────────────────────────────────
+
+    /**
+     * Huella de la clave con la que quedo enlazado cada VideoLoop.
+     *
+     * Esto si persiste, al contrario que la ventana. Hace falta porque a
+     * partir de ahora el panel le manda ordenes -- cargar y borrar videos --
+     * y una orden tiene que ir a quien debe: sin nada contra que comparar, el
+     * endpoint de ordenes le contaria a cualquiera que video tiene puesto esta
+     * cabina y aceptaria borrarselo.
+     *
+     * Se guarda la huella, nunca la clave. Si la carpeta se pierde en un
+     * despliegue, VideoLoop sigue reproduciendo y reportando; lo que deja de
+     * poder hacerse es mandarle ordenes, hasta volver a enlazarlo.
+     */
+    private static function rutaClave(int $idMosi): string
+    {
+        return self::directorio() . '/clave_' . $idMosi . '.json';
+    }
+
+    private static function huella(string $clave): string
+    {
+        return hash('sha256', 'videoloop|' . $clave);
+    }
+
+    /** Si esa clave es la del VideoLoop enlazado con esa cabina. */
+    public static function autenticar(int $idMosi, string $clave): bool
+    {
+        if ($clave === '') {
+            return false;
+        }
+        $datos = self::leerJson(self::rutaClave($idMosi));
+        $guardada = is_array($datos) ? (string) ($datos['huella'] ?? '') : '';
+        return $guardada !== '' && hash_equals($guardada, self::huella($clave));
+    }
+
+    // ─────────────────────────────────────────────────────────────
+    //  Videos guardados en el servidor
+    // ─────────────────────────────────────────────────────────────
+
+    private static function directorioVideos(int $idMosi): string
+    {
+        $dir = self::directorio() . '/videos/' . $idMosi;
+        if (!is_dir($dir) && !@mkdir($dir, 0775, true)) {
+            throw new RuntimeException('No se pudo preparar la carpeta de videos.');
+        }
+        return $dir;
+    }
+
+    /**
+     * Normaliza el nombre de un archivo subido.
+     *
+     * Mismo criterio que usa VideoLoop en safeName, para que lo que se acepte
+     * aqui sea exactamente lo que el va a poder guardar: si aqui pasara algo
+     * que alli se rechaza, la orden saldria y fallaria en el equipo, lejos de
+     * quien la mando.
+     */
+    public static function nombreSeguro(?string $crudo): ?string
+    {
+        $nombre = trim((string) $crudo);
+        // Nunca una ruta: solo el ultimo tramo, con los dos separadores.
+        $nombre = substr(strrchr(str_replace('\\', '/', $nombre), '/') ?: '/' . $nombre, 1);
+        $nombre = preg_replace('/[\x00-\x1f:*?"<>|\/]/u', '_', $nombre) ?? '';
+        $nombre = trim($nombre);
+        if ($nombre === '' || str_starts_with($nombre, '.') || mb_strlen($nombre) > 200) {
+            return null;
+        }
+        $extension = strtolower(pathinfo($nombre, PATHINFO_EXTENSION));
+        return in_array($extension, self::EXTENSIONES, true) ? $nombre : null;
+    }
+
+    /** Lo que hay guardado en el servidor para esa cabina. */
+    public static function videosGuardados(int $idMosi): array
+    {
+        try {
+            $dir = self::directorioVideos($idMosi);
+        } catch (\Throwable $e) {
+            return [];
+        }
+        $salida = [];
+        foreach (glob($dir . '/*') ?: [] as $ruta) {
+            if (!is_file($ruta)) {
+                continue;
+            }
+            $salida[] = [
+                'nombre' => basename($ruta),
+                'bytes' => (int) filesize($ruta),
+                'subido' => date('c', (int) filemtime($ruta)),
+            ];
+        }
+        usort($salida, static fn ($a, $b) => strcasecmp($a['nombre'], $b['nombre']));
+        return $salida;
+    }
+
+    /** Mueve el archivo recien subido a su sitio. Devuelve el nombre final. */
+    public static function guardarVideo(PDO $pdo, int $idMosi, string $temporal, string $nombreCrudo): string
+    {
+        $nombre = self::nombreSeguro($nombreCrudo);
+        if ($nombre === null) {
+            throw new RuntimeException('Ese nombre de archivo no sirve, o no es un video que VideoLoop sepa poner.');
+        }
+        $destino = self::directorioVideos($idMosi) . '/' . $nombre;
+        if (!@move_uploaded_file($temporal, $destino) && !@rename($temporal, $destino)) {
+            throw new RuntimeException('No se pudo guardar el video en el servidor.');
+        }
+        self::registrar($pdo, $idMosi, 'info', 'videoloop_video_subido', sprintf('Se subio el video %s al servidor.', $nombre));
+        return $nombre;
+    }
+
+    /** La ruta en disco de un video guardado, o null si no existe. */
+    public static function rutaVideo(int $idMosi, string $nombreCrudo): ?string
+    {
+        $nombre = self::nombreSeguro($nombreCrudo);
+        if ($nombre === null) {
+            return null;
+        }
+        $ruta = self::directorioVideos($idMosi) . '/' . $nombre;
+        return is_file($ruta) ? $ruta : null;
+    }
+
+    public static function borrarVideoGuardado(int $idMosi, string $nombreCrudo): bool
+    {
+        $ruta = self::rutaVideo($idMosi, $nombreCrudo);
+        return $ruta !== null && @unlink($ruta);
+    }
+
+    // ─────────────────────────────────────────────────────────────
+    //  Ordenes para VideoLoop
+    // ─────────────────────────────────────────────────────────────
+
+    private static function rutaOrden(int $idMosi): string
+    {
+        return self::directorio() . '/orden_' . $idMosi . '.json';
+    }
+
+    /**
+     * Deja una orden para VideoLoop. Solo cabe una a la vez.
+     *
+     * Una sola a proposito: son operaciones lentas -- descargar cientos de
+     * megas por la red de una clinica -- y encolarlas invitaria a mandar tres
+     * seguidas y no saber en cual se quedo. Mandar otra pisa la anterior, que
+     * es lo que una persona espera cuando se equivoca y lo vuelve a intentar.
+     */
+    public static function encargar(PDO $pdo, int $idMosi, string $tipo, array $datos = []): array
+    {
+        if (!in_array($tipo, ['cargar_video', 'borrar_video'], true)) {
+            throw new RuntimeException('Esa orden no existe.');
+        }
+        $ejecutor = ($datos['ejecutor'] ?? 'videoloop') === 'cabina' ? 'cabina' : 'videoloop';
+        if ($ejecutor === 'cabina' && $tipo !== 'cargar_video') {
+            // La cabina solo sirve de puente para llevarle un archivo. Borrar
+            // se lo pide el panel a VideoLoop directamente: hacerlo por el
+            // puente no ahorra nada y anade un sitio donde equivocarse.
+            throw new RuntimeException('La cabina solo puede llevarle un video, no borrarlo.');
+        }
+        $orden = [
+            'tipo' => $tipo,
+            'ejecutor' => $ejecutor,
+            'nonce' => bin2hex(random_bytes(8)),
+            'creada' => time(),
+            'nombre' => self::nombreSeguro($datos['nombre'] ?? null),
+            'modo' => ($datos['modo'] ?? 'add') === 'replace' ? 'replace' : 'add',
+            'resultado' => null,
+        ];
+        if ($orden['nombre'] === null) {
+            throw new RuntimeException('Hace falta decir de que video se trata.');
+        }
+        if ($tipo === 'cargar_video' && self::rutaVideo($idMosi, $orden['nombre']) === null) {
+            throw new RuntimeException('Ese video no esta guardado en el servidor.');
+        }
+        self::escribirJson(self::rutaOrden($idMosi), $orden);
+        self::registrar(
+            $pdo,
+            $idMosi,
+            'info',
+            'videoloop_orden',
+            sprintf('Se encargo a VideoLoop: %s %s.', $tipo, $orden['nombre'])
+        );
+        return self::estado($idMosi);
+    }
+
+    /** Como va lo ultimo que se encargo, para pintarlo en la ficha. */
+    private static function ordenParaPanel(int $idMosi): ?array
+    {
+        $orden = self::leerJson(self::rutaOrden($idMosi));
+        if (!is_array($orden) || !isset($orden['tipo'])) {
+            return null;
+        }
+        return [
+            'tipo' => $orden['tipo'],
+            'ejecutor' => $orden['ejecutor'] ?? 'videoloop',
+            'nombre' => $orden['nombre'] ?? null,
+            'modo' => $orden['modo'] ?? null,
+            'creada' => isset($orden['creada']) ? date('c', (int) $orden['creada']) : null,
+            'segundos' => isset($orden['creada']) ? max(0, time() - (int) $orden['creada']) : null,
+            'resultado' => $orden['resultado'] ?? null,
+        ];
+    }
+
+    /**
+     * La orden pendiente para quien pregunta. Null si no hay, o si la que hay
+     * es para el otro.
+     *
+     * Una orden la ejecuta VideoLoop por su cuenta, o la cabina haciendo de
+     * puente por la red local cuando ese VideoLoop no tiene internet. Quien
+     * pregunta dice quien es, y solo se le entrega lo suyo: si se entregara a
+     * los dos, el mismo archivo viajaria dos veces y el segundo en terminar
+     * pisaria el resultado del primero.
+     */
+    public static function ordenPendiente(int $idMosi, string $ejecutor = 'videoloop'): ?array
+    {
+        $orden = self::leerJson(self::rutaOrden($idMosi));
+        if (!is_array($orden) || !isset($orden['nonce'], $orden['creada'])) {
+            return null;
+        }
+        if ($orden['resultado'] !== null) {
+            return null;
+        }
+        if (($orden['ejecutor'] ?? 'videoloop') !== $ejecutor) {
+            return null;
+        }
+        if (time() - (int) $orden['creada'] > self::SEGUNDOS_ORDEN_VIGENTE) {
+            @unlink(self::rutaOrden($idMosi));
+            return null;
+        }
+        return $orden;
+    }
+
+    /**
+     * Quien la ejecuto dice como fue.
+     *
+     * Se comprueba el nonce: si la orden ya se sustituyo por otra, lo que
+     * llega es el final de una tarea que ya no interesa y escribirlo borraria
+     * el estado de la que si.
+     */
+    public static function resolverOrden(int $idMosi, string $nonce, bool $ok, ?string $detalle, ?string $quien): void
+    {
+        $orden = self::leerJson(self::rutaOrden($idMosi));
+        if (!is_array($orden) || !hash_equals((string) ($orden['nonce'] ?? ''), $nonce)) {
+            return;
+        }
+        $orden['resultado'] = ['ok' => $ok, 'detalle' => self::recorte($detalle, 200), 'quien' => self::recorte($quien, 40), 'instante' => time()];
+        self::escribirJson(self::rutaOrden($idMosi), $orden);
     }
 
     /** Huella en la tabla de eventos, que ya existia. */
