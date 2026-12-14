@@ -73,6 +73,45 @@ final class VideoLoop
         return self::directorio() . '/estado_' . $idMosi . '.json';
     }
 
+    /**
+     * Donde espera la clave nueva a que la cabina pase a recogerla.
+     *
+     * La cabina controla a VideoLoop por la red local con esa misma clave. Si
+     * el panel se la cambia a VideoLoop y no se la dice a la cabina, la cabina
+     * se queda fuera: sus ordenes pasan a dar 401 y ni siquiera lo encuentra al
+     * buscarlo, porque la busqueda va por la huella de la clave. El silencio
+     * durante las mediciones dejaria de funcionar sin que nadie supiera por que.
+     */
+    private static function rutaClaveCabina(int $idMosi): string
+    {
+        return self::directorio() . '/clave_cabina_' . $idMosi . '.json';
+    }
+
+    /**
+     * La clave que la cabina todavia no ha recogido, si la hay.
+     *
+     * Se borra al entregarla: es un recado de un solo uso. Si la cabina estaba
+     * apagada cuando se enlazo VideoLoop, el recado la espera; si nadie pasa a
+     * recogerlo en una semana, caduca y se tira, porque para entonces esa
+     * cabina tiene un problema mas gordo que este.
+     */
+    public static function tomarClaveParaCabina(int $idMosi): ?string
+    {
+        $ruta = self::rutaClaveCabina($idMosi);
+        $datos = self::leerJson($ruta);
+        if ($datos === null || !isset($datos['clave'], $datos['expira'])) {
+            if (is_file($ruta)) {
+                @unlink($ruta);
+            }
+            return null;
+        }
+        @unlink($ruta);
+        if ((int) $datos['expira'] <= time()) {
+            return null;
+        }
+        return (string) $datos['clave'];
+    }
+
     private static function leerJson(string $ruta): ?array
     {
         if (!is_file($ruta)) {
@@ -232,6 +271,13 @@ final class VideoLoop
             $ventana['dispositivo'] = self::recorte($dispositivo['device_id'] ?? null, 100);
             $ventana['huella_clave'] = substr(hash('sha256', $clave), 0, 16);
             self::escribirJson(self::rutaVentana($idMosi), $ventana);
+
+            // Y se le deja el recado a la cabina, que necesita la misma clave
+            // para seguir mandandole ordenes por la red local.
+            self::escribirJson(self::rutaClaveCabina($idMosi), [
+                'clave' => $clave,
+                'expira' => time() + (7 * 24 * 3600),
+            ]);
 
             self::registrar(
                 $pdo,

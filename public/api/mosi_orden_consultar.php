@@ -25,6 +25,7 @@ use App\Database\Connection;
 use App\Telemedicina\DiagnosticoRed;
 use App\Telemedicina\LogosCliente;
 use App\Telemedicina\MosiApi;
+use App\Telemedicina\VideoLoop;
 
 header('Content-Type: application/json; charset=utf-8');
 header('Cache-Control: no-store');
@@ -50,7 +51,7 @@ $serie = DiagnosticoRed::serieValida($body['numero_serie'] ?? null);
  *    reinstala la app o se cambia el equipo, el siguiente sondeo lo corrige
  *    solo.
  */
-$sinOrden = ['ok' => true, 'data' => ['orden' => null, 'logo_inicio' => null]];
+$sinOrden = ['ok' => true, 'data' => ['orden' => null, 'logo_inicio' => null, 'videoloop_clave' => null]];
 
 if ($serie === null) {
     echo json_encode($sinOrden, JSON_UNESCAPED_UNICODE);
@@ -103,13 +104,25 @@ try {
 
     $logoInicio = logoInicioDe($pdo, (int) $mosi['id_mosi']);
 
+    // Si el panel acaba de enlazar un VideoLoop, aqui viaja su clave nueva.
+    // Es un recado de un solo uso: se entrega una vez y desaparece. La cabina
+    // la necesita para seguir controlandolo por la red local -- sin ella, ni
+    // sus ordenes pasan ni lo encuentra al buscarlo.
+    $videoloopClave = null;
+    try {
+        $videoloopClave = VideoLoop::tomarClaveParaCabina((int) $mosi['id_mosi']);
+    } catch (Throwable $e) {
+        // Un extra del sondeo. Que tropiece no puede dejar a la cabina sin
+        // poder preguntar por sus ordenes.
+    }
+
     $orden = DiagnosticoRed::tomar($serie);
     if ($orden === null) {
-        echo json_encode(['ok' => true, 'data' => ['orden' => null, 'logo_inicio' => $logoInicio]], JSON_UNESCAPED_UNICODE);
+        echo json_encode(['ok' => true, 'data' => ['orden' => null, 'logo_inicio' => $logoInicio, 'videoloop_clave' => $videoloopClave]], JSON_UNESCAPED_UNICODE);
         exit;
     }
 
-    echo json_encode(['ok' => true, 'data' => ['logo_inicio' => $logoInicio, 'orden' => [
+    echo json_encode(['ok' => true, 'data' => ['logo_inicio' => $logoInicio, 'videoloop_clave' => $videoloopClave, 'orden' => [
         'tipo' => 'diagnostico_red',
         'nonce' => (string) $orden['nonce'],
         'solicitado_en' => (int) $orden['solicitado_en'],
