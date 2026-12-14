@@ -173,6 +173,7 @@ $esAdmin = Auth::isAdmin() && !Auth::isUsuarioMaquinasDashboard();
         .ficha-panel .detalle-grid { margin-top:0; }
         .ficha-panel .vinculos-detalle:first-child { margin-top:0; }
         .vinculo { display:grid; grid-template-columns:1fr auto auto; gap:10px; padding:11px 0; border-bottom:1px solid var(--linea-suave); color:inherit; text-decoration:none; align-items:center; }
+        .vl-videos { display:flex; flex-wrap:wrap; gap:6px; margin-top:9px; }
         .vending-rol { display:flex; align-items:center; gap:6px; flex-wrap:wrap; justify-content:flex-end; }
         .vending-chip.rol-maestra { color:var(--petroleo); background:var(--petroleo-wash); border-color:transparent; font-weight:700; }
         .vending-chip.rol-esclava { color:var(--texto-tenue); background:var(--bg-elevada-2); border-color:transparent; }
@@ -1054,6 +1055,195 @@ async function reactCancelar() {
     }
 }
 
+// ══════════════════════════════════════════════════════════════════
+//  VIDEOLOOP
+//
+//  VideoLoop es la app de la pantalla secundaria. Hasta ahora se
+//  generaba su clave de seis digitos al instalarse, alguien la leia de
+//  su pantalla y la tecleaba en la cabina; desde aqui no se sabia que
+//  VideoLoop iba con que cabina ni que estaba poniendo.
+//
+//  Ahora el panel abre una ventana de enlace contra ese codigo, y
+//  cuando VideoLoop pregunta recibe su cabina y una clave nueva hecha
+//  aqui. A partir de ese momento reporta que esta reproduciendo.
+// ══════════════════════════════════════════════════════════════════
+let vlMosi = null;
+let vlTimer = null;    // el reloj que descuenta la ventana
+let vlSondeo = null;   // el que pregunta al servidor
+const VL_SONDEO_MS = 5000;
+
+function cajaVideoLoop(m) {
+    return `<div class="diag videoloop" data-id="${escapeHtml(String(m.id_mosi))}">
+        <div id="vl-salida"></div>
+      </div>`;
+}
+
+function vlPintar(html) {
+    const salida = document.getElementById('vl-salida');
+    if (salida) { salida.innerHTML = html; window.mlRenderIcons?.(); }
+}
+
+function vlReloj(segundos) {
+    const s = Math.max(0, Math.floor(segundos));
+    return s >= 60 ? `${Math.floor(s / 60)} min ${String(s % 60).padStart(2, '0')} s` : `${s} s`;
+}
+
+function vlHace(segundos) {
+    const s = Math.max(0, Number(segundos) || 0);
+    if (s < 60) return 'hace menos de 1 min';
+    if (s < 3600) return `hace ${Math.floor(s / 60)} min`;
+    return `hace ${Math.floor(s / 3600)} h`;
+}
+
+function vlRender() {
+    const m = vlMosi;
+    if (!m) return;
+    const v = m.videoloop || {};
+
+    if (v.escribible === false) {
+        vlPintar(`<div class="diag-aviso tibio">El servidor no puede escribir en
+            <code>storage/videoloop/</code> ni en el temporal del sistema. Es un problema de permisos
+            del despliegue.</div>`);
+        return;
+    }
+
+    // Lo que esta poniendo, si ha reportado hace poco. Va primero porque es
+    // lo que se viene a ver; el enlace solo se mira cuando algo falla.
+    let vivo = '';
+    if (v.reportando) {
+        const lista = (v.videos || []).length
+            ? `<div class="vl-videos">${v.videos.map(x => `<span class="vending-chip${x.nombre === v.reproduciendo ? ' rol-maestra' : ''}">${escapeHtml(x.nombre)}</span>`).join('')}</div>`
+            : '<span class="serie">No tiene videos cargados.</span>';
+        vivo = `<div class="react-detalle">
+            <span><b>Reproduciendo:</b> ${v.reproduciendo ? escapeHtml(v.reproduciendo) : 'nada ahora mismo'}</span>
+            <span>Volumen ${v.volumen === null || v.volumen === undefined ? '—' : escapeHtml(String(v.volumen))}${v.silenciado === true ? ' · silenciado' : ''}</span>
+            ${v.ip_local ? `<span>En ${escapeHtml(v.ip_local)}</span>` : ''}
+            ${v.version ? `<span>Versión ${escapeHtml(v.version)}</span>` : ''}
+            <span>Reportó ${escapeHtml(vlHace(v.segundos_desde_reporte))}</span>
+         </div>${lista}`;
+    }
+
+    // Ventana abierta: se espera a que VideoLoop pregunte.
+    if (v.enlazando) {
+        const restantes = Math.max(0, (v.segundos_restantes || 0) - vlRender.transcurrido);
+        if (restantes <= 0) { v.enlazando = false; vlRender(); return; }
+        vlPintar(
+            `<div class="diag-espera"><span class="diag-giro"></span><div>
+                <strong>Esperando a VideoLoop: <span class="vl-reloj">${escapeHtml(vlReloj(restantes))}</span></strong>
+                <small>${v.entregada
+                    ? 'Ya recogió su clave. En cuanto empiece a reportar aparecerá aquí lo que está poniendo.'
+                    : 'Pregunta cada 30 s mientras no está enlazado. Déjalo encendido y con internet.'}</small>
+             </div></div>` + vivo +
+            `<div class="react-acciones">
+                <button type="button" class="btn" id="vl-cancelar"><i data-lucide="x"></i>Cancelar enlace</button>
+             </div>`
+        );
+        return;
+    }
+
+    // Sin ventana. Si reporta, esta enlazado y funcionando.
+    vlPintar(
+        `<div class="diag-cabecera">
+            <small>${v.reportando
+                ? 'VideoLoop está enlazado con esta cabina y reportando. Volver a enlazar le cambia la clave.'
+                : 'Esta cabina no tiene ningún VideoLoop reportando. Para enlazarlo, teclea el código que VideoLoop '
+                  + 'muestra en su pantalla: durante los próximos minutos recibirá su clave sin que nadie la copie a mano.'}</small>
+            <button type="button" class="btn ${v.reportando ? '' : 'primario'}" id="vl-enlazar">
+                <i data-lucide="link"></i>${v.reportando ? 'Volver a enlazar' : 'Enlazar VideoLoop'}</button>
+         </div>` + (vivo ||
+         `<div class="react-detalle">
+            <span>${v.visto ? `Última vez que reportó: ${escapeHtml(vlHace(v.segundos_desde_reporte))}` : 'Nunca ha reportado.'}</span>
+         </div>`)
+    );
+}
+vlRender.transcurrido = 0;
+
+function vlDetener() {
+    if (vlTimer !== null) { clearInterval(vlTimer); vlTimer = null; }
+    if (vlSondeo !== null) { clearInterval(vlSondeo); vlSondeo = null; }
+    vlMosi = null;
+}
+
+function vlIniciar(m) {
+    vlDetener();
+    vlMosi = m;
+    vlRender.transcurrido = 0;
+    vlRender();
+    vlSondeo = setInterval(vlSincronizar, VL_SONDEO_MS);
+    vlSincronizar();
+}
+
+async function vlSincronizar() {
+    const m = vlMosi;
+    if (!m || vlSincronizar.enCurso) return;
+    vlSincronizar.enCurso = true;
+    try {
+        const r = await fetch('api/videoloop_estado.php?id_mosi=' + encodeURIComponent(Number(m.id_mosi) || 0), {
+            headers: { 'Accept': 'application/json' },
+        });
+        const j = await r.json().catch(() => ({}));
+        if (!r.ok || !j.ok || !j.data) return;
+        if (!vlMosi || Number(vlMosi.id_mosi) !== Number(m.id_mosi)) return;
+
+        const habia = (m.videoloop || {}).enlazando === true;
+        m.videoloop = j.data;
+        vlRender.transcurrido = 0;
+        vlRender();
+        if (j.data.enlazando && vlTimer === null) {
+            vlTimer = setInterval(() => { vlRender.transcurrido += 1; vlRender(); }, 1000);
+        }
+        if (habia && !j.data.enlazando && vlTimer !== null) { clearInterval(vlTimer); vlTimer = null; }
+    } catch (e) {
+        // Un sondeo perdido lo repite el siguiente.
+    } finally {
+        vlSincronizar.enCurso = false;
+    }
+}
+vlSincronizar.enCurso = false;
+
+async function vlEnlazar() {
+    const m = vlMosi;
+    if (!m) return;
+    const codigo = prompt(
+        'Enlazar VideoLoop con esta cabina:\n\n' +
+        '  Cabina: ' + (m.nombre || '') + '\n' +
+        '  Número de serie: ' + (m.numero_serie || '') + '\n\n' +
+        'Teclea el código que VideoLoop muestra en su pantalla. Durante los próximos ' +
+        '10 minutos, el VideoLoop que enseñe ese código recibirá una clave nueva y quedará ' +
+        'enlazado con esta cabina.'
+    );
+    if (codigo === null) return;
+    try {
+        const r = await fetch('api/videoloop_enlace_autorizar.php', {
+            method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ id_mosi: Number(m.id_mosi) || 0, codigo: codigo, minutos: 10 }),
+        });
+        const j = await r.json().catch(() => ({}));
+        if (!r.ok || !j.ok) throw new Error(j.error || 'No se pudo abrir el enlace');
+        m.videoloop = j.data;
+        vlIniciar(m);
+    } catch (e) {
+        vlPintar(`<div class="diag-aviso malo">${escapeHtml(e.message || 'No se pudo abrir el enlace')}</div>`);
+    }
+}
+
+async function vlCancelar() {
+    const m = vlMosi;
+    if (!m) return;
+    try {
+        const r = await fetch('api/videoloop_enlace_autorizar.php', {
+            method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ id_mosi: Number(m.id_mosi) || 0, cancelar: true }),
+        });
+        const j = await r.json().catch(() => ({}));
+        if (!r.ok || !j.ok) throw new Error(j.error || 'No se pudo cancelar');
+        m.videoloop = j.data;
+        vlIniciar(m);
+    } catch (e) {
+        vlPintar(`<div class="diag-aviso malo">${escapeHtml(e.message || 'No se pudo cancelar')}</div>`);
+    }
+}
+
 let logosEstado = { idMosi: null, archivos: [], seleccion: null, inicio: null, cargando: false, migracionPendiente: false };
 
 function cajaLogos(m) {
@@ -1334,7 +1524,8 @@ function renderDetalle(m) {
                 ['Clave VideoLoop', Number(m.videoloop_clave_configurada) ? 'Configurada (protegida)' : 'No configurada'],
                 ['Correo VideoLoop', m.videoloop_email || 'No indicado'],
                 ['Impresora IPP', m.impresora_ip ? `${m.impresora_ip}:${m.impresora_puerto || 631}` : 'No configurada'],
-            ]) + bloque('Sensores reportados', sensores) },
+            ]) + bloque('VideoLoop de esta cabina', cajaVideoLoop(m))
+              + bloque('Sensores reportados', sensores) },
         { id: 'telemetria', titulo: 'Telemetría', cuerpo: historial,
             n: m.historial_telemetria?.length || 0 },
         { id: 'eventos', titulo: 'Eventos', cuerpo: renderEventosMosi(m.eventos),
@@ -1365,6 +1556,16 @@ function renderDetalle(m) {
     // Reactivacion: igual que el diagnostico, cada ficha empieza limpia. Un
     // listener delegado porque el apartado se repinta entero cada segundo
     // mientras hay ventana abierta, y los botones de dentro se van con el.
+    vlDetener();
+    const cajaVl = $('detalle').querySelector('.videoloop');
+    if (cajaVl) {
+        cajaVl.addEventListener('click', e => {
+            if (e.target.closest('#vl-enlazar')) { vlEnlazar(); return; }
+            if (e.target.closest('#vl-cancelar')) { vlCancelar(); return; }
+        });
+        vlIniciar(m);
+    }
+
     reactDetener();
     const cajaReact = $('detalle').querySelector('.react');
     if (cajaReact) {
@@ -1419,7 +1620,7 @@ function renderDetalle(m) {
 }
 
 function abrir(id){$(id).classList.add('abierto');}
-function cerrar(el){el.closest('.overlay').classList.remove('abierto');diagDetener();reactDetener();}
+function cerrar(el){el.closest('.overlay').classList.remove('abierto');diagDetener();reactDetener();vlDetener();}
 document.querySelectorAll('[data-cerrar]').forEach(b=>b.onclick=()=>cerrar(b));
 document.querySelectorAll('.overlay').forEach(o=>o.onclick=e=>{if(e.target===o){o.classList.remove('abierto');diagDetener();}});
 
