@@ -807,10 +807,79 @@ async function diagPedir(serie) {
    ------------------------------------------------------------------ */
 let reactTimer = null;   // el reloj que descuenta la ventana
 let reactMosi  = null;   // la ficha abierta, para repintar sin volver a pedir
+let reactSondeo = null;  // el que pregunta al servidor si algo cambio solo
+
+// Cada 5 s. La cabina pregunta cada 2 min mientras no tiene token, asi que
+// bajar de aqui no hace que se entere antes: solo gasta peticiones.
+const REACT_SONDEO_MS = 5000;
 
 function reactDetener() {
     if (reactTimer !== null) { clearInterval(reactTimer); reactTimer = null; }
+    if (reactSondeo !== null) { clearInterval(reactSondeo); reactSondeo = null; }
     reactMosi = null;
+}
+
+/**
+ * Trae del servidor lo que puede haber cambiado solo y repinta lo que dependa.
+ *
+ * Hace falta porque la ficha pintaba lo que vino con la carga de la pagina y
+ * ahi se quedaba: una cabina se reactivaba delante de quien la estaba mirando
+ * y el panel seguia diciendo "Token rechazado" hasta que alguien recargaba.
+ *
+ * Solo toca tres sitios -- el distintivo, la ultima conexion y el apartado de
+ * activacion -- en vez de redibujar la ficha entera: redibujarla cerraria la
+ * pestana que estuviera abierta y tiraria la galeria de logotipos a medio
+ * cargar.
+ */
+async function reactSincronizar() {
+    const m = reactMosi;
+    if (!m || reactSincronizar.enCurso) return;
+    reactSincronizar.enCurso = true;
+    try {
+        const r = await fetch('api/mosi_reactivacion_estado.php?id_mosi=' + encodeURIComponent(Number(m.id_mosi) || 0), {
+            headers: { 'Accept': 'application/json' },
+        });
+        const j = await r.json().catch(() => ({}));
+        if (!r.ok || !j.ok || !j.data) return;
+        // Si entre la peticion y la respuesta se cerro la ficha, o se abrio
+        // otra cabina, lo que llega ya no es de quien se esta mirando.
+        if (!reactMosi || Number(reactMosi.id_mosi) !== Number(m.id_mosi)) return;
+
+        const d = j.data;
+        m.estado_conexion = d.estado_conexion;
+        m.segundos_desde_rechazo = d.segundos_desde_rechazo;
+        m.segundos_desde_conexion = d.segundos_desde_conexion;
+        m.tokens_activos = d.tokens_activos;
+
+        const badge = document.getElementById('ficha-badge');
+        if (badge) badge.innerHTML = estadoBadge(m);
+        const conexion = document.getElementById('ficha-ultima-conexion');
+        if (conexion) conexion.textContent = tiempoConexion(m);
+
+        // El reloj lo lleva el navegador entre sondeos; cuando llega uno nuevo
+        // se vuelve a poner en hora con lo que dice el servidor.
+        const habia = (m.reactivacion || {}).autorizada === true;
+        m.reactivacion = d.reactivacion;
+        reactRender.transcurrido = 0;
+        reactRender();
+
+        // La ventana se cerro sola: o la cabina se activo, o caduco. En los dos
+        // casos ya no hay reloj que bajar.
+        if (habia && !(d.reactivacion && d.reactivacion.autorizada === true)) {
+            reactRelojDetener();
+        }
+    } catch (e) {
+        // Un sondeo perdido no es noticia: lo repite el siguiente. Pintar un
+        // error aqui taparia el estado bueno que ya esta en pantalla.
+    } finally {
+        reactSincronizar.enCurso = false;
+    }
+}
+reactSincronizar.enCurso = false;
+
+/** Para el reloj del segundero y deja el sondeo en marcha. */
+function reactRelojDetener() {
+    if (reactTimer !== null) { clearInterval(reactTimer); reactTimer = null; }
 }
 
 function reactReloj(segundos) {
@@ -921,6 +990,11 @@ function reactIniciar(m) {
     if (r.autorizada) {
         reactTimer = setInterval(() => { reactRender.transcurrido += 1; reactRender(); }, 1000);
     }
+    // El sondeo corre mientras la ficha este abierta, haya ventana o no.
+    // Tambien sin ventana cambia lo que importa: una cabina recien activada
+    // tarda hasta dos minutos en volver a reportar, y ese es justo el rato en
+    // que alguien se queda mirando la pantalla a ver si vuelve.
+    reactSondeo = setInterval(reactSincronizar, REACT_SONDEO_MS);
 }
 
 async function reactAutorizar() {
@@ -1174,7 +1248,7 @@ async function logosSubir(archivo) {
 function renderDetalle(m) {
     const siNo = v => v === null || v === '' ? 'Sin reporte' : (Number(v) ? 'Sí' : 'No');
     const campos = pares => `<div class="detalle-grid">${pares
-        .map(d => `<div class="dato"><small>${escapeHtml(d[0])}</small><span>${escapeHtml(d[1])}</span></div>`)
+        .map(d => `<div class="dato"><small>${escapeHtml(d[0])}</small><span${d[2] ? ` id="${d[2]}"` : ''}>${escapeHtml(d[1])}</span></div>`)
         .join('')}</div>`;
     const bloque = (titulo, cuerpo) =>
         `<div class="vinculos-detalle"><h3 style="font-size:14px">${escapeHtml(titulo)}</h3>${cuerpo}</div>`;
@@ -1209,7 +1283,7 @@ function renderDetalle(m) {
               + bloque('Logotipos del cliente', cajaLogos(m)) },
         { id: 'conexion', titulo: 'Conexión', cuerpo:
             campos([
-                ['Última conexión', tiempoConexion(m)],
+                ['Última conexión', tiempoConexion(m), 'ficha-ultima-conexion'],
                 ['Internet', siNo(m.internet_disponible)],
                 ['Wi-Fi', siNo(m.wifi_conectado)],
                 ['Ethernet', siNo(m.ethernet_conectado)],
@@ -1255,7 +1329,7 @@ function renderDetalle(m) {
 
     $('detalle').innerHTML = `
       <div class="ficha-cabecera">
-        <div class="detalle-hero"><div class="mosi-icon"><i data-lucide="heart-pulse"></i></div><div><h2 style="margin:0 0 4px">${escapeHtml(m.nombre)}</h2><span class="mono serie">${escapeHtml(m.numero_serie)}</span></div>${estadoBadge(m)}</div>
+        <div class="detalle-hero"><div class="mosi-icon"><i data-lucide="heart-pulse"></i></div><div><h2 style="margin:0 0 4px">${escapeHtml(m.nombre)}</h2><span class="mono serie">${escapeHtml(m.numero_serie)}</span></div><span id="ficha-badge">${estadoBadge(m)}</span></div>
       </div>
       <div class="carpetas" role="tablist">${carpetas.map(c =>
           `<button type="button" role="tab" data-carpeta="${c.id}" aria-selected="${c.id === fichaCarpeta}" class="${c.id === fichaCarpeta ? 'activa' : ''}">${escapeHtml(c.titulo)}${c.n !== undefined ? `<span class="n">${c.n}</span>` : ''}</button>`
