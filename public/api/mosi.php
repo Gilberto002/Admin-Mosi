@@ -85,9 +85,14 @@ try {
                    (SELECT COUNT(*) FROM vendingm.telemedicina_mosi_api_tokens tk WHERE tk.id_mosi=t.id_mosi AND tk.revocado=0) AS tokens_activos,
                    (SELECT MAX(tk.ultimo_uso) FROM vendingm.telemedicina_mosi_api_tokens tk WHERE tk.id_mosi=t.id_mosi AND tk.revocado=0) AS ultimo_uso_token,
                    g.nombre AS grupo_nombre, g.clave AS grupo_clave,
-                   CASE WHEN t.ultima_conexion IS NULL THEN 'nunca_conectada'
+                   t.ultimo_rechazo_auth, t.rechazo_auth_motivo, t.rechazos_auth,
+                   CASE WHEN t.ultimo_rechazo_auth IS NOT NULL
+                             AND t.ultimo_rechazo_auth >= DATEADD(minute, -" . Schema::MINUTOS_ONLINE . ", SYSDATETIME())
+                        THEN 'rechazada'
+                        WHEN t.ultima_conexion IS NULL THEN 'nunca_conectada'
                         WHEN t.ultima_conexion >= DATEADD(minute, -" . Schema::MINUTOS_ONLINE . ", SYSDATETIME()) THEN 'online'
                         ELSE 'offline' END AS estado_conexion,
+                   DATEDIFF(second, t.ultimo_rechazo_auth, SYSDATETIME()) AS segundos_desde_rechazo,
                    DATEDIFF(second, t.ultima_conexion, SYSDATETIME()) AS segundos_desde_conexion
             FROM vendingm.telemedicina_mosi t
             LEFT JOIN vendingm.telemedicina_grupos g ON g.id_grupo = t.id_grupo
@@ -112,11 +117,13 @@ try {
         $linkScope = $linkMachineCondition ? " AND {$linkMachineCondition}" : '';
         $stmtLinks = $pdo->prepare(
             "SELECT mm.id_mosi, m.id_maquina, m.numero_serie, m.nombre_maquina, m.nombre_ubicacion,
-                    m.rol_maquina
+                    m.rol_maquina, m.id_maquina_padre,
+                    (SELECT p.numero_serie FROM vendingm.maquinas p
+                      WHERE p.id_maquina = m.id_maquina_padre) AS serie_maestra
              FROM vendingm.telemedicina_mosi_maquinas mm
              INNER JOIN vendingm.maquinas m ON m.id_maquina = mm.id_maquina
              WHERE mm.id_mosi IN ({$marks}) {$linkScope}
-             ORDER BY m.numero_serie"
+             ORDER BY m.rol_maquina, m.numero_serie"
         );
         $stmtLinks->execute($linkScopeParams);
         foreach ($stmtLinks->fetchAll(\PDO::FETCH_ASSOC) as $link) {
@@ -140,6 +147,15 @@ try {
         );
         $eventos->execute(['id' => $idMosi]);
         $data[0]['eventos'] = $eventos->fetchAll(PDO::FETCH_ASSOC);
+
+        // Estado de la reactivacion. Va dentro de un try a proposito: si esto
+        // falla, lo unico que se pierde es un apartado de la ficha. Que una
+        // columna que falta tumbe la pantalla entera ya paso una vez.
+        try {
+            $data[0]['reactivacion'] = \App\Telemedicina\Reactivacion::estado($pdo, (int) $idMosi);
+        } catch (\Throwable $e) {
+            $data[0]['reactivacion'] = ['escribible' => false, 'autorizada' => false];
+        }
         $historial = $pdo->prepare(
             'SELECT TOP 30 id_telemetria, request_id, version_code, version_name, tipo_conexion,
                     internet_disponible, pendientes_sincronizacion, errores_recientes,
@@ -169,7 +185,10 @@ try {
         : '';
     $stmtStats = $pdo->prepare(
         "SELECT COUNT(*) AS total,
-                SUM(CASE WHEN t.ultima_conexion >= DATEADD(minute, -" . Schema::MINUTOS_ONLINE . ", SYSDATETIME()) THEN 1 ELSE 0 END) AS online,
+                SUM(CASE WHEN t.ultimo_rechazo_auth >= DATEADD(minute, -" . Schema::MINUTOS_ONLINE . ", SYSDATETIME()) THEN 1 ELSE 0 END) AS rechazadas,
+                SUM(CASE WHEN t.ultima_conexion >= DATEADD(minute, -" . Schema::MINUTOS_ONLINE . ", SYSDATETIME())
+                              AND (t.ultimo_rechazo_auth IS NULL OR t.ultimo_rechazo_auth < DATEADD(minute, -" . Schema::MINUTOS_ONLINE . ", SYSDATETIME()))
+                         THEN 1 ELSE 0 END) AS online,
                 SUM(CASE WHEN t.ultima_conexion IS NOT NULL AND t.ultima_conexion < DATEADD(minute, -" . Schema::MINUTOS_ONLINE . ", SYSDATETIME()) THEN 1 ELSE 0 END) AS offline,
                 SUM(CASE WHEN t.ultima_conexion IS NULL THEN 1 ELSE 0 END) AS nunca,
                 SUM(CASE WHEN t.estatus = 'mantenimiento' THEN 1 ELSE 0 END) AS mantenimiento,

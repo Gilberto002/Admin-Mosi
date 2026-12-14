@@ -98,6 +98,12 @@ IF COL_LENGTH('vendingm.telemedicina_mosi', 'instalada_por') IS NULL
     ALTER TABLE vendingm.telemedicina_mosi ADD instalada_por INT NULL;
 IF COL_LENGTH('vendingm.telemedicina_mosi', 'fecha_instalacion') IS NULL
     ALTER TABLE vendingm.telemedicina_mosi ADD fecha_instalacion DATETIME2 NULL;
+IF COL_LENGTH('vendingm.telemedicina_mosi', 'ultimo_rechazo_auth') IS NULL
+    ALTER TABLE vendingm.telemedicina_mosi ADD ultimo_rechazo_auth DATETIME2 NULL;
+IF COL_LENGTH('vendingm.telemedicina_mosi', 'rechazo_auth_motivo') IS NULL
+    ALTER TABLE vendingm.telemedicina_mosi ADD rechazo_auth_motivo NVARCHAR(200) NULL;
+IF COL_LENGTH('vendingm.telemedicina_mosi', 'rechazos_auth') IS NULL
+    ALTER TABLE vendingm.telemedicina_mosi ADD rechazos_auth INT NULL;
 IF COL_LENGTH('vendingm.telemedicina_mosi_eventos', 'request_id') IS NULL
     ALTER TABLE vendingm.telemedicina_mosi_eventos ADD request_id NVARCHAR(120) NULL;
 IF COL_LENGTH('vendingm.telemedicina_mosi_eventos', 'sesion_id') IS NULL
@@ -198,6 +204,10 @@ SQL);
             if ($pdo->inTransaction()) $pdo->rollBack();
             throw $e;
         }
+
+        // La cabina ya tiene token: si habia una ventana de reactivacion abierta
+        // para ella, deja de hacer falta.
+        Reactivacion::cerrarPorActivacion($idMosi);
 
         return ['token' => $token, 'id_mosi' => $idMosi, 'numero_serie' => (string) $row['numero_serie'], 'nombre' => (string) $row['nombre']];
     }
@@ -307,6 +317,10 @@ SQL);
             throw $e;
         }
 
+        // La cabina ya tiene token: si habia una ventana de reactivacion abierta
+        // para ella, deja de hacer falta.
+        Reactivacion::cerrarPorActivacion($idMosi);
+
         return [
             'token' => $token,
             'id_mosi' => $idMosi,
@@ -336,9 +350,91 @@ SQL);
         $stmt = $pdo->prepare($sql);
         $stmt->execute($params);
         $row = $stmt->fetch(PDO::FETCH_ASSOC);
-        if (!$row) throw new RuntimeException('Token MOSI invalido o revocado.');
+        if (!$row) {
+            // La cabina SIGUE llamando; lo que no sirve es su token. Sin dejar rastro, una
+            // cabina encendida y rechazada se ve en el tablero igual que una apagada, y
+            // nadie va a revisar un token que nunca se queja.
+            self::registrarRechazoAuth($pdo, $serie, 'Token MOSI invalido o revocado.');
+            throw new RuntimeException('Token MOSI invalido o revocado.');
+        }
         $pdo->prepare('UPDATE vendingm.telemedicina_mosi_api_tokens SET ultimo_uso=SYSDATETIME() WHERE id_token=:id')->execute(['id' => $row['id_token']]);
+        self::limpiarRechazoAuth($pdo, (int) $row['id_mosi']);
         return $row;
+    }
+
+    /**
+     * Comprueba el token de una cabina sin tocar nada mas.
+     *
+     * autenticar() hace tres cosas de mas que aqui saldrian caras: llama a
+     * asegurarTablas() -- que recorre todos los CREATE/ALTER en cada peticion
+     * --, escribe ultimo_uso y apunta los rechazos. Esto esta bien para un
+     * latido cada cinco minutos, pero el sondeo de ordenes pregunta cada 30 s:
+     * son unas 2,900 llamadas al dia por cabina, y no van a costar 2,900
+     * escrituras ni 2,900 pasadas de esquema. Aqui solo hay un SELECT por
+     * indice y nada se modifica.
+     *
+     * Devuelve null si el token no vale, en vez de lanzar. Quien llama a esto
+     * NO debe traducir el null a 401 ni a 403: las cabinas que hay en campo
+     * borran su activacion al recibir cualquiera de los dos, y ningun endpoint
+     * de diagnostico merece ese poder.
+     */
+    public static function autenticarLigero(PDO $pdo, ?string $serie = null): ?array
+    {
+        $token = self::tokenPeticion();
+        if ($token === '' || !str_starts_with($token, 'MLMOSI_')) return null;
+
+        $sql = "SELECT t.id_token,t.id_mosi,m.numero_serie,m.nombre,m.estatus
+                FROM vendingm.telemedicina_mosi_api_tokens t
+                INNER JOIN vendingm.telemedicina_mosi m ON m.id_mosi=t.id_mosi
+                WHERE t.token_hash=:hash AND t.revocado=0 AND m.estatus<>'baja'";
+        $params = ['hash' => hash('sha256', $token)];
+        if ($serie !== null && trim($serie) !== '') {
+            $sql .= ' AND UPPER(m.numero_serie)=:serie';
+            $params['serie'] = strtoupper(trim($serie));
+        }
+        $stmt = $pdo->prepare($sql);
+        $stmt->execute($params);
+        $row = $stmt->fetch(PDO::FETCH_ASSOC);
+        return is_array($row) ? $row : null;
+    }
+
+    /**
+     * Deja constancia de que una cabina llamo y fue rechazada por su token.
+     *
+     * Se identifica por numero de serie, que es lo unico fiable cuando el token no vale.
+     * Si no viene serie, o no corresponde a ninguna MOSI, no se hace nada: esto es un
+     * apunte para el tablero y nunca debe cambiar la respuesta de la peticion, asi que
+     * cualquier fallo aqui se traga.
+     */
+    private static function registrarRechazoAuth(PDO $pdo, ?string $serie, string $motivo): void
+    {
+        $serie = strtoupper(trim((string) $serie));
+        if ($serie === '') return;
+        try {
+            $pdo->prepare(
+                "UPDATE vendingm.telemedicina_mosi
+                 SET ultimo_rechazo_auth = SYSDATETIME(),
+                     rechazo_auth_motivo = :motivo,
+                     rechazos_auth = ISNULL(rechazos_auth, 0) + 1
+                 WHERE UPPER(numero_serie) = :serie"
+            )->execute(['motivo' => $motivo, 'serie' => $serie]);
+        } catch (\Throwable) {
+            // Silencio deliberado: ver el comentario del metodo.
+        }
+    }
+
+    /** Una peticion autenticada correctamente borra el aviso: la cabina ya esta al dia. */
+    private static function limpiarRechazoAuth(PDO $pdo, int $idMosi): void
+    {
+        try {
+            $pdo->prepare(
+                "UPDATE vendingm.telemedicina_mosi
+                 SET ultimo_rechazo_auth = NULL, rechazo_auth_motivo = NULL, rechazos_auth = NULL
+                 WHERE id_mosi = :id AND ultimo_rechazo_auth IS NOT NULL"
+            )->execute(['id' => $idMosi]);
+        } catch (\Throwable) {
+            // Idem.
+        }
     }
 
     public static function tokenPeticion(): string

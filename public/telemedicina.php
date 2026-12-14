@@ -20,8 +20,9 @@ $esAdmin = Auth::isAdmin() && !Auth::isUsuarioMaquinasDashboard();
     <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="assets/css/estilo.css?v=20260914-2">
     <style>
-        body.tema-oscuro { --bg:#0A0F14; --bg-elevada:#121A21; --bg-elevada-2:#18222B; --bg-hover:#1E2830; --linea:#243039; --linea-suave:#1C2630; --texto:#EEF4F7; --texto-suave:#9FB2BC; --texto-tenue:#617581; --petroleo:#2CD9BE; --petroleo-fuerte:#159485; --petroleo-wash:rgba(44,217,190,.13); --ambar:#E4AC4F; --ambar-wash:rgba(228,172,79,.15); --critico:#F1707E; --critico-wash:rgba(241,112,126,.15); background:radial-gradient(900px 480px at 12% -10%,rgba(44,217,190,.07),transparent 60%),var(--bg); color:var(--texto); }
+        body.tema-oscuro { --bg:#0A0F14; --bg-elevada:#121A21; --bg-elevada-2:#18222B; --bg-hover:#1E2830; --linea:#243039; --linea-suave:#1C2630; --texto:#EEF4F7; --texto-suave:#9FB2BC; --texto-tenue:#617581; --petroleo:#2CD9BE; --petroleo-fuerte:#159485; --petroleo-wash:rgba(44,217,190,.13); --ambar:#E4AC4F; --ambar-wash:rgba(228,172,79,.15); --critico:#F1707E; --critico-wash:rgba(241,112,126,.15); --lapis:#2F5E8C; --lapis-hondo:#1C3C5C; --lapis-wash:rgba(47,94,140,.20); --lapis-texto:#BBD6EE; background:radial-gradient(900px 480px at 12% -10%,rgba(44,217,190,.07),transparent 60%),var(--bg); color:var(--texto); }
         body.tema-oscuro .sidebar { background:var(--bg-elevada); border-right:1px solid var(--linea); }
+        body.tema-mdm-claro { --lapis:#3A6EA5; --lapis-hondo:#234A72; --lapis-wash:#E3EDF7; --lapis-texto:#1D3E5C; }
         .cabecera { display:flex; justify-content:space-between; align-items:flex-start; gap:18px; flex-wrap:wrap; margin-bottom:22px; }
         .eyebrow { color:var(--petroleo); font-size:11px; font-weight:700; letter-spacing:.09em; text-transform:uppercase; display:flex; gap:8px; align-items:center; margin-bottom:8px; }
         .eyebrow::before { content:""; width:7px; height:7px; border-radius:50%; background:var(--petroleo); box-shadow:0 0 0 5px var(--petroleo-wash); }
@@ -63,6 +64,7 @@ $esAdmin = Auth::isAdmin() && !Auth::isUsuarioMaquinasDashboard();
         .badge::before { content:""; width:6px; height:6px; border-radius:50%; background:currentColor; }
         .badge.online { color:var(--petroleo); background:var(--petroleo-wash); }
         .badge.offline { color:var(--critico); background:var(--critico-wash); }
+        .badge.rechazada { color:var(--ambar); background:var(--ambar-wash); }
         .badge.nunca { color:var(--texto-tenue); background:var(--bg); border:1px solid var(--linea); }
         .mosi-ubicacion { margin:0 17px 0 19px; padding:11px 12px; border:1px solid var(--linea-suave); border-radius:9px; background:var(--bg); display:flex; align-items:center; gap:9px; color:var(--texto-suave); font-size:12px; min-width:0; }
         .mosi-ubicacion svg { width:14px; height:14px; color:var(--texto-tenue); flex:none; }
@@ -117,7 +119,63 @@ $esAdmin = Auth::isAdmin() && !Auth::isUsuarioMaquinasDashboard();
         .detalle-grid { display:grid; grid-template-columns:repeat(3,1fr); gap:10px; margin-top:16px; }
         .detalle-grid .dato { background:var(--bg); border:1px solid var(--linea-suave); border-radius:9px; padding:11px; }
         .vinculos-detalle { margin-top:18px; }
-        .vinculo { display:grid; grid-template-columns:1fr auto; gap:10px; padding:11px 0; border-bottom:1px solid var(--linea-suave); color:inherit; text-decoration:none; }
+
+        /* ─── Ficha tecnica: pestanias tipo carpeta ───────────────────────────
+           Antes era un unico bloque con 35 campos planos y cuatro secciones
+           apiladas debajo: para ver las vendings enlazadas habia que recorrer la
+           ficha entera. Ahora cada apartado es una carpeta y solo el panel de
+           contenido se desplaza; cabecera, identificacion y pestanias se quedan
+           fijas. */
+        /* Tamanio fijo: el contenido se adapta a la modal, no al reves. Sin alto
+           fijo, una MOSI con 40 eventos estiraba la modal hasta el tope de la
+           pantalla y otra con dos la dejaba en un palmo. */
+        .modal.ficha {
+            width:min(1180px,100%); max-width:none;
+            height:min(860px,92vh); max-height:92vh;
+            display:flex; flex-direction:column; overflow:hidden;
+        }
+        .modal.ficha .modal-body { flex:1; min-height:0; display:flex; flex-direction:column; overflow:hidden; padding:0; }
+        /* flex:0 0 auto en las dos: sin esto el flex las ENCOGE cuando el panel no
+           cabe, y la tira de pestanias quedaba recortada por la mitad, tapada por
+           el contenido. Era el fallo de la captura. */
+        .ficha-cabecera { flex:0 0 auto; padding:19px 20px 0; }
+        .carpetas { flex:0 0 auto; display:flex; gap:3px; padding:14px 20px 1px; border-bottom:1px solid var(--linea); overflow-x:auto; scrollbar-width:none; }
+        .carpetas::-webkit-scrollbar { display:none; }
+        .carpetas button {
+            position:relative; bottom:-1px; flex:0 0 auto;
+            border:1px solid var(--linea); border-bottom-color:var(--linea);
+            border-radius:9px 9px 0 0; background:var(--bg); color:var(--texto-suave);
+            font:inherit; font-size:12.5px; font-weight:700; padding:9px 14px; cursor:pointer; white-space:nowrap;
+            transition:color .14s ease, background .14s ease, border-color .14s ease;
+        }
+        .carpetas button:hover { color:var(--texto); border-color:var(--lapis); }
+        /* La carpeta activa se "abre" sobre el panel: comparte su fondo y le borra
+           la linea inferior, que es lo que la hace parecer una pestania fisica. */
+        .carpetas button.activa {
+            background:var(--lapis-wash); color:var(--lapis-texto);
+            border-color:var(--lapis); border-bottom-color:var(--bg-elevada);
+            /* Al activarse se hunde al lapislazuli y vuelve: un parpadeo corto que
+               dice "estas aqui" sin quedarse llamando la atencion. */
+            animation:carpeta-activa .55s ease-out;
+        }
+        @keyframes carpeta-activa {
+            0%   { background:var(--lapis-wash); }
+            45%  { background:var(--lapis-hondo); color:#FFFFFF; }
+            100% { background:var(--lapis-wash); }
+        }
+        @media (prefers-reduced-motion: reduce) { .carpetas button.activa { animation:none; } }
+        .carpetas button .n { margin-left:6px; font-family:'JetBrains Mono',monospace; font-weight:500; opacity:.75; }
+        .ficha-panel { flex:1; min-height:0; overflow-y:auto; padding:18px 20px 20px; }
+        /* Con la modal ancha, la rejilla se reparte sola en lugar de quedarse en 3. */
+        .ficha-panel .detalle-grid { grid-template-columns:repeat(auto-fill,minmax(196px,1fr)); }
+        .ficha-panel > section { display:none; }
+        .ficha-panel > section.activa { display:block; }
+        .ficha-panel .detalle-grid { margin-top:0; }
+        .ficha-panel .vinculos-detalle:first-child { margin-top:0; }
+        .vinculo { display:grid; grid-template-columns:1fr auto auto; gap:10px; padding:11px 0; border-bottom:1px solid var(--linea-suave); color:inherit; text-decoration:none; align-items:center; }
+        .vending-rol { display:flex; align-items:center; gap:6px; flex-wrap:wrap; justify-content:flex-end; }
+        .vending-chip.rol-maestra { color:var(--petroleo); background:var(--petroleo-wash); border-color:transparent; font-weight:700; }
+        .vending-chip.rol-esclava { color:var(--texto-tenue); background:var(--bg-elevada-2); border-color:transparent; }
         .vinculo:hover strong { color:var(--petroleo); }
         .vinculo small { color:var(--texto-tenue); display:block; margin-top:3px; }
         .sensor-grid { display:grid; grid-template-columns:repeat(2,1fr); gap:8px; }
@@ -126,6 +184,54 @@ $esAdmin = Auth::isAdmin() && !Auth::isUsuarioMaquinasDashboard();
         .evento { border-left:3px solid var(--linea); padding:8px 11px; margin-bottom:8px; background:var(--bg); border-radius:0 8px 8px 0; }
         .evento.error { border-color:var(--critico); } .evento.warning { border-color:var(--ambar); }
         .evento small { display:block; color:var(--texto-tenue); margin-top:3px; }
+        /* Diagnostico de red en vivo. Nada de esto se guarda: es una lectura
+           de este instante y el aviso del pie lo dice en voz alta, para que
+           nadie espere encontrarlo despues en un informe. */
+        .diag-cabecera { display:flex; align-items:center; justify-content:space-between; gap:14px; flex-wrap:wrap; }
+        .diag-cabecera small { color:var(--texto-tenue); font-size:11px; line-height:1.5; max-width:56ch; }
+        .diag-cabecera .btn { flex:none; }
+        .diag-espera { display:flex; align-items:center; gap:11px; margin-top:14px; padding:13px 14px; border:1px solid var(--linea-suave); border-radius:9px; background:var(--bg); font-size:12px; }
+        .diag-espera small { display:block; color:var(--texto-tenue); margin-top:3px; }
+        .diag-giro { flex:none; width:15px; height:15px; border:2px solid var(--linea); border-top-color:var(--petroleo); border-radius:50%; animation:diag-girar .8s linear infinite; }
+        @keyframes diag-girar { to { transform:rotate(360deg); } }
+        @media (prefers-reduced-motion:reduce) { .diag-giro { animation-duration:2.4s; } }
+        .diag-aviso { margin-top:14px; padding:12px 14px; border-radius:9px; font-size:12px; line-height:1.55; border:1px solid var(--linea-suave); background:var(--bg); }
+        .diag-aviso.malo { border-left:3px solid var(--critico); }
+        .diag-aviso.tibio { border-left:3px solid var(--ambar); }
+        .diag-pie { margin-top:11px; color:var(--texto-tenue); font-size:10px; letter-spacing:.02em; }
+
+        /* Reactivacion: la ventana que se le abre a una cabina que perdio su
+           token. Se parece al diagnostico a proposito -- las dos cosas son
+           "pedirle algo a la cabina y esperar" -- pero esta deja huella, asi
+           que lleva su propio reloj y el detalle de quien recogio el codigo. */
+        .react-reloj { font-variant-numeric:tabular-nums; font-weight:600; }
+        .react-detalle { margin-top:10px; display:grid; gap:4px; }
+        .react-detalle span { color:var(--texto-tenue); font-size:11px; line-height:1.5; }
+        .react-acciones { display:flex; gap:9px; flex-wrap:wrap; margin-top:13px; }
+
+        /* Galeria de logotipos del cliente: lista a la izquierda, preview a la derecha. */
+        .logos { margin-top:4px; }
+        .logos-cabecera { display:flex; align-items:center; justify-content:space-between; gap:14px; flex-wrap:wrap; margin-bottom:12px; }
+        .logos-cabecera small { color:var(--texto-tenue); font-size:11px; line-height:1.5; max-width:60ch; }
+        .logos-cuerpo { display:grid; grid-template-columns:minmax(200px,260px) 1fr; gap:14px; align-items:start; }
+        @media (max-width:760px) { .logos-cuerpo { grid-template-columns:1fr; } }
+        .logos-lista { border:1px solid var(--linea-suave); border-radius:9px; overflow:hidden; max-height:320px; overflow-y:auto; }
+        .logos-item { display:block; width:100%; text-align:left; border:0; border-bottom:1px solid var(--linea-suave); background:transparent; color:inherit; padding:9px 11px; cursor:pointer; font:inherit; font-size:12px; }
+        .logos-item:last-child { border-bottom:0; }
+        .logos-item:hover, .logos-item:focus-visible { background:var(--bg); }
+        .logos-item[aria-selected="true"] { background:var(--bg); box-shadow:inset 3px 0 0 var(--petroleo); }
+        .logos-item strong { display:block; font-weight:600; overflow-wrap:anywhere; }
+        .logos-item small { display:block; color:var(--texto-tenue); font-size:10px; margin-top:2px; }
+        .logos-inicio { display:inline-block; width:7px; height:7px; border-radius:50%; background:var(--petroleo); margin-right:6px; vertical-align:middle; }
+        .logos-preview { border:1px solid var(--linea-suave); border-radius:9px; padding:14px; min-height:200px; display:flex; flex-direction:column; gap:12px; }
+        .logos-lienzo { flex:1; min-height:130px; display:flex; align-items:center; justify-content:center; border-radius:7px; padding:12px;
+            /* Tablero: un logo blanco sobre fondo blanco es invisible, y casi todos lo son. */
+            background-color:#fff; background-image:linear-gradient(45deg,#e9edf1 25%,transparent 25%,transparent 75%,#e9edf1 75%),linear-gradient(45deg,#e9edf1 25%,transparent 25%,transparent 75%,#e9edf1 75%); background-size:16px 16px; background-position:0 0,8px 8px; }
+        .logos-lienzo img { max-width:100%; max-height:180px; object-fit:contain; }
+        .logos-datos { font-size:11px; color:var(--texto-tenue); line-height:1.6; }
+        .logos-datos b { color:var(--texto); font-weight:600; }
+        .logos-acciones { display:flex; gap:8px; flex-wrap:wrap; }
+        .logos-vacio { color:var(--texto-tenue); font-size:12px; padding:18px 4px; }
         @media(max-width:1050px){.stats{grid-template-columns:repeat(2,1fr)}.stat:nth-child(4n){border-right:1px solid var(--linea-suave)}.stat:nth-child(2n){border-right:0}.stat:nth-child(n+5){border-bottom:1px solid var(--linea-suave)}.stat:nth-child(n+7){border-bottom:0}}
         @media(max-width:780px){.grid-mosi{grid-template-columns:1fr}}
         @media(max-width:700px){.stats{grid-template-columns:1fr}.stat,.stat:nth-child(2n),.stat:nth-child(4n),.stat:nth-child(n+7){border-right:0;border-bottom:1px solid var(--linea-suave)}.stat:last-child{border-bottom:0}.toolbar{grid-template-columns:1fr}.contador{justify-content:flex-start}.form-grid,.detalle-grid{grid-template-columns:1fr}.campo.completo{grid-column:auto}.detalle-hero{grid-template-columns:48px 1fr}.detalle-hero>.badge{grid-column:1/-1}.mosi-meta{grid-template-columns:1fr}.mosi-meta .dato,.mosi-meta .dato:first-child,.mosi-meta .dato:last-child{padding:9px 0;border-right:0;border-bottom:1px solid var(--linea-suave)}.mosi-meta .dato:last-child{border-bottom:0}}
@@ -177,7 +283,7 @@ $esAdmin = Auth::isAdmin() && !Auth::isUsuarioMaquinasDashboard();
         .telemedicina-page .tele-hero .btn.primario { border-color:var(--petroleo-fuerte); color:#FFF; background:var(--petroleo-fuerte); }
         .telemedicina-page .stats { gap:10px; }
         .telemedicina-page .stat,
-        .telemedicina-page .stat:nth-child(2n),.telemedicina-page .stat:nth-child(4n),.telemedicina-page .stat:nth-child(n+5),.telemedicina-page .stat:nth-child(n+7) {
+        .telemedicina-page .stat:nth-child(n+2) {
             min-height:82px; padding:14px 15px; border-radius:11px; box-shadow:none;
         }
         .telemedicina-page .stat::after { display:none; }
@@ -205,11 +311,13 @@ $esAdmin = Auth::isAdmin() && !Auth::isUsuarioMaquinasDashboard();
         .telemedicina-page .tele-hero h1 { font-size:clamp(24px,2.6vw,32px); }
         .telemedicina-page .tele-hero .acciones { top:24px; right:26px; }
         .telemedicina-page .stats {
-            grid-template-columns:repeat(8,minmax(0,1fr)); gap:0; margin-bottom:16px;
+            /* 9 fichas desde que existe "Token rechazado". Estaba clavado en 8 y la novena
+               caia sola a una segunda fila. */
+            grid-template-columns:repeat(9,minmax(0,1fr)); gap:0; margin-bottom:16px;
             border:1px solid var(--linea); border-radius:12px; overflow:hidden; background:var(--bg-elevada);
         }
         .telemedicina-page .stat,
-        .telemedicina-page .stat:nth-child(2n),.telemedicina-page .stat:nth-child(4n),.telemedicina-page .stat:nth-child(n+5),.telemedicina-page .stat:nth-child(n+7) {
+        .telemedicina-page .stat:nth-child(n+2) {
             min-height:76px; padding:13px 12px; border:0; border-right:1px solid var(--linea-suave);
             border-radius:0; background:transparent;
         }
@@ -218,6 +326,12 @@ $esAdmin = Auth::isAdmin() && !Auth::isUsuarioMaquinasDashboard();
         .telemedicina-page .stat-icon svg { width:15px; height:15px; }
         .telemedicina-page .stat small { font-size:8.5px; }
         .telemedicina-page .stat strong { font-size:20px; }
+        @media(max-width:1250px){
+            .telemedicina-page .stats { grid-template-columns:repeat(3,minmax(0,1fr)); }
+            .telemedicina-page .stat { border-bottom:1px solid var(--linea-suave); }
+            .telemedicina-page .stat:nth-child(3n) { border-right:0; }
+            .telemedicina-page .stat:nth-child(n+7) { border-bottom:0; }
+        }
         .telemedicina-page .toolbar {
             margin-bottom:18px; padding:12px; border-radius:11px; background:var(--bg-elevada);
         }
@@ -264,6 +378,15 @@ $esAdmin = Auth::isAdmin() && !Auth::isUsuarioMaquinasDashboard();
             .telemedicina-page .mosi-footer-label{margin-bottom:7px}
             .directorio-leyenda{display:none}
         }
+        /* Los dos botones del encabezado van en position:absolute sobre el hero,
+           anclados arriba a la derecha. Solo volvían al flujo a 900px, así que
+           durante todo el tramo intermedio -- justo el de media pantalla --
+           quedaban encima del título y del texto. Vuelven al flujo mucho antes,
+           en el mismo punto en el que la barra lateral pasa a ser riel de
+           iconos, para que el encabezado cambie de forma una sola vez. */
+        @media(max-width:1280px){
+            .telemedicina-page .tele-hero .acciones{ position:static; margin-top:18px; }
+        }
     </style>
 </head>
 <body class="tema-oscuro telemedicina-page">
@@ -294,6 +417,7 @@ $esAdmin = Auth::isAdmin() && !Auth::isUsuarioMaquinasDashboard();
             <article class="stat online"><span class="stat-icon"><i data-lucide="wifi"></i></span><div><small>En línea</small><strong id="s-online">—</strong></div></article>
             <article class="stat offline"><span class="stat-icon"><i data-lucide="wifi-off"></i></span><div><small>Sin conexión</small><strong id="s-offline">—</strong></div></article>
             <article class="stat"><span class="stat-icon"><i data-lucide="circle-dashed"></i></span><div><small>Sin primer latido</small><strong id="s-nunca">—</strong></div></article>
+            <article class="stat warn"><span class="stat-icon"><i data-lucide="shield-alert"></i></span><div><small>Token rechazado</small><strong id="s-rechazadas">—</strong></div></article>
             <article class="stat mant"><span class="stat-icon"><i data-lucide="wrench"></i></span><div><small>Mantenimiento</small><strong id="s-mant">—</strong></div></article>
             <article class="stat mant"><span class="stat-icon"><i data-lucide="refresh-cw"></i></span><div><small>Por sincronizar</small><strong id="s-pendientes">—</strong></div></article>
             <article class="stat offline"><span class="stat-icon"><i data-lucide="triangle-alert"></i></span><div><small>Errores recientes</small><strong id="s-errores">—</strong></div></article>
@@ -348,7 +472,7 @@ $esAdmin = Auth::isAdmin() && !Auth::isUsuarioMaquinasDashboard();
     <div class="modal-foot"><span class="mensaje" id="g-mensaje"></span><button type="button" class="btn" data-cerrar>Cancelar</button><button class="btn primario" type="submit">Guardar grupo</button></div>
 </form></div>
 
-<div class="overlay" id="modal-detalle"><div class="modal">
+<div class="overlay" id="modal-detalle"><div class="modal ficha">
     <div class="modal-head"><h2>Ficha técnica MOSI</h2><button type="button" class="cerrar" data-cerrar>&times;</button></div>
     <div class="modal-body" id="detalle"></div>
     <div class="modal-foot"><?php if ($esAdmin): ?><button class="btn" id="activar-mosi"><i data-lucide="key-round"></i>Generar activación</button><button class="btn" id="editar-mosi"><i data-lucide="pencil"></i>Editar</button><?php endif; ?><button class="btn primario" data-cerrar>Cerrar</button></div>
@@ -363,11 +487,20 @@ const $ = id => document.getElementById(id);
 const valor = id => $(id).value.trim();
 
 function estadoBadge(m) {
+    // 'rechazada' va primero: la cabina esta encendida y llamando, y su token es lo que
+    // no sirve. Mostrarla como "sin conexion" manda al tecnico a revisar la red de una
+    // cabina que tiene red de sobra.
+    if (m.estado_conexion === 'rechazada') return '<span class="badge rechazada" title="La cabina sigue llamando, pero el servidor rechaza su token">Token rechazado</span>';
     if (m.estado_conexion === 'online') return '<span class="badge online">En línea</span>';
     if (m.estado_conexion === 'offline') return '<span class="badge offline">Sin conexión</span>';
     return '<span class="badge nunca">Nunca conectada</span>';
 }
 function tiempoConexion(m) {
+    if (m.estado_conexion === 'rechazada') {
+        const r = Math.max(0, Number(m.segundos_desde_rechazo) || 0);
+        const hace = r < 60 ? 'hace menos de 1 min' : (r < 3600 ? `hace ${Math.floor(r/60)} min` : `hace ${Math.floor(r/3600)} h`);
+        return `Rechazada ${hace}`;
+    }
     if (m.estado_conexion === 'nunca_conectada') return 'Sin primer latido';
     const s = Math.max(0, Number(m.segundos_desde_conexion)||0);
     if (s < 60) return 'Hace menos de 1 min';
@@ -412,7 +545,7 @@ function pillsVersion(m) {
 }
 
 function tarjeta(m) {
-    const chips = m.maquinas.length ? m.maquinas.slice(0,3).map(v=>`<span class="vending-chip"><b>V</b> ${escapeHtml(v.numero_serie)}</span>`).join('') : '<span class="serie">Sin vending enlazada</span>';
+    const chips = m.maquinas.length ? m.maquinas.slice(0,3).map(v=>`<span class="vending-chip" title="${Number(v.rol_maquina)===2?'Esclava':'Maestra'}"><b>${Number(v.rol_maquina)===2?'E':'M'}</b> ${escapeHtml(v.numero_serie)}</span>`).join('') : '<span class="serie">Sin vending enlazada</span>';
     const operacion = `${Number(m.pendientes_sincronizacion)>0?`<span class="vending-chip pendiente">${Number(m.pendientes_sincronizacion)} por sincronizar</span>`:''}${Number(m.errores_recientes)>0?`<span class="vending-chip alerta">${Number(m.errores_recientes)} error${Number(m.errores_recientes)===1?'':'es'}</span>`:''}`;
     const estadoClase = m.estado_conexion === 'online' ? 'online' : (m.estado_conexion === 'offline' ? 'offline' : 'nunca');
     return `<article class="mosi estado-${estadoClase}" data-id="${m.id_mosi}" tabindex="0" role="button" aria-label="Ver ${escapeHtml(m.nombre)}">
@@ -460,7 +593,7 @@ async function cargar() {
         catalogos=j.catalogos; total=Number(j.meta.total)||0; servidorApp=j.servidor_app||null;
         llenarCatalogos();
         $('contador').textContent=`${total} módulo${total===1?'':'s'} MOSI`;
-        $('s-total').textContent=j.stats.total||0; $('s-online').textContent=j.stats.online||0; $('s-offline').textContent=j.stats.offline||0; $('s-nunca').textContent=j.stats.nunca||0; $('s-mant').textContent=j.stats.mantenimiento||0; $('s-pendientes').textContent=j.stats.pendientes_sync||0; $('s-errores').textContent=j.stats.errores||0; $('s-actualizaciones').textContent=j.stats.actualizaciones||0;
+        $('s-total').textContent=j.stats.total||0; $('s-online').textContent=j.stats.online||0; $('s-offline').textContent=j.stats.offline||0; $('s-nunca').textContent=j.stats.nunca||0; $('s-rechazadas').textContent=j.stats.rechazadas||0; $('s-mant').textContent=j.stats.mantenimiento||0; $('s-pendientes').textContent=j.stats.pendientes_sync||0; $('s-errores').textContent=j.stats.errores||0; $('s-actualizaciones').textContent=j.stats.actualizaciones||0;
         $('lista').innerHTML=j.data.length?j.data.map(tarjeta).join(''):'<div class="vacio">No hay módulos MOSI que coincidan con los filtros.</div>';
         const paginas=Math.max(1,Math.ceil(total/PAGE_SIZE)); $('paginacion').hidden=total<=PAGE_SIZE; $('pag-texto').textContent=`${pagina} / ${paginas}`; $('anterior').disabled=pagina<=1; $('siguiente').disabled=pagina>=paginas;
         $('lista').querySelectorAll('.mosi').forEach(card=>{ const abrir=()=>verDetalle(Number(card.dataset.id)); card.onclick=abrir; card.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();abrir();}}; });
@@ -468,7 +601,7 @@ async function cargar() {
     } catch(e) { $('lista').innerHTML=`<div class="vacio">${escapeHtml(e.message||'No se pudo cargar el módulo.')}</div>`; }
 }
 async function verDetalle(id) {
-    try { const j=await obtenerJSON(`api/mosi.php?id_mosi=${id}`); seleccionada=j.data; renderDetalle(seleccionada); abrir('modal-detalle'); }
+    try { const j=await obtenerJSON(`api/mosi.php?id_mosi=${id}`); seleccionada=j.data; fichaCarpeta='general'; renderDetalle(seleccionada); abrir('modal-detalle'); }
     catch(e){ mlAlert(e.message||'No se pudo abrir la ficha.'); }
 }
 function fechaEventoMosi(valor) {
@@ -504,21 +637,791 @@ function renderEventosMosi(lista) {
     const adicionales = otros.slice(0,10).map(e => `<div class="evento ${escapeHtml(e.nivel)}"><strong>${escapeHtml(e.codigo)||escapeHtml(e.nivel)}</strong> · ${escapeHtml(e.mensaje)}<small>${escapeHtml(fechaEventoMosi(e.fecha_evento))}</small></div>`);
     return [...consultas, ...adicionales].join('') || '<div class="serie">Sin eventos recientes.</div>';
 }
+// Carpeta abierta de la ficha. Se reinicia en cada apertura: al abrir otra MOSI
+// interesa su identificacion, no la pestania donde quedo la anterior.
+let fichaCarpeta = 'general';
+
+/* ------------------------------------------------------------------
+   Diagnostico de red en vivo
+
+   Estos datos -- IP publica, MAC, latencia, bajada y subida -- NO se guardan
+   en ningun sitio. Ni aqui ni en la base. Existen mientras el modal este
+   abierto y se van con el. Son ciertos en el momento de medirlos y a la hora
+   ya no dicen nada; archivarlos solo llenaria tablas de ruido.
+
+   La cabina esta detras del NAT de la clinica, asi que no se la puede llamar:
+   el panel deja la orden en el servidor y la MOSI la recoge en su siguiente
+   sondeo, que es cada 30 s.
+   ------------------------------------------------------------------ */
+let diagTimer = null;      // el intervalo que pregunta como va
+let diagSerie = null;      // de que MOSI es el diagnostico en curso
+let diagNonce = null;      // que peticion concreta se esta esperando
+
+function diagDetener() {
+    if (diagTimer !== null) { clearInterval(diagTimer); diagTimer = null; }
+    diagSerie = null; diagNonce = null;
+}
+
+function cajaDiagnostico(m) {
+    return `<div class="diag" data-serie="${escapeHtml(m.numero_serie)}">
+        <div class="diag-cabecera">
+          <small>IP pública, MAC, latencia y velocidad medidas por la cabina en este momento.
+          No se guardan en la base de datos: se van al cerrar la ficha.</small>
+          <button type="button" class="btn primario" id="diag-pedir"><i data-lucide="activity"></i>Medir ahora</button>
+        </div>
+        <div id="diag-salida"></div>
+      </div>`;
+}
+
+/** Pinta el estado actual dentro de la caja, si la caja sigue en pantalla. */
+function diagPintar(html) {
+    const salida = document.getElementById('diag-salida');
+    if (salida) { salida.innerHTML = html; window.mlRenderIcons?.(); }
+}
+
+function diagEsperando(texto, detalle) {
+    return `<div class="diag-espera"><span class="diag-giro"></span><div><strong>${escapeHtml(texto)}</strong>${detalle ? `<small>${escapeHtml(detalle)}</small>` : ''}</div></div>`;
+}
+
+function diagAviso(texto, clase) {
+    return `<div class="diag-aviso ${clase}">${escapeHtml(texto)}</div>`;
+}
+
+/** Unidades legibles. Un null es "no se pudo medir", que no es lo mismo que cero. */
+function diagMbps(v)  { return v === null || v === undefined ? 'No se pudo medir' : Number(v).toFixed(2) + ' Mbps'; }
+function diagMs(v)    { return v === null || v === undefined ? 'No se pudo medir' : Number(v) + ' ms'; }
+function diagKbps(v)  { return v === null || v === undefined ? 'No reportado' : (Number(v) / 1000).toFixed(1) + ' Mbps'; }
+
+/**
+ * dBm a palabras. El null NO se convierte: Number(null) es 0, y un 0 aqui se
+ * leeria como una senial perfecta cuando lo que pasa es que no hay dato.
+ */
+function diagSenal(dbm) {
+    if (dbm === null || dbm === undefined) return 'No reportada';
+    const n = Number(dbm);
+    const etiqueta = n >= -55 ? 'excelente' : n >= -67 ? 'buena' : n >= -75 ? 'regular' : n >= -85 ? 'débil' : 'muy débil';
+    return `${n} dBm · ${etiqueta}`;
+}
+
+function diagResultado(d, respondidoEn) {
+    const pares = [
+        ['IP pública', d.ip_publica || 'No se pudo consultar'],
+        ['IP local', d.ip_local || 'No reportada'],
+        ['MAC', d.mac || 'No reportada'],
+        ['Interfaz', d.interfaz || 'No reportada'],
+        ['Tipo de red', d.tipo_conexion || 'No reportado'],
+        ['Nombre de red', d.nombre_red || 'No reportado'],
+        ['Señal', diagSenal(d.senal_dbm)],
+        ['Latencia', diagMs(d.latencia_ms)],
+        ['Bajada medida', diagMbps(d.bajada_mbps)],
+        ['Subida medida', diagMbps(d.subida_mbps)],
+        ['Enlace que declara el sistema', `${diagKbps(d.enlace_bajada_kbps)} / ${diagKbps(d.enlace_subida_kbps)}`],
+    ];
+    const tardo = d.duracion_ms === null || d.duracion_ms === undefined
+        ? ''
+        : ` · la medición tardó ${(Number(d.duracion_ms) / 1000).toFixed(1)} s`;
+    const cuando = respondidoEn ? new Date(Number(respondidoEn) * 1000).toLocaleTimeString('es-MX', { hour:'2-digit', minute:'2-digit', second:'2-digit' }) : '';
+    return `<div class="detalle-grid">${pares
+        .map(d2 => `<div class="dato"><small>${escapeHtml(d2[0])}</small><span>${escapeHtml(d2[1])}</span></div>`)
+        .join('')}</div>
+      <div class="diag-pie">Medido por la cabina${cuando ? ' a las ' + escapeHtml(cuando) : ''}${escapeHtml(tardo)}. Este resultado no queda guardado.</div>`;
+}
+
+async function diagPedir(serie) {
+    diagDetener();
+    diagSerie = serie;
+    const boton = document.getElementById('diag-pedir');
+    if (boton) boton.disabled = true;
+    diagPintar(diagEsperando('Enviando la orden…'));
+
+    try {
+        const r = await fetch('api/mosi_diagnostico_solicitar.php', {
+            method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ numero_serie: serie }),
+        });
+        const j = await r.json();
+        if (!j.ok) throw new Error(j.error || 'No se pudo pedir el diagnóstico.');
+        diagNonce = j.data.nonce;
+    } catch (e) {
+        if (boton) boton.disabled = false;
+        diagPintar(diagAviso(e.message || 'No se pudo pedir el diagnóstico.', 'malo'));
+        return;
+    }
+
+    diagPintar(diagEsperando('Esperando a que la cabina pregunte…', 'La MOSI consulta cada 30 segundos.'));
+
+    const nonceDeEstaVuelta = diagNonce;
+    diagTimer = setInterval(async () => {
+        // Si entretanto se cerro la ficha o se pidio otro diagnostico, esta
+        // vuelta ya no le interesa a nadie.
+        if (diagNonce !== nonceDeEstaVuelta) { return; }
+        if (!document.getElementById('diag-salida')) { diagDetener(); return; }
+        try {
+            const r = await fetch(`api/mosi_diagnostico_estado.php?serie=${encodeURIComponent(serie)}&nonce=${encodeURIComponent(nonceDeEstaVuelta)}`);
+            const j = await r.json();
+            if (!j.ok) throw new Error(j.error || 'No se pudo consultar el diagnóstico.');
+            const d = j.data;
+
+            if (d.estado === 'pendiente') {
+                diagPintar(diagEsperando('Esperando a que la cabina pregunte…', 'La MOSI consulta cada 30 segundos.'));
+                return;
+            }
+            if (d.estado === 'tomada') {
+                diagPintar(diagEsperando('La cabina está midiendo…', 'El test de velocidad descarga unos megas: tarda entre 10 y 30 segundos.'));
+                return;
+            }
+
+            diagDetener();
+            if (boton) boton.disabled = false;
+            if (d.estado === 'lista' && d.datos) {
+                diagPintar(diagResultado(d.datos, d.respondido_en));
+            } else if (d.estado === 'error') {
+                diagPintar(diagAviso(d.error || 'La cabina no pudo medir su red.', 'malo'));
+            } else {
+                diagPintar(diagAviso('La cabina no respondió. Puede estar apagada, sin internet, o con una versión de la app que todavía no sabe atender esta petición.', 'tibio'));
+            }
+        } catch (e) {
+            diagDetener();
+            if (boton) boton.disabled = false;
+            diagPintar(diagAviso(e.message || 'Se perdió la consulta del diagnóstico.', 'malo'));
+        }
+    }, 2000);
+}
+
+// ─── Logotipos del cliente ───────────────────────────────────────────────────
+//
+// Los archivos no son de este panel: viven en medical-life, en la carpeta del
+// cliente. Aqui solo se listan, se suben, se borran y se marca cual usa esta
+// cabina en su pantalla de inicio. Todo pasa por public/api/mosi_logos_*.php,
+// porque la clave de esa API no tiene nada que hacer en el navegador.
+
+/* ------------------------------------------------------------------
+   Reactivacion de una cabina que perdio su token.
+
+   Lo que este boton hace NO es mandarle nada a la cabina: la MOSI esta
+   detras del NAT de la clinica y no se la puede llamar. Lo que hace es
+   abrir un permiso con caducidad en el servidor. La cabina pregunta cada
+   dos minutos mientras no tiene token; cuando encuentra el permiso abierto
+   recoge un codigo de activacion recien hecho y se activa sola.
+
+   Por eso la pantalla no puede prometer que ya quedo: solo que la ventana
+   esta abierta y hasta cuando. Lo que confirma el final es que la ficha
+   vuelva a decir "activa".
+   ------------------------------------------------------------------ */
+let reactTimer = null;   // el reloj que descuenta la ventana
+let reactMosi  = null;   // la ficha abierta, para repintar sin volver a pedir
+let reactSondeo = null;  // el que pregunta al servidor si algo cambio solo
+
+// Cada 5 s. La cabina pregunta cada 2 min mientras no tiene token, asi que
+// bajar de aqui no hace que se entere antes: solo gasta peticiones.
+const REACT_SONDEO_MS = 5000;
+
+function reactDetener() {
+    if (reactTimer !== null) { clearInterval(reactTimer); reactTimer = null; }
+    if (reactSondeo !== null) { clearInterval(reactSondeo); reactSondeo = null; }
+    reactMosi = null;
+}
+
+/**
+ * Trae del servidor lo que puede haber cambiado solo y repinta lo que dependa.
+ *
+ * Hace falta porque la ficha pintaba lo que vino con la carga de la pagina y
+ * ahi se quedaba: una cabina se reactivaba delante de quien la estaba mirando
+ * y el panel seguia diciendo "Token rechazado" hasta que alguien recargaba.
+ *
+ * Solo toca tres sitios -- el distintivo, la ultima conexion y el apartado de
+ * activacion -- en vez de redibujar la ficha entera: redibujarla cerraria la
+ * pestana que estuviera abierta y tiraria la galeria de logotipos a medio
+ * cargar.
+ */
+async function reactSincronizar() {
+    const m = reactMosi;
+    if (!m || reactSincronizar.enCurso) return;
+    reactSincronizar.enCurso = true;
+    try {
+        const r = await fetch('api/mosi_reactivacion_estado.php?id_mosi=' + encodeURIComponent(Number(m.id_mosi) || 0), {
+            headers: { 'Accept': 'application/json' },
+        });
+        const j = await r.json().catch(() => ({}));
+        if (!r.ok || !j.ok || !j.data) return;
+        // Si entre la peticion y la respuesta se cerro la ficha, o se abrio
+        // otra cabina, lo que llega ya no es de quien se esta mirando.
+        if (!reactMosi || Number(reactMosi.id_mosi) !== Number(m.id_mosi)) return;
+
+        const d = j.data;
+        m.estado_conexion = d.estado_conexion;
+        m.segundos_desde_rechazo = d.segundos_desde_rechazo;
+        m.segundos_desde_conexion = d.segundos_desde_conexion;
+        m.tokens_activos = d.tokens_activos;
+
+        const badge = document.getElementById('ficha-badge');
+        if (badge) badge.innerHTML = estadoBadge(m);
+        const conexion = document.getElementById('ficha-ultima-conexion');
+        if (conexion) conexion.textContent = tiempoConexion(m);
+
+        // El reloj lo lleva el navegador entre sondeos; cuando llega uno nuevo
+        // se vuelve a poner en hora con lo que dice el servidor.
+        const habia = (m.reactivacion || {}).autorizada === true;
+        m.reactivacion = d.reactivacion;
+        reactRender.transcurrido = 0;
+        reactRender();
+
+        // La ventana se cerro sola: o la cabina se activo, o caduco. En los dos
+        // casos ya no hay reloj que bajar.
+        if (habia && !(d.reactivacion && d.reactivacion.autorizada === true)) {
+            reactRelojDetener();
+        }
+    } catch (e) {
+        // Un sondeo perdido no es noticia: lo repite el siguiente. Pintar un
+        // error aqui taparia el estado bueno que ya esta en pantalla.
+    } finally {
+        reactSincronizar.enCurso = false;
+    }
+}
+reactSincronizar.enCurso = false;
+
+/** Para el reloj del segundero y deja el sondeo en marcha. */
+function reactRelojDetener() {
+    if (reactTimer !== null) { clearInterval(reactTimer); reactTimer = null; }
+}
+
+function reactReloj(segundos) {
+    const s = Math.max(0, Math.floor(segundos));
+    const m = Math.floor(s / 60);
+    return m > 0 ? `${m} min ${String(s % 60).padStart(2, '0')} s` : `${s} s`;
+}
+
+function reactFecha(iso) {
+    if (!iso) return null;
+    const d = new Date(iso);
+    return isNaN(d) ? null : d.toLocaleString('es-MX');
+}
+
+function cajaReactivacion(m) {
+    return `<div class="diag react" data-id="${escapeHtml(String(m.id_mosi))}">
+        <div id="react-salida"></div>
+      </div>`;
+}
+
+function reactPintar(html) {
+    const salida = document.getElementById('react-salida');
+    if (salida) { salida.innerHTML = html; window.mlRenderIcons?.(); }
+}
+
+/**
+ * Dibuja el apartado a partir del estado que vino con la ficha.
+ *
+ * Se llama tambien cada segundo mientras hay ventana abierta, para que el
+ * reloj baje de verdad. Sin eso habria que creerse una hora de caducidad
+ * escrita hace rato, que es justo lo que nadie mira.
+ */
+function reactRender() {
+    const m = reactMosi;
+    if (!m) return;
+    const r = m.reactivacion || {};
+
+    if (r.escribible === false) {
+        reactPintar(`<div class="diag-aviso tibio">El servidor no puede escribir en
+            <code>storage/reactivacion/</code> ni en el temporal del sistema, así que no hay dónde
+            anotar la autorización. Es un problema de permisos del despliegue.</div>`);
+        return;
+    }
+
+    const serie = m.numero_serie || '';
+    const cliente = m.cliente_nombre || m.id_cliente_externo || null;
+
+    // Ventana abierta: reloj y, si ya paso, de donde se recogio el codigo.
+    if (r.autorizada) {
+        const restantes = Math.max(0, (r.segundos_restantes || 0) - reactRender.transcurrido);
+        if (restantes <= 0) {
+            // Caduco mirandola. Se repinta como cerrada en vez de dejar un
+            // reloj en cero que no significa nada.
+            r.autorizada = false;
+            reactRender();
+            return;
+        }
+        const entregada = reactFecha(r.entregada);
+        reactPintar(
+            `<div class="diag-espera"><span class="diag-giro"></span><div>
+                <strong>Ventana abierta: <span class="react-reloj">${escapeHtml(reactReloj(restantes))}</span></strong>
+                <small>${entregada
+                    ? 'La cabina ya recogió su código. Si se activó, esta ficha dirá «activa» en cuanto vuelva a reportar.'
+                    : 'Esperando a que la cabina pregunte. Lo hace cada 2 minutos mientras no tiene token.'}</small>
+             </div></div>` +
+            (entregada ? `<div class="react-detalle">
+                <span>Código entregado el ${escapeHtml(entregada)}</span>
+                ${r.dispositivo ? `<span>Dispositivo que lo recogió: ${escapeHtml(r.dispositivo)}</span>` : ''}
+                ${r.origen_ip ? `<span>Desde la IP ${escapeHtml(r.origen_ip)}</span>` : ''}
+            </div>` : '') +
+            `<div class="react-acciones">
+                <button type="button" class="btn" id="react-cancelar"><i data-lucide="x"></i>Cancelar autorización</button>
+             </div>`
+        );
+        return;
+    }
+
+    // Sin ventana. El texto cambia segun si la cabina tiene token o no,
+    // porque reactivar una cabina que si responde es una decision distinta:
+    // le revoca el token que ahora mismo le funciona.
+    const activa = r.activada === true;
+    reactPintar(
+        `<div class="diag-cabecera">
+            <small>${activa
+                ? 'Esta cabina tiene token y responde. Autorizar la reactivación le revoca el token actual, '
+                  + 'y dejará de reportar hasta que recoja el nuevo.'
+                : 'Esta cabina no tiene token: no puede llamar al servidor, y por eso el panel la ve sin conexión. '
+                  + 'Autorizar la reactivación le permite pedir uno nuevo sin que nadie vaya a teclear un código.'}</small>
+            <button type="button" class="btn ${activa ? '' : 'primario'}" id="react-autorizar">
+                <i data-lucide="key-round"></i>Autorizar reactivación</button>
+         </div>
+         <div class="react-detalle">
+            <span>Número de serie: ${escapeHtml(serie) || 'sin registrar'}</span>
+            <span>Cliente: ${cliente ? escapeHtml(cliente) : 'sin asignar'}</span>
+            ${r.entregada ? `<span>Última entrega de código: ${escapeHtml(reactFecha(r.entregada) || '')}</span>` : ''}
+         </div>`
+    );
+}
+reactRender.transcurrido = 0;
+
+/** Arranca el apartado con la ficha recien abierta. */
+function reactIniciar(m) {
+    reactDetener();
+    reactMosi = m;
+    reactRender.transcurrido = 0;
+    reactRender();
+    const r = m.reactivacion || {};
+    if (r.autorizada) {
+        reactTimer = setInterval(() => { reactRender.transcurrido += 1; reactRender(); }, 1000);
+    }
+    // El sondeo corre mientras la ficha este abierta, haya ventana o no.
+    // Tambien sin ventana cambia lo que importa: una cabina recien activada
+    // tarda hasta dos minutos en volver a reportar, y ese es justo el rato en
+    // que alguien se queda mirando la pantalla a ver si vuelve.
+    reactSondeo = setInterval(reactSincronizar, REACT_SONDEO_MS);
+}
+
+async function reactAutorizar() {
+    const m = reactMosi;
+    if (!m) return;
+    const serie = m.numero_serie || '';
+    const cliente = m.cliente_nombre || m.id_cliente_externo || 'sin asignar';
+    const activa = (m.reactivacion || {}).activada === true;
+
+    // Se le ponen delante los dos datos que el servidor va a comprobar. Si lo
+    // que lee aqui no es la cabina que tiene en la cabeza, este es el momento
+    // de darse cuenta -- despues ya estaria el token revocado.
+    const seguir = confirm(
+        'Autorizar la reactivación de esta cabina:\n\n' +
+        '  Número de serie: ' + serie + '\n' +
+        '  Cliente: ' + cliente + '\n\n' +
+        (activa
+            ? 'ATENCIÓN: esta cabina tiene un token que funciona. Se le revoca ahora y dejará de reportar hasta que recoja el nuevo.\n\n'
+            : '') +
+        'Durante los próximos 30 minutos, la cabina con ese número de serie podrá pedir un token nuevo ' +
+        'sin que nadie teclee un código en el equipo. Pasado ese plazo la autorización caduca sola.\n\n' +
+        '¿Continuar?'
+    );
+    if (!seguir) return;
+
+    try {
+        const r = await fetch('api/mosi_reactivacion_autorizar.php', {
+            method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ id_mosi: Number(m.id_mosi) || 0, numero_serie: serie, id_cliente: m.id_cliente_externo || '', minutos: 30 }),
+        });
+        const j = await r.json().catch(() => ({}));
+        if (!r.ok || !j.ok) throw new Error(j.error || 'No se pudo autorizar');
+        m.reactivacion = j.data;
+        reactIniciar(m);
+    } catch (e) {
+        reactPintar(`<div class="diag-aviso malo">${escapeHtml(e.message || 'No se pudo autorizar la reactivación')}</div>`);
+    }
+}
+
+async function reactCancelar() {
+    const m = reactMosi;
+    if (!m) return;
+    try {
+        const r = await fetch('api/mosi_reactivacion_autorizar.php', {
+            method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ id_mosi: Number(m.id_mosi) || 0, cancelar: true }),
+        });
+        const j = await r.json().catch(() => ({}));
+        if (!r.ok || !j.ok) throw new Error(j.error || 'No se pudo cancelar');
+        m.reactivacion = j.data;
+        reactIniciar(m);
+    } catch (e) {
+        reactPintar(`<div class="diag-aviso malo">${escapeHtml(e.message || 'No se pudo cancelar')}</div>`);
+    }
+}
+
+let logosEstado = { idMosi: null, archivos: [], seleccion: null, inicio: null, cargando: false, migracionPendiente: false };
+
+function cajaLogos(m) {
+    return `<div class="logos" data-id-mosi="${Number(m.id_mosi) || 0}">
+        <div class="logos-cabecera">
+          <small>Los que tiene cargados <b>${escapeHtml(m.cliente_nombre || m.id_cliente_externo || 'el cliente')}</b>.
+          Se comparten con todas sus cabinas y con el encabezado del PDF de resultados.</small>
+          <button type="button" class="btn primario" id="logos-subir-btn"><i data-lucide="upload"></i>Subir</button>
+        </div>
+        <input type="file" id="logos-archivo" accept=".svg,.png,.jpg,.jpeg,image/svg+xml,image/png,image/jpeg" hidden>
+        <div id="logos-salida"><div class="logos-vacio">Cargando…</div></div>
+      </div>`;
+}
+
+function logosPintar(html) {
+    const salida = document.getElementById('logos-salida');
+    if (salida) { salida.innerHTML = html; window.mlRenderIcons?.(); }
+}
+
+function logosPeso(bytes) {
+    const n = Number(bytes);
+    if (!Number.isFinite(n) || n <= 0) return 'tamaño desconocido';
+    return n < 1024 ? `${n} B` : (n < 1048576 ? `${(n / 1024).toFixed(0)} KB` : `${(n / 1048576).toFixed(1)} MB`);
+}
+
+function logosFecha(iso) {
+    if (!iso) return 'sin fecha';
+    const d = new Date(iso);
+    return Number.isNaN(d.getTime()) ? 'sin fecha' : d.toLocaleString('es-MX', { dateStyle: 'medium', timeStyle: 'short' });
+}
+
+async function logosCargar(idMosi) {
+    logosEstado = { idMosi, archivos: [], seleccion: null, inicio: null, cargando: true, migracionPendiente: false };
+    logosPintar('<div class="logos-vacio">Cargando…</div>');
+    try {
+        const r = await fetch(`api/mosi_logos_listar.php?id_mosi=${encodeURIComponent(idMosi)}`);
+        const j = await r.json();
+        if (!j.ok) throw new Error(j.error || 'No se pudieron cargar los logotipos.');
+        if (logosEstado.idMosi !== idMosi) return;   // se cambio de ficha mientras tanto
+        logosEstado.migracionPendiente = j.data.migracion_pendiente === true;
+        if (j.data.sin_cliente) {
+            logosPintar('<div class="logos-vacio">Esta MOSI todavía no tiene cliente asignado, así que no hay carpeta de logotipos que mostrar.</div>');
+            return;
+        }
+        logosEstado.archivos = Array.isArray(j.data.archivos) ? j.data.archivos : [];
+        logosEstado.inicio = j.data.logo_inicio || null;
+        logosEstado.seleccion = logosEstado.inicio
+            || (logosEstado.archivos[0] ? logosEstado.archivos[0].archivo : null);
+        logosRender();
+    } catch (e) {
+        logosPintar(`<div class="diag-aviso malo">${escapeHtml(e.message || 'No se pudieron cargar los logotipos.')}</div>`);
+    } finally {
+        logosEstado.cargando = false;
+    }
+}
+
+function logosRender() {
+    const { archivos, seleccion, inicio, migracionPendiente } = logosEstado;
+    // Si falta la columna se puede mirar y subir, pero no guardar cual va en el
+    // inicio. Decirlo es mejor que un boton que falla sin explicar por que.
+    const avisoMigracion = migracionPendiente
+        ? '<div class="diag-aviso tibio">La selección de pantalla de inicio no se puede guardar todavía: falta aplicar la migración de la base (sube <b>src/Telemedicina/Schema.php</b> y vuelve a abrir el tablero). Ver y subir logotipos sí funciona.</div>'
+        : '';
+    if (!archivos.length) {
+        logosPintar('<div class="logos-vacio">Este cliente no tiene ningún logotipo cargado. Usa <b>Subir</b> para agregar el primero.</div>');
+        return;
+    }
+
+    const lista = archivos.map(a => {
+        const esInicio = a.archivo === inicio;
+        const usos = (a.usos || []).join(' · ');
+        return `<button type="button" class="logos-item" role="option" data-archivo="${escapeHtml(a.archivo)}"
+                  aria-selected="${a.archivo === seleccion ? 'true' : 'false'}">
+            <strong>${esInicio ? '<span class="logos-inicio" title="Pantalla de inicio"></span>' : ''}${escapeHtml(a.archivo)}</strong>
+            <small>${escapeHtml((a.tipo || '?').toUpperCase())} · ${escapeHtml(logosPeso(a.bytes))}${usos ? ' · ' + escapeHtml(usos) : ''}</small>
+          </button>`;
+    }).join('');
+
+    const act = archivos.find(a => a.archivo === seleccion) || archivos[0];
+    const usos = (act.usos || []);
+    const esInicio = act.archivo === inicio;
+
+    const preview = `<div class="logos-preview">
+        <div class="logos-lienzo">${act.url
+            ? `<img src="${escapeHtml(act.url)}" alt="${escapeHtml(act.archivo)}" loading="lazy">`
+            : '<span class="logos-datos">Sin vista previa</span>'}</div>
+        <div class="logos-datos">
+          <b>${escapeHtml(act.archivo)}</b><br>
+          ${escapeHtml((act.tipo || '?').toUpperCase())} · ${escapeHtml(logosPeso(act.bytes))} · ${escapeHtml(logosFecha(act.modificado))}<br>
+          ${usos.length ? 'En uso: ' + escapeHtml(usos.join(' · ')) : 'No está asignado a ninguna ranura del PDF'}<br>
+          ${esInicio ? 'Pantalla de inicio de esta cabina: <b>sí</b><br><small>La cabina lo aplica en menos de 30 s, si está encendida y con internet.</small>' : ''}
+        </div>
+        <div class="logos-acciones">
+          <button type="button" class="btn" id="logos-inicio-btn"${migracionPendiente ? ' disabled' : ''}>${esInicio ? 'Quitar de la pantalla de inicio' : 'Usar en la pantalla de inicio'}</button>
+          <button type="button" class="btn" id="logos-eliminar-btn"><i data-lucide="trash-2"></i>Eliminar</button>
+        </div>
+      </div>`;
+
+    logosPintar(`${avisoMigracion}<div class="logos-cuerpo"><div class="logos-lista" role="listbox">${lista}</div>${preview}</div>`);
+}
+
+async function logosFijarInicio() {
+    const { idMosi, seleccion, inicio } = logosEstado;
+    if (!idMosi || !seleccion) return;
+    const quitar = seleccion === inicio;
+
+    if (!quitar) {
+        // El panel gana sobre lo que alguien haya puesto a mano en la cabina.
+        // Se dice antes, porque desde aqui no hay forma de saber que hay puesto
+        // en el equipo ni de deshacerlo a distancia.
+        const seguir = confirm(
+            'Se va a cambiar el logotipo de la pantalla de inicio de esta cabina a:\n\n' +
+            seleccion + '\n\n' +
+            'La cabina lo aplicará en menos de 30 segundos y pisará el logotipo que alguien ' +
+            'haya seleccionado a mano en el equipo. ¿Continuar?'
+        );
+        if (!seguir) return;
+    }
+
+    try {
+        const r = await fetch('api/mosi_logo_inicio.php', {
+            method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ id_mosi: idMosi, archivo: quitar ? null : seleccion }),
+        });
+        const j = await r.json();
+        if (!j.ok) throw new Error(j.error || 'No se pudo guardar la selección.');
+        logosEstado.inicio = j.data.logo_inicio || null;
+        logosRender();
+    } catch (e) {
+        alert(e.message || 'No se pudo guardar la selección.');
+    }
+}
+
+async function logosEliminar() {
+    const { idMosi, seleccion, archivos } = logosEstado;
+    if (!idMosi || !seleccion) return;
+    const act = archivos.find(a => a.archivo === seleccion);
+    const usos = act && act.usos ? act.usos : [];
+
+    let aviso = `Se va a borrar «${seleccion}» del servidor.\n\nEl archivo desaparece para TODAS las cabinas de este cliente, no solo para esta.`;
+    if (usos.length) {
+        aviso += `\n\nAhora mismo se usa en:\n  · ${usos.join('\n  · ')}\n\nEsa parte del PDF se quedará sin imagen hasta que se asigne otra.`;
+    }
+    if (!confirm(aviso + '\n\n¿Continuar?')) return;
+
+    try {
+        const r = await fetch('api/mosi_logos_eliminar.php', {
+            method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ id_mosi: idMosi, archivo: seleccion }),
+        });
+        const j = await r.json();
+        if (!j.ok) throw new Error(j.error || 'No se pudo eliminar el logotipo.');
+        const cabinas = Number(j.data.cabinas_sin_logo_inicio) || 0;
+        if (cabinas > 0) {
+            alert(`Eliminado. ${cabinas === 1 ? 'Una cabina se queda' : cabinas + ' cabinas se quedan'} sin logotipo de inicio.`);
+        }
+        await logosCargar(idMosi);
+    } catch (e) {
+        alert(e.message || 'No se pudo eliminar el logotipo.');
+    }
+}
+
+async function logosSubir(archivo) {
+    const idMosi = logosEstado.idMosi;
+    if (!idMosi || !archivo) return;
+    if (archivo.size > 2 * 1024 * 1024) { alert('El archivo debe pesar menos de 2 MB.'); return; }
+
+    // La subida de medical-life siempre guarda en una ranura: no existe la
+    // subida suelta. Hay que decir en cual, porque reasigna el PDF del cliente.
+    const respuesta = prompt(
+        'El servidor guarda cada logotipo en una ranura, y al subirlo pasa a ser ' +
+        'esa parte del PDF de resultados del cliente.\n\n' +
+        'Escribe la ranura:  izquierdo  ·  derecho  ·  firma',
+        'izquierdo'
+    );
+    if (respuesta === null) return;
+    const slot = respuesta.trim().toLowerCase();
+    if (!['izquierdo', 'derecho', 'firma'].includes(slot)) { alert('Ranura no válida.'); return; }
+
+    const cuerpo = new FormData();
+    cuerpo.append('id_mosi', String(idMosi));
+    cuerpo.append('slot', slot);
+    cuerpo.append('archivo', archivo);
+
+    try {
+        const r = await fetch('api/mosi_logos_subir.php', { method: 'POST', body: cuerpo });
+        const j = await r.json();
+        if (!j.ok) throw new Error(j.error || 'No se pudo subir el logotipo.');
+        await logosCargar(idMosi);
+    } catch (e) {
+        alert(e.message || 'No se pudo subir el logotipo.');
+    }
+}
+
 function renderDetalle(m) {
-    const enlaces=m.maquinas.length?m.maquinas.map(v=>`<a class="vinculo" href="maquina.php?id=${v.id_maquina}"><div><strong class="mono">${escapeHtml(v.numero_serie)}</strong><small>${escapeHtml(v.nombre_maquina)||'Vending'} · ${escapeHtml(v.nombre_ubicacion)||'Sin ubicación'}</small></div><i data-lucide="chevron-right"></i></a>`).join(''):'<div class="vacio" style="padding:22px">Esta MOSI todavía no tiene vendings enlazadas.</div>';
-    const siNo=v=>v===null||v===''?'Sin reporte':Number(v)?'Sí':'No';
-    const sensores=m.sensores?.length?`<div class="sensor-grid">${m.sensores.map(s=>`<div class="sensor"><span>${escapeHtml(s.nombre)}</span><em>${s.conectado===null?(escapeHtml(s.estado)||'Sin estado'):(Number(s.conectado)?'Conectado':'Desconectado')}</em></div>`).join('')}</div>`:'<div class="serie">La cabina aún no ha reportado sensores.</div>';
-    const eventos=renderEventosMosi(m.eventos);
-    const historial=m.historial_telemetria?.length?m.historial_telemetria.slice(0,10).map(h=>`<div class="evento"><strong>${escapeHtml(h.version_name)||'Sin versión'}${h.version_code!==null?' ('+escapeHtml(h.version_code)+')':''}</strong> · ${escapeHtml(h.tipo_conexion)||'Sin red'}<small>${escapeHtml(h.fecha_recepcion)} · ${Number(h.pendientes_sincronizacion)||0} pendientes · ${Number(h.errores_recientes)||0} errores</small></div>`).join(''):'<div class="serie">Todavía no hay historial de telemetría.</div>';
-    $('detalle').innerHTML=`<div class="detalle-hero"><div class="mosi-icon"><i data-lucide="heart-pulse"></i></div><div><h2 style="margin:0 0 4px">${escapeHtml(m.nombre)}</h2><span class="mono serie">${escapeHtml(m.numero_serie)}</span></div>${estadoBadge(m)}</div>
-      <div class="detalle-grid">${[['Grupo',m.grupo_nombre||'Sin grupo'],['Última conexión',tiempoConexion(m)],['App activada',Number(m.tokens_activos)>0?'Sí':'No'],['Último uso del token',m.ultimo_uso_token||'Sin uso'],['Instalada por',m.instalador_nombre||'No indicado'],['Fecha de instalación',m.fecha_instalacion||'No indicada'],['Internet',siNo(m.internet_disponible)],['Wi-Fi',siNo(m.wifi_conectado)],['Ethernet',siNo(m.ethernet_conectado)],['Nombre de red',m.nombre_red||'No indicado'],['Tipo de red',m.tipo_conexion||'No indicado'],['IP local',m.ip_local||'No indicada'],['MAC address',m.mac_address||'No indicada'],['Software',m.version_software||'No indicado'],['version_code',m.version_code??'No indicado'],['Última sincronización',m.ultima_sincronizacion||'Sin reporte'],['Device Owner',siNo(m.device_owner)],['Actualización',Number(m.actualizacion_disponible)?`Disponible${m.version_disponible?' · '+m.version_disponible:''}`:'Al día / sin reporte'],['Pendientes',String(m.pendientes_sincronizacion||0)],['Errores recientes',String(m.errores_recientes||0)],['Última medición',m.ultima_medicion||'Sin reporte'],['Cliente',m.cliente_nombre||m.id_cliente_externo||'No indicado'],['Sucursal',m.sucursal_nombre||m.id_sucursal_externa||'No indicada'],['Pantalla VideoLoop',m.videoloop_host?`${m.videoloop_host}:${m.videoloop_port||8080}`:'No configurada'],['Clave VideoLoop',Number(m.videoloop_clave_configurada)?'Configurada (protegida)':'No configurada'],['Correo VideoLoop',m.videoloop_email||'No indicado'],['Impresora IPP',m.impresora_ip?`${m.impresora_ip}:${m.impresora_puerto||631}`:'No configurada'],['Fabricante',m.fabricante||'No indicado'],['Modelo',m.modelo||'No indicado'],['Consultorio',m.consultorio||'No indicado'],['Ubicación',m.ubicacion||'No indicada'],['Estatus',m.estatus],['Vendings',String(m.maquinas.length)]].map(d=>`<div class="dato"><small>${d[0]}</small><span>${escapeHtml(d[1])}</span></div>`).join('')}</div>
-      ${m.notas?`<div class="vinculos-detalle"><div class="dato"><small>Notas técnicas</small><span style="white-space:normal">${escapeHtml(m.notas)}</span></div></div>`:''}<div class="vinculos-detalle"><h3 style="font-size:14px">Historial de telemetría</h3>${historial}</div><div class="vinculos-detalle"><h3 style="font-size:14px">Sensores reportados</h3>${sensores}</div><div class="vinculos-detalle"><h3 style="font-size:14px">Eventos y errores recientes</h3>${eventos}</div><div class="vinculos-detalle"><h3 style="font-size:14px">Vendings enlazadas</h3>${enlaces}</div>`;
+    const siNo = v => v === null || v === '' ? 'Sin reporte' : (Number(v) ? 'Sí' : 'No');
+    const campos = pares => `<div class="detalle-grid">${pares
+        .map(d => `<div class="dato"><small>${escapeHtml(d[0])}</small><span${d[2] ? ` id="${d[2]}"` : ''}>${escapeHtml(d[1])}</span></div>`)
+        .join('')}</div>`;
+    const bloque = (titulo, cuerpo) =>
+        `<div class="vinculos-detalle"><h3 style="font-size:14px">${escapeHtml(titulo)}</h3>${cuerpo}</div>`;
+
+    // El rol ya venia en los datos y no se pintaba: quien abria esta pestana
+    // veia dos series iguales sin saber cual manda. Una esclava sin maestra
+    // registrada se dice tal cual en vez de callarselo, porque es un enlace
+    // incompleto que alguien tiene que arreglar.
+    const rolVending = v => {
+        const rol = Number(v.rol_maquina);
+        if (rol === 1) return '<span class="vending-chip rol-maestra">Maestra</span>';
+        if (rol === 2) {
+            return '<span class="vending-chip rol-esclava">Esclava</span>'
+                + (v.serie_maestra
+                    ? `<span class="serie">de ${escapeHtml(v.serie_maestra)}</span>`
+                    : '<span class="serie">sin maestra registrada</span>');
+        }
+        return '<span class="serie">Rol sin definir</span>';
+    };
+    const enlaces = m.maquinas.length
+        ? m.maquinas.map(v => `<a class="vinculo" href="maquina.php?id=${v.id_maquina}"><div><strong class="mono">${escapeHtml(v.numero_serie)}</strong><small>${escapeHtml(v.nombre_maquina) || 'Vending'} · ${escapeHtml(v.nombre_ubicacion) || 'Sin ubicación'}</small></div><div class="vending-rol">${rolVending(v)}</div><i data-lucide="chevron-right"></i></a>`).join('')
+        : '<div class="vacio" style="padding:22px">Esta MOSI todavía no tiene vendings enlazadas.</div>';
+    const sensores = m.sensores?.length
+        ? `<div class="sensor-grid">${m.sensores.map(sn => `<div class="sensor"><span>${escapeHtml(sn.nombre)}</span><em>${sn.conectado === null ? (escapeHtml(sn.estado) || 'Sin estado') : (Number(sn.conectado) ? 'Conectado' : 'Desconectado')}</em></div>`).join('')}</div>`
+        : '<div class="serie">La cabina aún no ha reportado sensores.</div>';
+    const historial = m.historial_telemetria?.length
+        ? m.historial_telemetria.slice(0, 10).map(h => `<div class="evento"><strong>${escapeHtml(h.version_name) || 'Sin versión'}${h.version_code !== null ? ' (' + escapeHtml(h.version_code) + ')' : ''}</strong> · ${escapeHtml(h.tipo_conexion) || 'Sin red'}<small>${escapeHtml(h.fecha_recepcion)} · ${Number(h.pendientes_sincronizacion) || 0} pendientes · ${Number(h.errores_recientes) || 0} errores</small></div>`).join('')
+        : '<div class="serie">Todavía no hay historial de telemetría.</div>';
+
+    // Los 35 campos que estaban en una sola rejilla, repartidos por lo que
+    // responde cada uno: quien es, como se conecta, que software trae.
+    const carpetas = [
+        { id: 'general', titulo: 'General', cuerpo:
+            campos([
+                ['Grupo', m.grupo_nombre || 'Sin grupo'],
+                ['Estatus', m.estatus],
+                ['Cliente', m.cliente_nombre || m.id_cliente_externo || 'No indicado'],
+                ['Sucursal', m.sucursal_nombre || m.id_sucursal_externa || 'No indicada'],
+                ['Ubicación', m.ubicacion || 'No indicada'],
+                ['Consultorio', m.consultorio || 'No indicado'],
+                ['Fabricante', m.fabricante || 'No indicado'],
+                ['Modelo', m.modelo || 'No indicado'],
+                ['Instalada por', m.instalador_nombre || 'No indicado'],
+                ['Fecha de instalación', m.fecha_instalacion || 'No indicada'],
+                ['Vendings enlazadas', String(m.maquinas.length)],
+            ]) + (m.notas ? `<div class="vinculos-detalle"><div class="dato"><small>Notas técnicas</small><span style="white-space:normal">${escapeHtml(m.notas)}</span></div></div>` : '')
+              + bloque('Logotipos del cliente', cajaLogos(m)) },
+        { id: 'conexion', titulo: 'Conexión', cuerpo:
+            campos([
+                ['Última conexión', tiempoConexion(m), 'ficha-ultima-conexion'],
+                ['Internet', siNo(m.internet_disponible)],
+                ['Wi-Fi', siNo(m.wifi_conectado)],
+                ['Ethernet', siNo(m.ethernet_conectado)],
+                ['Nombre de red', m.nombre_red || 'No indicado'],
+                ['Tipo de red', m.tipo_conexion || 'No indicado'],
+                ['IP local', m.ip_local || 'No indicada'],
+                ['MAC address', m.mac_address || 'No indicada'],
+            ]) + bloque('Diagnóstico de red en vivo', cajaDiagnostico(m))
+              + bloque('Activación de la cabina', cajaReactivacion(m)) },
+        { id: 'software', titulo: 'Software', cuerpo:
+            campos([
+                ['Software', m.version_software || 'No indicado'],
+                ['version_code', m.version_code ?? 'No indicado'],
+                ['Actualización', Number(m.actualizacion_disponible) ? `Disponible${m.version_disponible ? ' · ' + m.version_disponible : ''}` : 'Al día / sin reporte'],
+                ['App activada', Number(m.tokens_activos) > 0 ? 'Sí' : 'No'],
+                ['Último uso del token', m.ultimo_uso_token || 'Sin uso'],
+                ['Device Owner', siNo(m.device_owner)],
+                ['Token rechazado', m.ultimo_rechazo_auth
+                    ? `${m.ultimo_rechazo_auth}${m.rechazos_auth ? ' · ' + m.rechazos_auth + ' intento' + (Number(m.rechazos_auth) === 1 ? '' : 's') : ''}`
+                    : 'No'],
+                ['Motivo del rechazo', m.rechazo_auth_motivo || '—'],
+                ['Última sincronización', m.ultima_sincronizacion || 'Sin reporte'],
+                ['Pendientes', String(m.pendientes_sincronizacion || 0)],
+                ['Errores recientes', String(m.errores_recientes || 0)],
+                ['Última medición', m.ultima_medicion || 'Sin reporte'],
+            ]) },
+        { id: 'perifericos', titulo: 'Periféricos', cuerpo:
+            campos([
+                ['Pantalla VideoLoop', m.videoloop_host ? `${m.videoloop_host}:${m.videoloop_port || 8080}` : 'No configurada'],
+                ['Clave VideoLoop', Number(m.videoloop_clave_configurada) ? 'Configurada (protegida)' : 'No configurada'],
+                ['Correo VideoLoop', m.videoloop_email || 'No indicado'],
+                ['Impresora IPP', m.impresora_ip ? `${m.impresora_ip}:${m.impresora_puerto || 631}` : 'No configurada'],
+            ]) + bloque('Sensores reportados', sensores) },
+        { id: 'telemetria', titulo: 'Telemetría', cuerpo: historial,
+            n: m.historial_telemetria?.length || 0 },
+        { id: 'eventos', titulo: 'Eventos', cuerpo: renderEventosMosi(m.eventos),
+            n: m.eventos?.length || 0 },
+        { id: 'vendings', titulo: 'Vendings', cuerpo: enlaces,
+            n: m.maquinas.length },
+    ];
+
+    if (!carpetas.some(c => c.id === fichaCarpeta)) { fichaCarpeta = 'general'; }
+
+    $('detalle').innerHTML = `
+      <div class="ficha-cabecera">
+        <div class="detalle-hero"><div class="mosi-icon"><i data-lucide="heart-pulse"></i></div><div><h2 style="margin:0 0 4px">${escapeHtml(m.nombre)}</h2><span class="mono serie">${escapeHtml(m.numero_serie)}</span></div><span id="ficha-badge">${estadoBadge(m)}</span></div>
+      </div>
+      <div class="carpetas" role="tablist">${carpetas.map(c =>
+          `<button type="button" role="tab" data-carpeta="${c.id}" aria-selected="${c.id === fichaCarpeta}" class="${c.id === fichaCarpeta ? 'activa' : ''}">${escapeHtml(c.titulo)}${c.n !== undefined ? `<span class="n">${c.n}</span>` : ''}</button>`
+      ).join('')}</div>
+      <div class="ficha-panel">${carpetas.map(c =>
+          `<section data-panel="${c.id}" class="${c.id === fichaCarpeta ? 'activa' : ''}">${c.cuerpo}</section>`
+      ).join('')}</div>`;
+
+    // Cada ficha que se abre empieza sin diagnostico: el de la MOSI anterior
+    // no tiene nada que ver con esta.
+    diagDetener();
+    const botonDiag = $('detalle').querySelector('#diag-pedir');
+    if (botonDiag) botonDiag.addEventListener('click', () => diagPedir(m.numero_serie));
+
+    // Reactivacion: igual que el diagnostico, cada ficha empieza limpia. Un
+    // listener delegado porque el apartado se repinta entero cada segundo
+    // mientras hay ventana abierta, y los botones de dentro se van con el.
+    reactDetener();
+    const cajaReact = $('detalle').querySelector('.react');
+    if (cajaReact) {
+        cajaReact.addEventListener('click', e => {
+            if (e.target.closest('#react-autorizar')) { reactAutorizar(); return; }
+            if (e.target.closest('#react-cancelar')) { reactCancelar(); return; }
+        });
+        reactIniciar(m);
+    }
+
+    // Logotipos: un solo listener delegado en el contenedor, porque la lista y
+    // los botones se repintan enteros en cada cambio.
+    const cajaLogo = $('detalle').querySelector('.logos');
+    if (cajaLogo) {
+        const entrada = cajaLogo.querySelector('#logos-archivo');
+        cajaLogo.addEventListener('click', e => {
+            const item = e.target.closest('.logos-item');
+            if (item) { logosEstado.seleccion = item.dataset.archivo; logosRender(); return; }
+            if (e.target.closest('#logos-subir-btn')) { entrada?.click(); return; }
+            if (e.target.closest('#logos-inicio-btn')) { logosFijarInicio(); return; }
+            if (e.target.closest('#logos-eliminar-btn')) { logosEliminar(); return; }
+        });
+        entrada?.addEventListener('change', () => {
+            const archivo = entrada.files && entrada.files[0];
+            // El value se limpia para que elegir el mismo archivo dos veces
+            // seguidas vuelva a disparar 'change'.
+            entrada.value = '';
+            if (archivo) logosSubir(archivo);
+        });
+        logosCargar(Number(m.id_mosi) || 0);
+    }
+
+    const panel = $('detalle').querySelector('.ficha-panel');
+    $('detalle').querySelectorAll('.carpetas button').forEach(boton => {
+        boton.addEventListener('click', () => {
+            fichaCarpeta = boton.dataset.carpeta;
+            $('detalle').querySelectorAll('.carpetas button').forEach(b => {
+                const activa = b === boton;
+                b.classList.toggle('activa', activa);
+                b.setAttribute('aria-selected', String(activa));
+            });
+            $('detalle').querySelectorAll('.ficha-panel > section').forEach(sec => {
+                sec.classList.toggle('activa', sec.dataset.panel === fichaCarpeta);
+            });
+            // Cada carpeta empieza por arriba: heredar el desplazamiento de la
+            // anterior deja la nueva abierta por la mitad.
+            panel.scrollTop = 0;
+            window.mlRenderIcons?.();
+        });
+    });
     window.mlRenderIcons?.();
 }
+
 function abrir(id){$(id).classList.add('abierto');}
-function cerrar(el){el.closest('.overlay').classList.remove('abierto');}
+function cerrar(el){el.closest('.overlay').classList.remove('abierto');diagDetener();reactDetener();}
 document.querySelectorAll('[data-cerrar]').forEach(b=>b.onclick=()=>cerrar(b));
-document.querySelectorAll('.overlay').forEach(o=>o.onclick=e=>{if(e.target===o)o.classList.remove('abierto');});
+document.querySelectorAll('.overlay').forEach(o=>o.onclick=e=>{if(e.target===o){o.classList.remove('abierto');diagDetener();}});
 
 function abrirFormulario(m=null) {
     $('form-mosi').reset(); $('m-id').value=m?.id_mosi||''; $('form-titulo').textContent=m?'Editar MOSI':'Dar de alta MOSI'; $('m-mensaje').textContent='';

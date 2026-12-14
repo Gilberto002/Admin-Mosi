@@ -27,7 +27,26 @@ if (!in_array($evento, $permitidos, true)) responderEvento(422, ['ok' => false, 
 
 try {
     $pdo = Connection::get();
-    $mosi = MosiApi::autenticar($pdo, $serie);
+/*
+ * El 401 esta reservado a un rechazo real de credenciales, y nada mas.
+ *
+ * La app, al recibir 401 o 403 en una llamada autenticada, BORRA la activacion
+ * de la cabina: token y numero de serie. Es irreversible sin ir fisicamente al
+ * equipo. Y hasta ahora cualquier RuntimeException acababa aqui como 401 --
+ * incluida PDOException, que en PHP extiende RuntimeException.
+ *
+ * Es decir: un ALTER TABLE que falle dentro de asegurarTablas(), o cualquier
+ * tropiezo de la base, desactivaba todas las cabinas que latieran en ese rato.
+ * Un fallo del servidor no es un token invalido, y no debe costarle la
+ * identidad a una cabina que no hizo nada mal.
+ */
+    try {
+        $mosi = MosiApi::autenticar($pdo, $serie);
+    } catch (PDOException $e) {
+        responderEvento(500, ['ok' => false, 'error' => Security::publicError($e, 'mosi_telemedicina_evento_bd')]);
+    } catch (RuntimeException $e) {
+        responderEvento(401, ['ok' => false, 'error' => $e->getMessage()]);
+    }
     $idMosi = (int) $mosi['id_mosi'];
     $pdo->beginTransaction();
 
@@ -61,8 +80,11 @@ try {
     $pdo->commit();
     responderEvento(201, ['ok' => true, 'data' => ['id_evento' => (int) $registro[0], 'fecha_evento' => $registro[1], 'duplicado' => false]]);
 } catch (RuntimeException $e) {
+    // La autenticacion ya se resolvio arriba. Lo que llegue hasta aqui es un
+    // fallo del servidor, asi que se responde 500: con 401 la cabina se
+    // desactivaria sola.
     if (isset($pdo) && $pdo->inTransaction()) $pdo->rollBack();
-    responderEvento(401, ['ok' => false, 'error' => $e->getMessage()]);
+    responderEvento(500, ['ok' => false, 'error' => Security::publicError($e, 'mosi_telemedicina_evento')]);
 } catch (Throwable $e) {
     if (isset($pdo) && $pdo->inTransaction()) $pdo->rollBack();
     responderEvento(500, ['ok' => false, 'error' => Security::publicError($e, 'mosi_telemedicina_evento')]);

@@ -30,7 +30,19 @@ Auth::requireAdmin();
             --petroleo: #2CD9BE; --petroleo-wash: rgba(44, 217, 190, .13);
             --ambar: #E4AC4F; --ambar-wash: rgba(228, 172, 79, .15);
             --critico: #F1707E; --critico-wash: rgba(241, 112, 126, .15);
+            /* Azul mate para la maquina seleccionada. Deliberadamente apagado y
+               distinto del verde de estado: marca "esta es la que estoy viendo",
+               no "esta bien". */
+            --sel-azul: rgba(104, 152, 200, .18);
+            --sel-azul-borde: rgba(126, 174, 220, .55);
+            --sel-azul-texto: #BBD6EE;
             background: var(--bg); color: var(--texto);
+        }
+        /* En claro el mismo papel, con un azul grisaceo que no compite con el texto. */
+        body.tema-mdm-claro {
+            --sel-azul: #E4EDF7;
+            --sel-azul-borde: #94B5D6;
+            --sel-azul-texto: #1D3E5C;
         }
         body.tema-oscuro .sidebar { background: var(--bg-elevada); border-right: 1px solid var(--linea); }
         body.tema-oscuro .nav-lateral a { color: var(--texto-suave); }
@@ -43,6 +55,7 @@ Auth::requireAdmin();
         .toolbar-card { background: var(--bg-elevada); border: 1px solid var(--linea); border-radius: 14px; padding: 14px 16px; margin-bottom: 14px; }
         .barra { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
         .barra label { font-size: 12.5px; color: var(--texto-suave); }
+        .barra label .opcional { color: var(--texto-tenue); font-size: 11.5px; }
         .barra select { padding: 9px 11px; border: 1px solid var(--linea); border-radius: 8px; font-size: 13px; background: var(--bg); color: var(--texto); font-family: inherit; min-width: 260px; }
         .contador { font-size: 12px; color: var(--texto-tenue); margin-left: auto; }
 
@@ -55,7 +68,13 @@ Auth::requireAdmin();
         .lista-maquinas { display: grid; gap: 8px; padding: 12px; }
         .item-maquina { border: 1px solid var(--linea-suave); border-radius: 10px; padding: 10px 14px; cursor: pointer; background: var(--bg); }
         .item-maquina:hover { border-color: var(--petroleo); }
-        .item-maquina.seleccionada { border-color: var(--petroleo); background: var(--petroleo-wash); }
+        .item-maquina.seleccionada {
+            border-color: var(--sel-azul-borde);
+            background: var(--sel-azul);
+            box-shadow: inset 2px 0 0 var(--sel-azul-borde);
+        }
+        .item-maquina.seleccionada .nombre { color: var(--sel-azul-texto); }
+        .item-maquina.seleccionada:hover { border-color: var(--sel-azul-borde); }
         .item-maquina .fila { display: flex; justify-content: space-between; gap: 10px; align-items: center; }
         .item-maquina .nombre { font-weight: 700; font-size: 13px; }
         .item-maquina .ubicacion { color: var(--texto-suave); font-size: 12px; margin-top: 2px; }
@@ -88,8 +107,60 @@ Auth::requireAdmin();
         .carril-circulo.alerta { background: var(--critico); }
         .carril-circulo.vacio-slot { background: transparent; border: 2px dashed var(--linea); color: var(--texto-tenue); cursor: default; font-weight: 400; }
         .carril-circulo.vacio-slot:hover { transform: none; }
-        .btn-abastecer { margin-top: 10px; width: 100%; border: 1px solid var(--petroleo); background: var(--petroleo-wash); color: var(--petroleo); font-family: inherit; font-weight: 700; font-size: 12px; padding: 8px 10px; border-radius: 8px; cursor: pointer; }
-        .btn-abastecer:hover { background: var(--petroleo); color: #06201F; }
+        /* El boton de abastecer se pierde dentro de la tarjeta, que ya trae nombre,
+           ubicacion, ponderacion y tres metricas. Al pasar el raton lo recorre un
+           barrido de luz, para que la accion se identifique sin leerla. */
+        .btn-abastecer {
+            position: relative; overflow: hidden; isolation: isolate;
+            margin-top: 10px; width: 100%;
+            border: 1px solid var(--petroleo); background: var(--petroleo-wash); color: var(--petroleo);
+            font-family: inherit; font-weight: 700; font-size: 12px;
+            padding: 8px 10px; border-radius: 8px; cursor: pointer;
+            transition: background .18s ease, color .18s ease, box-shadow .18s ease, transform .18s ease;
+        }
+        .btn-abastecer::after {
+            content: ''; position: absolute; inset: 0; z-index: -1;
+            background: linear-gradient(100deg, transparent 28%, rgba(255, 255, 255, .55) 50%, transparent 72%);
+            transform: translateX(-130%);
+        }
+        .btn-abastecer:hover {
+            background: var(--petroleo); color: #06201F;
+            box-shadow: 0 0 0 3px var(--petroleo-wash), 0 6px 18px -8px var(--petroleo);
+            transform: translateY(-1px);
+        }
+        .btn-abastecer:hover::after { animation: barrido-abastecer .72s ease-out; }
+        .btn-abastecer:active { transform: translateY(0); }
+        @keyframes barrido-abastecer {
+            from { transform: translateX(-130%); }
+            to   { transform: translateX(130%); }
+        }
+        /* Quien pide menos animacion se queda con el cambio de color, que basta. */
+        @media (prefers-reduced-motion: reduce) {
+            .btn-abastecer { transition: background .18s ease, color .18s ease; }
+            .btn-abastecer:hover { transform: none; }
+            .btn-abastecer:hover::after { animation: none; }
+        }
+        /* Pastilla de filtro de la tabla de medicamentos. Es un interruptor de dos
+           estados, no un menu: ambar cuando acota a los bajos, neutra en "Todos". */
+        .barra-medicamentos { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 12px 14px 0; }
+        .pastilla {
+            display: inline-flex; align-items: center; gap: 7px;
+            border: 1px solid var(--linea); background: var(--bg); color: var(--texto-suave);
+            border-radius: 999px; padding: 6px 13px; font: inherit; font-size: 12.5px; font-weight: 600;
+            cursor: pointer; transition: border-color .16s ease, color .16s ease, background .16s ease;
+        }
+        .pastilla .punto { width: 7px; height: 7px; border-radius: 50%; background: var(--texto-tenue); transition: background .16s ease; }
+        .pastilla:hover { border-color: var(--ambar); color: var(--texto); }
+        .pastilla.activa { border-color: var(--ambar); background: var(--ambar-wash); color: var(--ambar); }
+        .pastilla.activa .punto { background: var(--ambar); }
+        .barra-medicamentos .nota { color: var(--texto-tenue); font-size: 12px; }
+        /* Separador de cabina en la vista "Todos". */
+        .tabla tr.fila-cabina td {
+            background: var(--bg-hover); color: var(--texto-suave);
+            font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase;
+            padding: 7px 12px;
+        }
+        .tabla tr.fila-cabina .n { color: var(--texto-tenue); font-weight: 500; letter-spacing: 0; }
         .modal.ancho { max-width: 940px; }
         .ab-barra { display: flex; gap: 10px; flex-wrap: wrap; align-items: flex-end; margin-bottom: 12px; }
         .ab-barra .campo { margin-bottom: 0; }
@@ -186,7 +257,7 @@ Auth::requireAdmin();
 
         <div class="toolbar-card">
             <div class="barra">
-                <label for="select-region">Región</label>
+                <label for="select-region">Región <span class="opcional">(opcional)</span></label>
                 <select id="select-region"><option value="">Cargando…</option></select>
                 <span class="contador" id="contador"></span>
             </div>
@@ -194,7 +265,7 @@ Auth::requireAdmin();
 
         <div class="panel-dos-columnas">
             <div class="card card-scroll">
-                <div id="lista-maquinas" class="vacio">Selecciona una región para ver sus máquinas.</div>
+                <div id="lista-maquinas" class="cargando">Cargando…</div>
             </div>
             <div class="card">
                 <div class="detalle-cabecera" id="detalle-cabecera" style="display:none;">
@@ -287,6 +358,14 @@ Auth::requireAdmin();
     let detalleActual = null;   // respuesta de ?accion=detalle de la máquina abierta
     let vistaActual = 'lista';  // 'lista' | 'grafica' | 'claves'
     let cabinaActual = 'maestra';  // pestaña activa de la vista Gráfica: 'maestra' | 'esclava'
+    // Vista de la tabla de medicamentos: 'bajo' (al umbral o por debajo) o 'todos'.
+    // Arranca en 'bajo' porque una maquina trae ~54 renglones y lo accionable son 9.
+    //
+    // El corte es <= y no <: en los datos reales abundan los carriles 1/2, que dan
+    // 50.0% exacto y estan en ALERTA TOTAL. Con el corte estricto la vista por
+    // defecto escondia justo las alertas que se quieren ver.
+    let filtroMedicamentos = 'bajo';
+    const UMBRAL_BAJO = 50;
 
     function nombreRegion(r) { return r === null ? 'Sin región' : r; }
 
@@ -295,7 +374,7 @@ Auth::requireAdmin();
         try {
             const json = await obtenerJSON('api/abasto_maquinas.php?accion=regiones');
             const regiones = json.data || [];
-            sel.innerHTML = '<option value="">Selecciona una región…</option>' + regiones.map(r =>
+            sel.innerHTML = '<option value="">Todas las regiones</option>' + regiones.map(r =>
                 `<option value="${escapeHtml(r.region ?? '__sin_region__')}">${escapeHtml(nombreRegion(r.region))} (${r.total_maquinas} máquina${r.total_maquinas === 1 ? '' : 's'}${r.total_alertas_totales > 0 ? `, ${r.total_alertas_totales} en alerta total` : ''})</option>`
             ).join('');
         } catch (e) {
@@ -326,20 +405,20 @@ Auth::requireAdmin();
 
     async function cargarMaquinas() {
         const cont = document.getElementById('lista-maquinas');
-        if (regionActual === null) {
-            cont.className = 'vacio';
-            cont.textContent = 'Selecciona una región para ver sus máquinas.';
-            return;
-        }
         cont.className = 'cargando';
         cont.textContent = 'Cargando…';
         try {
-            const json = await obtenerJSON(`api/abasto_maquinas.php?accion=maquinas&region=${encodeURIComponent(regionActual)}`);
+            const url = regionActual === null
+                ? 'api/abasto_maquinas.php?accion=maquinas'
+                : `api/abasto_maquinas.php?accion=maquinas&region=${encodeURIComponent(regionActual)}`;
+            const json = await obtenerJSON(url);
             const lista = json.data || [];
             document.getElementById('contador').textContent = `${lista.length} máquina(s)`;
             if (lista.length === 0) {
                 cont.className = 'vacio';
-                cont.textContent = 'No hay máquinas en esta región.';
+                cont.textContent = regionActual === null
+                    ? 'No hay máquinas registradas.'
+                    : 'No hay máquinas en esta región.';
                 return;
             }
             cont.className = 'lista-maquinas';
@@ -378,6 +457,7 @@ Auth::requireAdmin();
                 `${m.nombre_ubicacion || ''} · Abasto ${fmtPct(m.porcentaje_abasto)} · Ponderación en riesgo ${Number(m.ponderacion).toFixed(1)}%`;
 
             detalleActual = m;
+            filtroMedicamentos = 'bajo';
             renderDetalle();
         } catch (e) {
             cont.className = 'vacio';
@@ -402,9 +482,15 @@ Auth::requireAdmin();
         if (vistaActual === 'claves') { renderClaves(cont, m); return; }
 
         cont.className = '';
-        cont.innerHTML = `<div class="tabla-scroll"><table class="tabla">
-            <thead><tr><th>Carril</th><th>Clave</th><th>Código</th><th>Medicamento</th><th>En carril</th><th>% abasto</th><th>Estatus</th><th></th></tr></thead>
-            <tbody>${m.carriles.map((c, i) => `<tr>
+
+        // Se conserva el indice original: data-idx apunta a m.carriles, no a la lista filtrada.
+        const conIndice = m.carriles.map((c, i) => ({ c, i }));
+        const bajos = conIndice.filter(x => Number(x.c.porcentaje) <= UMBRAL_BAJO);
+        const soloBajos = filtroMedicamentos === 'bajo';
+        const mostrados = soloBajos ? bajos : conIndice;
+        const hayEsclava = conIndice.some(x => x.c.cabina === 'esclava');
+
+        const fila = ({ c, i }) => `<tr>
                 <td class="mono">${etiquetaCarril(c)}${c.cabina === 'esclava' ? '<span class="tag-esclava">esclava</span>' : ''}</td>
                 <td class="mono">${escapeHtml(c.clave || '—')}</td>
                 <td class="mono">${escapeHtml(c.codigo_barras || '—')}</td>
@@ -413,8 +499,47 @@ Auth::requireAdmin();
                 <td class="mono">${fmtPct(c.porcentaje)}</td>
                 <td><span class="badge ${claseEstatus(c.estatus)}">${escapeHtml(c.estatus)}</span></td>
                 <td><button type="button" class="btn-resurtir" data-idx="${i}">Resurtir</button></td>
-            </tr>`).join('')}</tbody></table></div>`;
+            </tr>`;
 
+        const separador = (texto, n) =>
+            `<tr class="fila-cabina"><td colspan="8">${escapeHtml(texto)} <span class="n">${n}</span></td></tr>`;
+
+        // Con "Todos" y una esclava de por medio, la lista plana mezcla dos maquinas y
+        // obliga a leer el prefijo de cada carril. Se parte por cabina.
+        let cuerpo;
+        if (!soloBajos && hayEsclava) {
+            const maestra = mostrados.filter(x => x.c.cabina !== 'esclava');
+            const esclava = mostrados.filter(x => x.c.cabina === 'esclava');
+            cuerpo = separador('Cabina maestra', maestra.length) + maestra.map(fila).join('')
+                   + separador('Cabina esclava', esclava.length) + esclava.map(fila).join('');
+        } else {
+            cuerpo = mostrados.map(fila).join('');
+        }
+
+        const pastilla = `<div class="barra-medicamentos">
+            <button type="button" id="pastilla-filtro" class="pastilla ${soloBajos ? 'activa' : ''}"
+                    aria-pressed="${soloBajos}"
+                    title="${soloBajos ? 'Ver todos los medicamentos' : 'Ver solo los que están al ' + UMBRAL_BAJO + '% de abasto o por debajo'}">
+                <span class="punto"></span>${soloBajos ? 'Medicamento bajo' : 'Todos'}
+            </button>
+            <span class="nota">${soloBajos
+                ? `${bajos.length} de ${conIndice.length} al ${UMBRAL_BAJO}% de abasto o por debajo`
+                : `${conIndice.length} medicamento${conIndice.length === 1 ? '' : 's'}${hayEsclava ? ', en dos cabinas' : ''}`}</span>
+        </div>`;
+
+        if (mostrados.length === 0) {
+            cont.innerHTML = pastilla
+                + `<div class="vacio">Ninguno al ${UMBRAL_BAJO}% de abasto o por debajo. Cambia a "Todos" para ver los ${conIndice.length}.</div>`;
+        } else {
+            cont.innerHTML = pastilla + `<div class="tabla-scroll"><table class="tabla">
+            <thead><tr><th>Carril</th><th>Clave</th><th>Código</th><th>Medicamento</th><th>En carril</th><th>% abasto</th><th>Estatus</th><th></th></tr></thead>
+            <tbody>${cuerpo}</tbody></table></div>`;
+        }
+
+        cont.querySelector('#pastilla-filtro').addEventListener('click', () => {
+            filtroMedicamentos = soloBajos ? 'todos' : 'bajo';
+            renderDetalle();
+        });
         cont.querySelectorAll('.btn-resurtir').forEach(btn => {
             btn.addEventListener('click', () => abrirModal(m.carriles[Number(btn.dataset.idx)]));
         });
@@ -1167,7 +1292,11 @@ Auth::requireAdmin();
         if (e.target.id === 'modal-resurtir') { cerrarModal(); }
     });
 
+    // El listado arranca solo, con todas las maquinas ordenadas por riesgo: la region
+    // es un filtro posterior, no un paso previo. Las regiones se cargan en paralelo
+    // porque solo alimentan el desplegable.
     cargarRegiones();
+    cargarMaquinas();
 </script>
 </body>
 </html>

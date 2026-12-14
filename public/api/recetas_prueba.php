@@ -276,7 +276,11 @@ try {
             'carriles_distintos_usados' => count($usoCarriles),
             'folios' => $folios,
             'recetas' => $recetas,
-            'print_url' => 'recetas_formales.php?lote=' . rawurlencode($loteId) . '&auto_print=1',
+            // Las de prueba van a la hoja desnuda de demostracion, no al formato oficial:
+            // esa lleva casillas de cedula profesional y firma del derechohabiente que una
+            // receta inventada no debe llevar. recetas_formales.php sigue para las reales.
+            'print_url' => 'recetas_demo.php?lote=' . rawurlencode($loteId) . '&auto_print=1',
+            'print_url_formal' => 'recetas_formales.php?lote=' . rawurlencode($loteId) . '&auto_print=1',
         ],
     ], JSON_UNESCAPED_UNICODE);
 } catch (\Throwable $e) {
