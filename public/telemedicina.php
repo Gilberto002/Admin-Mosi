@@ -172,7 +172,10 @@ $esAdmin = Auth::isAdmin() && !Auth::isUsuarioMaquinasDashboard();
         .ficha-panel > section.activa { display:block; }
         .ficha-panel .detalle-grid { margin-top:0; }
         .ficha-panel .vinculos-detalle:first-child { margin-top:0; }
-        .vinculo { display:grid; grid-template-columns:1fr auto; gap:10px; padding:11px 0; border-bottom:1px solid var(--linea-suave); color:inherit; text-decoration:none; }
+        .vinculo { display:grid; grid-template-columns:1fr auto auto; gap:10px; padding:11px 0; border-bottom:1px solid var(--linea-suave); color:inherit; text-decoration:none; align-items:center; }
+        .vending-rol { display:flex; align-items:center; gap:6px; flex-wrap:wrap; justify-content:flex-end; }
+        .vending-chip.rol-maestra { color:var(--petroleo); background:var(--petroleo-wash); border-color:transparent; font-weight:700; }
+        .vending-chip.rol-esclava { color:var(--texto-tenue); background:var(--bg-elevada-2); border-color:transparent; }
         .vinculo:hover strong { color:var(--petroleo); }
         .vinculo small { color:var(--texto-tenue); display:block; margin-top:3px; }
         .sensor-grid { display:grid; grid-template-columns:repeat(2,1fr); gap:8px; }
@@ -542,7 +545,7 @@ function pillsVersion(m) {
 }
 
 function tarjeta(m) {
-    const chips = m.maquinas.length ? m.maquinas.slice(0,3).map(v=>`<span class="vending-chip"><b>V</b> ${escapeHtml(v.numero_serie)}</span>`).join('') : '<span class="serie">Sin vending enlazada</span>';
+    const chips = m.maquinas.length ? m.maquinas.slice(0,3).map(v=>`<span class="vending-chip" title="${Number(v.rol_maquina)===2?'Esclava':'Maestra'}"><b>${Number(v.rol_maquina)===2?'E':'M'}</b> ${escapeHtml(v.numero_serie)}</span>`).join('') : '<span class="serie">Sin vending enlazada</span>';
     const operacion = `${Number(m.pendientes_sincronizacion)>0?`<span class="vending-chip pendiente">${Number(m.pendientes_sincronizacion)} por sincronizar</span>`:''}${Number(m.errores_recientes)>0?`<span class="vending-chip alerta">${Number(m.errores_recientes)} error${Number(m.errores_recientes)===1?'':'es'}</span>`:''}`;
     const estadoClase = m.estado_conexion === 'online' ? 'online' : (m.estado_conexion === 'offline' ? 'offline' : 'nunca');
     return `<article class="mosi estado-${estadoClase}" data-id="${m.id_mosi}" tabindex="0" role="button" aria-label="Ver ${escapeHtml(m.nombre)}">
@@ -1253,8 +1256,23 @@ function renderDetalle(m) {
     const bloque = (titulo, cuerpo) =>
         `<div class="vinculos-detalle"><h3 style="font-size:14px">${escapeHtml(titulo)}</h3>${cuerpo}</div>`;
 
+    // El rol ya venia en los datos y no se pintaba: quien abria esta pestana
+    // veia dos series iguales sin saber cual manda. Una esclava sin maestra
+    // registrada se dice tal cual en vez de callarselo, porque es un enlace
+    // incompleto que alguien tiene que arreglar.
+    const rolVending = v => {
+        const rol = Number(v.rol_maquina);
+        if (rol === 1) return '<span class="vending-chip rol-maestra">Maestra</span>';
+        if (rol === 2) {
+            return '<span class="vending-chip rol-esclava">Esclava</span>'
+                + (v.serie_maestra
+                    ? `<span class="serie">de ${escapeHtml(v.serie_maestra)}</span>`
+                    : '<span class="serie">sin maestra registrada</span>');
+        }
+        return '<span class="serie">Rol sin definir</span>';
+    };
     const enlaces = m.maquinas.length
-        ? m.maquinas.map(v => `<a class="vinculo" href="maquina.php?id=${v.id_maquina}"><div><strong class="mono">${escapeHtml(v.numero_serie)}</strong><small>${escapeHtml(v.nombre_maquina) || 'Vending'} · ${escapeHtml(v.nombre_ubicacion) || 'Sin ubicación'}</small></div><i data-lucide="chevron-right"></i></a>`).join('')
+        ? m.maquinas.map(v => `<a class="vinculo" href="maquina.php?id=${v.id_maquina}"><div><strong class="mono">${escapeHtml(v.numero_serie)}</strong><small>${escapeHtml(v.nombre_maquina) || 'Vending'} · ${escapeHtml(v.nombre_ubicacion) || 'Sin ubicación'}</small></div><div class="vending-rol">${rolVending(v)}</div><i data-lucide="chevron-right"></i></a>`).join('')
         : '<div class="vacio" style="padding:22px">Esta MOSI todavía no tiene vendings enlazadas.</div>';
     const sensores = m.sensores?.length
         ? `<div class="sensor-grid">${m.sensores.map(sn => `<div class="sensor"><span>${escapeHtml(sn.nombre)}</span><em>${sn.conectado === null ? (escapeHtml(sn.estado) || 'Sin estado') : (Number(sn.conectado) ? 'Conectado' : 'Desconectado')}</em></div>`).join('')}</div>`

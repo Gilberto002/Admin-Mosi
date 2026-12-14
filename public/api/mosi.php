@@ -117,11 +117,13 @@ try {
         $linkScope = $linkMachineCondition ? " AND {$linkMachineCondition}" : '';
         $stmtLinks = $pdo->prepare(
             "SELECT mm.id_mosi, m.id_maquina, m.numero_serie, m.nombre_maquina, m.nombre_ubicacion,
-                    m.rol_maquina
+                    m.rol_maquina, m.id_maquina_padre,
+                    (SELECT p.numero_serie FROM vendingm.maquinas p
+                      WHERE p.id_maquina = m.id_maquina_padre) AS serie_maestra
              FROM vendingm.telemedicina_mosi_maquinas mm
              INNER JOIN vendingm.maquinas m ON m.id_maquina = mm.id_maquina
              WHERE mm.id_mosi IN ({$marks}) {$linkScope}
-             ORDER BY m.numero_serie"
+             ORDER BY m.rol_maquina, m.numero_serie"
         );
         $stmtLinks->execute($linkScopeParams);
         foreach ($stmtLinks->fetchAll(\PDO::FETCH_ASSOC) as $link) {
