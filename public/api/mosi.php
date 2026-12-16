@@ -24,6 +24,24 @@ try {
     $pageSize = min(100, max(1, filter_input(INPUT_GET, 'page_size', FILTER_VALIDATE_INT) ?: 24));
     $offset = ($page - 1) * $pageSize;
 
+    // Versiones publicadas en el canal MOSI. Se consultan aqui arriba -- y no junto
+    // a las pastillas de version, que es donde se usaban -- porque el filtro por
+    // semaforo necesita saber cual es la del servidor dentro de la propia consulta.
+    // Si la tabla no existe, $publicadas queda vacio y el filtro simplemente deja de
+    // mirar la version: el listado sigue funcionando, que es lo que importa.
+    $publicadas = [];
+    try {
+        $publicadas = $pdo->query(
+            "SELECT version_code, version_name FROM vendingm.app_actualizaciones
+             WHERE canal_app = 'mosi' AND activa = 1
+               AND (fecha_publicacion IS NULL OR fecha_publicacion <= SYSDATETIME())
+             ORDER BY version_code DESC"
+        )->fetchAll(PDO::FETCH_ASSOC);
+    } catch (Throwable $e) {
+        $publicadas = [];
+    }
+    $versionServidor = $publicadas ? (int) $publicadas[0]['version_code'] : null;
+
     $params = [];
     $condiciones = ["t.estatus <> 'baja'"];
     if ($idMosi) {
@@ -50,6 +68,44 @@ try {
         $condiciones[] = 't.ultima_conexion IS NOT NULL AND t.ultima_conexion < DATEADD(minute, -' . Schema::MINUTOS_ONLINE . ', SYSDATETIME())';
     } elseif ($conexion === 'nunca') {
         $condiciones[] = 't.ultima_conexion IS NULL';
+    }
+
+    // Pastillas del directorio. Es el mismo semaforo que pinta las tarjetas, pero
+    // resuelto en SQL: hacerlo en el navegador filtraria solo la pagina cargada y
+    // el contador mentiria en cuanto haya mas de una.
+    $semaforo = trim((string) ($_GET['semaforo'] ?? ''));
+    if (in_array($semaforo, ['verde', 'pendiente', 'rojo'], true)) {
+        $min = Schema::MINUTOS_ONLINE;
+        // "En linea de verdad": con latido reciente y sin que le esten rechazando el
+        // token. Una cabina con el token rechazado llama, pero no esta operando.
+        $enLinea = "(t.ultima_conexion >= DATEADD(minute, -{$min}, SYSDATETIME())
+                     AND (t.ultimo_rechazo_auth IS NULL
+                          OR t.ultimo_rechazo_auth < DATEADD(minute, -{$min}, SYSDATETIME())))";
+        $conCortes = "EXISTS (SELECT 1 FROM vendingm.telemedicina_mosi_eventos ev
+                               WHERE ev.id_mosi = t.id_mosi
+                                 AND ev.codigo = 'RED_INTERMITENCIA'
+                                 AND ev.fecha_evento >= DATEADD(hour, -24, SYSDATETIME()))";
+        // Sin tabla de actualizaciones no se puede comparar la version: queda solo la
+        // marca que ya trae la fila.
+        $atrasada = $versionServidor === null
+            ? "ISNULL(t.actualizacion_disponible, 0) = 1"
+            : "(ISNULL(t.actualizacion_disponible, 0) = 1
+                 OR t.version_code IS NULL
+                 OR t.version_code <> :version_servidor)";
+
+        if ($semaforo === 'rojo') {
+            // Ojo: esta rama no mira versiones, asi que no puede quedar aqui el
+            // parametro de la version. Declarar uno que la consulta no contiene
+            // hace que el driver de SQL Server intente ligarlo a una posicion
+            // inexistente y reviente con "Tried to bind parameter number 65536".
+            $condiciones[] = "NOT {$enLinea}";
+        } elseif ($semaforo === 'pendiente') {
+            $condiciones[] = "{$enLinea} AND ({$conCortes} OR {$atrasada})";
+            if ($versionServidor !== null) $params['version_servidor'] = $versionServidor;
+        } else {
+            $condiciones[] = "{$enLinea} AND NOT {$conCortes} AND NOT {$atrasada}";
+            if ($versionServidor !== null) $params['version_servidor'] = $versionServidor;
+        }
     }
 
     $scopeParams = [];
@@ -93,11 +149,26 @@ try {
                         WHEN t.ultima_conexion >= DATEADD(minute, -" . Schema::MINUTOS_ONLINE . ", SYSDATETIME()) THEN 'online'
                         ELSE 'offline' END AS estado_conexion,
                    DATEDIFF(second, t.ultimo_rechazo_auth, SYSDATETIME()) AS segundos_desde_rechazo,
-                   DATEDIFF(second, t.ultima_conexion, SYSDATETIME()) AS segundos_desde_conexion
+                   DATEDIFF(second, t.ultima_conexion, SYSDATETIME()) AS segundos_desde_conexion,
+                   -- Cortes de internet que la cabina reporto en las ultimas 24 h. El
+                   -- listado no trae eventos (eso es solo de la ficha), pero si el numero:
+                   -- una MOSI que entra y sale de linea no es una MOSI sana aunque ahora
+                   -- mismo conteste, y eso tiene que verse sin abrirla.
+                   (SELECT COUNT(*) FROM vendingm.telemedicina_mosi_eventos ev
+                     WHERE ev.id_mosi = t.id_mosi
+                       AND ev.codigo = 'RED_INTERMITENCIA'
+                       AND ev.fecha_evento >= DATEADD(hour, -24, SYSDATETIME())) AS intermitencias_recientes,
+                   -- Lo que decide el orden del directorio: primero lo que esta roto.
+                   CASE WHEN t.ultimo_rechazo_auth IS NOT NULL
+                             AND t.ultimo_rechazo_auth >= DATEADD(minute, -" . Schema::MINUTOS_ONLINE . ", SYSDATETIME())
+                        THEN 0
+                        WHEN t.ultima_conexion IS NULL THEN 2
+                        WHEN t.ultima_conexion >= DATEADD(minute, -" . Schema::MINUTOS_ONLINE . ", SYSDATETIME()) THEN 3
+                        ELSE 1 END AS orden_estado
             FROM vendingm.telemedicina_mosi t
             LEFT JOIN vendingm.telemedicina_grupos g ON g.id_grupo = t.id_grupo
             {$where}
-            ORDER BY t.nombre, t.numero_serie
+            ORDER BY orden_estado, t.nombre, t.numero_serie
             OFFSET :offset ROWS FETCH NEXT :page_size ROWS ONLY";
     $stmt = $pdo->prepare($sql);
     foreach ($params as $key => $value) {
@@ -141,7 +212,7 @@ try {
 
     if ($idMosi && $data) {
         $eventos = $pdo->prepare(
-            'SELECT TOP 40 id_evento, nivel, codigo, mensaje, fecha_evento, sesion_id, tipo_evento
+            'SELECT TOP 40 id_evento, nivel, codigo, mensaje, fecha_evento, sesion_id, tipo_evento, payload_json
              FROM vendingm.telemedicina_mosi_eventos
              WHERE id_mosi = :id ORDER BY fecha_evento DESC, id_evento DESC'
         );
@@ -212,12 +283,6 @@ try {
     // publicaciones del canal se ha saltado.
     $servidorMosi = null;
     try {
-        $publicadas = $pdo->query(
-            "SELECT version_code, version_name FROM vendingm.app_actualizaciones
-             WHERE canal_app = 'mosi' AND activa = 1
-               AND (fecha_publicacion IS NULL OR fecha_publicacion <= SYSDATETIME())
-             ORDER BY version_code DESC"
-        )->fetchAll(PDO::FETCH_ASSOC);
         if ($publicadas) {
             $servidorMosi = [
                 'version_code' => (int) $publicadas[0]['version_code'],
