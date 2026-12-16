@@ -511,6 +511,108 @@ $esAdmin = Auth::isAdmin() && !Auth::isUsuarioMaquinasDashboard();
         @media(max-width:1280px){
             .telemedicina-page .tele-hero .acciones{ position:static; margin-top:18px; }
         }
+
+        /* ─── Vista de nodos ──────────────────────────────────────────────────
+           La misma informacion en cuadrados pequenios, cuatro por fila. Sirve
+           para otra pregunta distinta: la vista de lista responde "como esta
+           esta cabina", y esta responde "como esta el parque" de un vistazo,
+           sin tener que bajar.
+           Solo cambia la forma. El filtro, el orden y la paginacion son los
+           mismos, porque los decide el servidor. */
+        .directorio-barra { display:flex; align-items:center; justify-content:space-between; gap:14px; flex-wrap:wrap; margin:0 0 15px; }
+        .directorio-barra .filtros-sem { margin:0; }
+
+        .vista-switch { display:inline-flex; gap:2px; padding:3px; border:1px solid var(--linea); border-radius:10px; background:var(--bg-elevada-2); }
+        .vista-switch button {
+            display:inline-flex; align-items:center; gap:6px; padding:6px 11px; border:0; border-radius:7px;
+            background:transparent; color:var(--texto-tenue); font:700 11px 'Space Grotesk',sans-serif;
+            cursor:pointer; transition:background .16s ease, color .16s ease;
+        }
+        .vista-switch button i, .vista-switch button svg { width:14px; height:14px; }
+        .vista-switch button:hover { color:var(--texto); }
+        .vista-switch button[aria-pressed="true"] { background:var(--bg-elevada); color:var(--petroleo); box-shadow:0 1px 3px rgba(2,12,18,.12); }
+        .vista-switch button:focus-visible { outline:2px solid var(--petroleo); outline-offset:2px; }
+
+        /* Cuatro por fila. Va con una clase de mas que la regla de la lista, asi
+           que gana sin necesidad de !important. */
+        .telemedicina-page .grid-mosi.vista-nodos {
+            display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:14px;
+        }
+
+        .nodo {
+            position:relative; display:flex; flex-direction:column; gap:3px;
+            aspect-ratio:1/1; padding:15px 15px 13px; border:1px solid var(--linea); border-radius:14px;
+            background:var(--bg-elevada); color:inherit; cursor:pointer; overflow:visible;
+            transition:border-color .18s ease, transform .18s ease, box-shadow .18s ease;
+        }
+        .nodo:hover, .nodo:focus-visible { transform:translateY(-2px); border-color:var(--onda); box-shadow:0 10px 24px rgba(2,12,18,.14); outline:none; }
+        .nodo.sem-verde { --onda:var(--petroleo); }
+        .nodo.sem-ambar { --onda:var(--ambar); }
+        .nodo.sem-rojo  { --onda:var(--critico); }
+
+        .nodo-cabeza { display:flex; align-items:center; justify-content:space-between; gap:8px; }
+        .nodo-icono { width:34px; height:34px; display:grid; place-items:center; border-radius:10px; background:var(--petroleo-wash); color:var(--petroleo); flex:none; }
+        .nodo-icono i, .nodo-icono svg { width:16px; height:16px; }
+        .nodo.sem-ambar .nodo-icono { background:var(--ambar-wash); color:var(--ambar); }
+        .nodo.sem-rojo  .nodo-icono { background:var(--critico-wash); color:var(--critico); }
+        /* El punto repite el estado sin depender del latido: quien tenga el
+           movimiento desactivado, o mire una captura, lo lee igual. */
+        .nodo-punto { width:9px; height:9px; border-radius:50%; background:var(--onda); flex:none; box-shadow:0 0 0 2px var(--bg-elevada-2); }
+        /* El halo del punto es un adorno: donde no haya color-mix se queda el
+           punto a secas, que es lo que de verdad informa. */
+        @supports (color: color-mix(in srgb, red 50%, transparent)) {
+            .nodo-punto { box-shadow:0 0 0 3px color-mix(in srgb, var(--onda) 18%, transparent); }
+        }
+        .nodo h3 { margin:9px 0 0; font:700 13px 'Space Grotesk',sans-serif; line-height:1.25; color:var(--texto);
+                   display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; }
+        .nodo-serie { color:var(--texto-tenue); font-size:10.5px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+        .nodo-pie { margin-top:auto; display:flex; align-items:center; justify-content:space-between; gap:8px;
+                    padding-top:10px; border-top:1px solid var(--linea-suave); color:var(--texto-tenue); font-size:10px; }
+        .nodo-pie b { color:var(--texto-suave); font-weight:700; }
+        .nodo-ver { color:var(--texto-suave); font-size:10px; white-space:nowrap; }
+        .nodo-alertas { position:absolute; top:-6px; right:-6px; display:flex; gap:4px; }
+        .nodo-alertas span {
+            min-width:19px; height:19px; padding:0 5px; display:grid; place-items:center; border-radius:999px;
+            font:800 9.5px 'Space Grotesk',sans-serif; border:2px solid var(--bg);
+        }
+        .nodo-alertas .sync { background:var(--ambar-wash); color:var(--ambar); }
+        .nodo-alertas .err  { background:var(--critico-wash); color:var(--critico); }
+
+        /* El latido. Un anillo que sale del borde del nodo con su color y se
+           abre hacia fuera perdiendo fuerza, mas un lavado interno que respira
+           con el. A diferencia del barrido de la lista, aqui el pulso no cruza
+           el nodo: nace en todo su contorno a la vez, que es lo que hace que
+           una rejilla de cuadrados lata en lugar de desfilar.
+           Se animan transform y opacity y nada mas, asi que el coste no cambia
+           con el numero de nodos. */
+        .nodo::after {
+            content:""; position:absolute; inset:0; border-radius:inherit; pointer-events:none;
+            border:1.5px solid var(--onda); opacity:0; transform:scale(1); will-change:transform,opacity;
+            animation:mosi-latido var(--latido-tiempo,3.2s) ease-out var(--onda-retraso,0s) infinite;
+        }
+        .nodo::before {
+            content:""; position:absolute; inset:0; border-radius:inherit; pointer-events:none;
+            background:radial-gradient(circle at 50% 120%, var(--onda) 0%, transparent 70%);
+            opacity:0; will-change:opacity;
+            animation:mosi-respiro var(--latido-tiempo,3.2s) ease-in-out var(--onda-retraso,0s) infinite;
+        }
+        /* Cuanto peor esta la cabina, mas seguido late. */
+        .nodo.sem-rojo  { --latido-tiempo:1.8s; --latido-pico:.55; --respiro-pico:.14; }
+        .nodo.sem-ambar { --latido-tiempo:3.2s; --latido-pico:.45; --respiro-pico:.11; }
+        .nodo.sem-verde { --latido-tiempo:5.5s; --latido-pico:.38; --respiro-pico:.09; }
+        @keyframes mosi-latido {
+            0%        { opacity:var(--latido-pico,.45); transform:scale(.985); }
+            60%, 100% { opacity:0; transform:scale(1.055); }
+        }
+        @keyframes mosi-respiro {
+            0%, 100% { opacity:0; }
+            22%      { opacity:var(--respiro-pico,.11); }
+        }
+        @media (prefers-reduced-motion: reduce) { .nodo::after, .nodo::before { animation:none; display:none; } }
+
+        @media(max-width:1180px){ .telemedicina-page .grid-mosi.vista-nodos { grid-template-columns:repeat(3,minmax(0,1fr)); } }
+        @media(max-width:760px){ .telemedicina-page .grid-mosi.vista-nodos { grid-template-columns:repeat(2,minmax(0,1fr)); } }
+        @media(max-width:420px){ .telemedicina-page .grid-mosi.vista-nodos { grid-template-columns:1fr; } .nodo { aspect-ratio:auto; } }
     </style>
 </head>
 <body class="tema-oscuro telemedicina-page">
@@ -558,11 +660,17 @@ $esAdmin = Auth::isAdmin() && !Auth::isUsuarioMaquinasDashboard();
             <div><h2>Directorio de módulos</h2><p>Selecciona un equipo para consultar telemetría, sensores, eventos y vendings asociadas.</p></div>
             <span class="directorio-leyenda">Estado · ubicación · conectividad · operación</span>
         </div>
-        <div class="filtros-sem" id="filtros-sem" role="group" aria-label="Filtrar módulos por estado">
-            <button type="button" class="p-todas" data-sem="todas" aria-pressed="true">Todas</button>
-            <button type="button" class="p-verde" data-sem="verde" aria-pressed="false">En línea</button>
-            <button type="button" class="p-pendiente" data-sem="pendiente" aria-pressed="false">Pendiente</button>
-            <button type="button" class="p-rojo" data-sem="rojo" aria-pressed="false">Sin conexión</button>
+        <div class="directorio-barra">
+            <div class="filtros-sem" id="filtros-sem" role="group" aria-label="Filtrar módulos por estado">
+                <button type="button" class="p-todas" data-sem="todas" aria-pressed="true">Todas</button>
+                <button type="button" class="p-verde" data-sem="verde" aria-pressed="false">En línea</button>
+                <button type="button" class="p-pendiente" data-sem="pendiente" aria-pressed="false">Pendiente</button>
+                <button type="button" class="p-rojo" data-sem="rojo" aria-pressed="false">Sin conexión</button>
+            </div>
+            <div class="vista-switch" id="vista-switch" role="group" aria-label="Modo de vista del directorio">
+                <button type="button" data-vista="lista" aria-pressed="true"><i data-lucide="rows-3"></i>Lista</button>
+                <button type="button" data-vista="nodos" aria-pressed="false"><i data-lucide="grid-2x2"></i>Nodos</button>
+            </div>
         </div>
         <section class="grid-mosi" id="lista"><div class="vacio">Cargando módulos MOSI…</div></section>
         <div class="paginacion" id="paginacion" hidden><button class="btn" id="anterior">Anterior</button><span id="pag-texto"></span><button class="btn" id="siguiente">Siguiente</button></div>
@@ -706,6 +814,18 @@ function semaforoMosi(m) {
  */
 let filtroSemaforo = 'todas';
 
+/**
+ * Forma del directorio: 'lista' o 'nodos'. Es lo unico de esta pantalla que se
+ * recuerda entre visitas -- el filtro no, porque empezar siempre en "todas"
+ * evita creer que faltan cabinas cuando lo que quedo puesto era un filtro --.
+ * Quien trabaja mirando el parque entero deja los nodos puestos y los encuentra
+ * al volver.
+ */
+let vistaDirectorio = (() => {
+    try { return localStorage.getItem('mosi_vista') === 'nodos' ? 'nodos' : 'lista'; }
+    catch (e) { return 'lista'; }  // navegador con el almacenamiento bloqueado
+})();
+
 /** Para afinar el orden dentro de la pagina: primero lo rojo, al final lo verde. */
 const SEMAFORO_ORDEN = { rojo:0, ambar:1, verde:2 };
 
@@ -725,6 +845,36 @@ function tarjeta(m, indice = 0) {
         <div class="mosi-footer"><span class="mosi-footer-label">Vendings y operación</span><div class="links">${chips}${m.maquinas.length>3?`<span class="serie">+${m.maquinas.length-3}</span>`:''}${operacion}</div></div>
     </article>`;
 }
+/**
+ * El mismo modulo en cuadrado. Se queda con lo que se puede leer sin acercarse:
+ * color, nombre, serie, cuanto hace que hablo y que version lleva. Lo que exige
+ * leer con detenimiento -- la ubicacion, el grupo, las vendings -- se queda en la
+ * vista de lista y en la ficha, que es donde se va a buscar.
+ *
+ * Lo que si sube a la esquina son los numeros de pendientes y errores: en una
+ * rejilla densa esos dos son el motivo por el que alguien se para en un nodo.
+ */
+function nodo(m, indice = 0) {
+    const sem = semaforoMosi(m);
+    const retraso = ((indice % 7) * 0.22).toFixed(2);
+    const pendientes = Number(m.pendientes_sincronizacion) || 0;
+    const errores = Number(m.errores_recientes) || 0;
+    const version = m.version_software || (m.version_code ? 'v' + m.version_code : 'Sin reporte');
+    const alertas = (pendientes > 0 || errores > 0)
+        ? `<div class="nodo-alertas">${pendientes > 0 ? `<span class="sync" title="${pendientes} por sincronizar">${pendientes > 99 ? '99+' : pendientes}</span>` : ''}${errores > 0 ? `<span class="err" title="${errores} error${errores === 1 ? '' : 'es'} reciente${errores === 1 ? '' : 's'}">${errores > 99 ? '99+' : errores}</span>` : ''}</div>`
+        : '';
+    // El aria-label dice el estado con palabras: el color y el latido no llegan a
+    // quien navega con lector de pantalla.
+    const comoEsta = m.estado_conexion === 'online' ? 'en línea' : (m.estado_conexion === 'rechazada' ? 'con el token rechazado' : (m.estado_conexion === 'offline' ? 'sin conexión' : 'sin primer latido'));
+    return `<article class="nodo sem-${sem}" data-id="${m.id_mosi}" style="--onda-retraso:${retraso}s" tabindex="0" role="button" aria-label="Ver ${escapeHtml(m.nombre)}, ${comoEsta}">
+        ${alertas}
+        <div class="nodo-cabeza"><div class="nodo-icono"><i data-lucide="heart-pulse"></i></div><span class="nodo-punto" title="${escapeHtml(comoEsta)}"></span></div>
+        <h3>${escapeHtml(m.nombre)}</h3>
+        <div class="nodo-serie mono">${escapeHtml(m.numero_serie)}</div>
+        <div class="nodo-pie"><b>${tiempoConexion(m)}</b><span class="nodo-ver mono">${escapeHtml(version)}</span></div>
+    </article>`;
+}
+
 function llenarCatalogos() {
     const opts = catalogos.grupos.map(g=>`<option value="${g.id_grupo}">${escapeHtml(g.nombre)} (${escapeHtml(g.clave)})</option>`).join('');
     const filtroActual = $('f-grupo').value, formActual = $('m-grupo').value;
@@ -769,11 +919,13 @@ async function cargar() {
         // Array.sort es estable, asi que dentro de cada color se conserva el orden
         // por nombre que puso la consulta.
         const ordenadas = [...j.data].sort((a, b) => SEMAFORO_ORDEN[semaforoMosi(a)] - SEMAFORO_ORDEN[semaforoMosi(b)]);
-        $('lista').innerHTML=ordenadas.length?ordenadas.map((m, i) => tarjeta(m, i)).join(''):(filtroSemaforo === 'todas'
+        const pintar = vistaDirectorio === 'nodos' ? nodo : tarjeta;
+        $('lista').classList.toggle('vista-nodos', vistaDirectorio === 'nodos');
+        $('lista').innerHTML=ordenadas.length?ordenadas.map((m, i) => pintar(m, i)).join(''):(filtroSemaforo === 'todas'
                 ? '<div class="vacio">No hay módulos MOSI que coincidan con los filtros.</div>'
                 : `<div class="vacio">Ningún módulo MOSI está ahora mismo en «${escapeHtml(ETIQUETA_SEMAFORO[filtroSemaforo])}».</div>`);
         const paginas=Math.max(1,Math.ceil(total/PAGE_SIZE)); $('paginacion').hidden=total<=PAGE_SIZE; $('pag-texto').textContent=`${pagina} / ${paginas}`; $('anterior').disabled=pagina<=1; $('siguiente').disabled=pagina>=paginas;
-        $('lista').querySelectorAll('.mosi').forEach(card=>{ const abrir=()=>verDetalle(Number(card.dataset.id)); card.onclick=abrir; card.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();abrir();}}; });
+        $('lista').querySelectorAll('.mosi, .nodo').forEach(card=>{ const abrir=()=>verDetalle(Number(card.dataset.id)); card.onclick=abrir; card.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();abrir();}}; });
         window.mlRenderIcons?.();
     } catch(e) { $('lista').innerHTML=`<div class="vacio">${escapeHtml(e.message||'No se pudo cargar el módulo.')}</div>`; }
 }
@@ -2360,6 +2512,22 @@ $('filtros-sem').addEventListener('click', e => {
     pagina = 1;
     cargar();
 });
+// Conmutador de vista. No vuelve al servidor: son los mismos modulos de la misma
+// pagina pintados de otra forma, asi que se repinta con lo que ya esta en pantalla
+// y el cambio es instantaneo.
+$('vista-switch').addEventListener('click', e => {
+    const boton = e.target.closest('[data-vista]');
+    if (!boton || boton.getAttribute('aria-pressed') === 'true') return;
+    vistaDirectorio = boton.dataset.vista;
+    try { localStorage.setItem('mosi_vista', vistaDirectorio); } catch (err) { /* sin almacenamiento, solo esta sesion */ }
+    $('vista-switch').querySelectorAll('[data-vista]').forEach(b =>
+        b.setAttribute('aria-pressed', String(b === boton)));
+    cargar();
+});
+// Si la ultima visita quedo en nodos, el boton tiene que salir ya encendido.
+$('vista-switch').querySelectorAll('[data-vista]').forEach(b =>
+    b.setAttribute('aria-pressed', String(b.dataset.vista === vistaDirectorio)));
+
 $('anterior').onclick=()=>{pagina--;cargar();}; $('siguiente').onclick=()=>{pagina++;cargar();};
 cargar(); setInterval(()=>{if(!document.hidden&&!document.querySelector('.overlay.abierto'))cargar();},60000);
 </script>
