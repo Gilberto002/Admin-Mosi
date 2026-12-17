@@ -733,7 +733,7 @@ $esAdmin = Auth::isAdmin() && !Auth::isUsuarioMaquinasDashboard();
             <div class="contador" id="contador">Cargando…</div>
         </section>
         <div class="directorio-head">
-            <div><h2>Directorio de módulos</h2><p>Selecciona un equipo para consultar telemetría, sensores, eventos y vendings asociadas.</p></div>
+            <div><h2>Directorio de módulos</h2><p>Selecciona un equipo para consultar su estado, sensores, eventos y vendings asociadas.</p></div>
             <span class="directorio-leyenda">Estado · ubicación · conectividad · operación</span>
         </div>
         <div class="directorio-barra">
@@ -1045,6 +1045,12 @@ function nombreEventoMosi(codigo) {
         TELEMEDICINA_CANCELADA: 'Consulta cancelada',
         TELEMEDICINA_ERROR: 'Error de consulta',
         RED_INTERMITENCIA: 'Corte de conexión',
+        APP_ARRANQUE: 'La app arrancó',
+        APP_PRIMER_PLANO: 'La app volvió al frente',
+        APP_SEGUNDO_PLANO: 'La app pasó a segundo plano',
+        APP_CIERRE: 'La app se cerró',
+        APP_CAIDA: 'La app se cerró sola',
+        MEDICION_PARCIAL: 'Medición a medias',
         REACTIVACION_AUTORIZADA: 'Reactivación autorizada',
         REACTIVACION_ENTREGADA: 'Reactivación entregada',
         VIDEOLOOP_RESCATE: 'Rescate de VideoLoop',
@@ -1207,6 +1213,8 @@ let fichaEventoFiltro = 'todos';
 
 const EVENTO_FILTROS = [
     { id:'todos',         titulo:'Todos' },
+    { id:'app',           titulo:'Ciclo de la app' },
+    { id:'parcial',       titulo:'Medición a medias' },
     { id:'inicio',        titulo:'Inicio de teleconsulta' },
     { id:'fin',           titulo:'Fin de teleconsulta' },
     { id:'intermitencia', titulo:'Intermitencia en servicio' },
@@ -1230,6 +1238,10 @@ function claseEventoMosi(e) {
     const tipo = String(e.tipo_evento || '').toLowerCase();
     const codigo = String(e.codigo || '');
     if (tipo === 'intermitencia' || codigo === 'RED_INTERMITENCIA') return 'intermitencia';
+    // Los cinco momentos de la app van juntos: por separado serian cinco
+    // pastillas para una sola cosa, que es si la app se mantiene en pie.
+    if (codigo.startsWith('APP_') || tipo.startsWith('app_')) return 'app';
+    if (codigo === 'MEDICION_PARCIAL' || tipo === 'medicion_parcial') return 'parcial';
     if (tipo === 'inicio' || codigo === 'TELEMEDICINA_INICIO') return 'inicio';
     if (tipo === 'fin' || codigo === 'TELEMEDICINA_FIN') return 'fin';
     return 'otros';
@@ -1272,6 +1284,15 @@ function renderEventosMosi(lista, totales = null) {
                 html:`<div class="evento ${escapeHtml(e.nivel) || 'warning'}"><strong>Intermitencia en servicio</strong><small>${detalle}${dur ? ' · Sin internet ' + escapeHtml(dur) : ''}${avisoReloj}${avisoCabina}</small></div>` };
         }
 
+        // Los eventos de la app y la medicion a medias comparten forma: un
+        // titulo legible y, debajo, la hora y lo que la cabina conto. Sin esto
+        // caerian en la rama de abajo y se verian como APP_SEGUNDO_PLANO.
+        if (clase === 'app' || clase === 'parcial') {
+            const detalle = carga?.detalle ? ' · ' + escapeHtml(carga.detalle) : '';
+            return { clase, nivel:e.nivel,
+                html:`<div class="evento ${escapeHtml(e.nivel)}"><strong>${escapeHtml(nombreEventoMosi(e.codigo))}</strong><small>${escapeHtml(fechaEventoMosi(e.fecha_evento))}${detalle}</small></div>` };
+        }
+
         if (clase === 'inicio') {
             return { clase, nivel:e.nivel,
                 html:`<div class="evento ${escapeHtml(e.nivel)}"><strong>Inicio de teleconsulta</strong><small>${escapeHtml(fechaEventoMosi(e.fecha_evento))}${e.sesion_id ? ' · Sesión ' + escapeHtml(String(e.sesion_id).slice(0, 24)) : ''}</small></div>` };
@@ -1297,7 +1318,8 @@ function renderEventosMosi(lista, totales = null) {
     // ultimos, asi que contarlas daba 40 fijo en cualquier cabina con historia.
     // Si el servidor no los manda -- una version anterior -- se cuenta lo que hay.
     const TOTAL_POR_FILTRO = {
-        todos: 'eventos', inicio: 'eventos_inicio', fin: 'eventos_fin', intermitencia: 'eventos_intermitencia',
+        todos: 'eventos', app: 'eventos_app', parcial: 'eventos_parcial',
+        inicio: 'eventos_inicio', fin: 'eventos_fin', intermitencia: 'eventos_intermitencia',
     };
     const enLista = id => id === 'todos' ? filas.length : filas.filter(f => f.clase === id).length;
     const cuenta = id => {
@@ -2539,10 +2561,6 @@ function renderDetalle(m) {
     const sensores = m.sensores?.length
         ? `<div class="sensor-grid">${m.sensores.map(sn => `<div class="sensor"><span>${escapeHtml(sn.nombre)}</span><em>${sn.conectado === null ? (escapeHtml(sn.estado) || 'Sin estado') : (Number(sn.conectado) ? 'Conectado' : 'Desconectado')}</em></div>`).join('')}</div>`
         : '<div class="serie">La cabina aún no ha reportado sensores.</div>';
-    const historial = m.historial_telemetria?.length
-        ? m.historial_telemetria.slice(0, 10).map(h => `<div class="evento"><strong>${escapeHtml(h.version_name) || 'Sin versión'}${h.version_code !== null ? ' (' + escapeHtml(h.version_code) + ')' : ''}</strong> · ${escapeHtml(h.tipo_conexion) || 'Sin red'}<small>${escapeHtml(h.fecha_recepcion)} · ${Number(h.pendientes_sincronizacion) || 0} pendientes · ${Number(h.errores_recientes) || 0} errores</small></div>`).join('')
-        : '<div class="serie">Todavía no hay historial de telemetría.</div>';
-
     // Los 35 campos que estaban en una sola rejilla, repartidos por lo que
     // responde cada uno: quien es, como se conecta, que software trae.
     const carpetas = [
@@ -2599,8 +2617,6 @@ function renderDetalle(m) {
             ]) + bloque('VideoLoop de esta cabina', cajaVideoLoop(m))
               + bloque('Enlace con VideoLoop', cajaRescateVideoLoop(m))
               + bloque('Sensores reportados', sensores) },
-        { id: 'telemetria', titulo: 'Telemetría', cuerpo: historial,
-            n: m.totales?.telemetria ?? (m.historial_telemetria?.length || 0) },
         { id: 'eventos', titulo: 'Eventos', cuerpo: renderEventosMosi(m.eventos, m.totales),
             n: m.totales?.eventos ?? (m.eventos?.length || 0) },
         { id: 'vendings', titulo: 'Vendings', cuerpo: enlaces,

@@ -22,7 +22,14 @@ $evento = strtolower(trim((string) ($body['evento'] ?? '')));
 // 'intermitencia' no es telemedicina: es un corte del servicio de internet
 // en la cabina. Entra por aqui porque esta es la bitacora de eventos del
 // modulo, la misma que lee la ficha del panel.
-$permitidos = ['inicio', 'fin', 'cancelacion', 'error', 'intermitencia'];
+// Lo mismo vale para los cinco de ciclo de vida de la app: arranque, paso a
+// segundo plano, vuelta al frente, cierre y cierre inesperado. No son
+// telemedicina, pero su sitio es esta bitacora.
+$permitidos = [
+    'inicio', 'fin', 'cancelacion', 'error', 'intermitencia',
+    'app_arranque', 'app_primer_plano', 'app_segundo_plano', 'app_cierre', 'app_caida',
+    'medicion_parcial',
+];
 if ($serie === '') responderEvento(422, ['ok' => false, 'error' => 'numero_serie es obligatorio']);
 if ($requestId === null) responderEvento(422, ['ok' => false, 'error' => 'request_id es obligatorio']);
 if ($sesionId === null) responderEvento(422, ['ok' => false, 'error' => 'sesion_id es obligatorio']);
@@ -66,6 +73,18 @@ try {
         'cancelacion' => ['warning', 'TELEMEDICINA_CANCELADA', 'La consulta de telemedicina se cerro sin finalizar normalmente.'],
         'error' => ['error', 'TELEMEDICINA_ERROR', 'La cabina reporto un error al abrir o cerrar telemedicina.'],
         'intermitencia' => ['warning', 'RED_INTERMITENCIA', 'La cabina perdio la conexion a internet y la recupero.'],
+        'app_arranque' => ['info', 'APP_ARRANQUE', 'La app del quiosco arranco.'],
+        'app_primer_plano' => ['info', 'APP_PRIMER_PLANO', 'La app volvio al primer plano.'],
+        'app_segundo_plano' => ['info', 'APP_SEGUNDO_PLANO', 'La app paso a segundo plano.'],
+        'app_cierre' => ['info', 'APP_CIERRE', 'La app del quiosco se cerro.'],
+        // Este es el unico de los cinco que es mala noticia: la app estaba en
+        // primer plano y el proceso desaparecio sin pasar por el cierre. Un
+        // fallo, un ANR o un corte de luz.
+        'app_caida' => ['warning', 'APP_CAIDA', 'La app se cerro sin avisar: se detecto al volver a arrancar.'],
+        // La toma de signos se dejo a medias: se tomaron algunas mediciones de
+        // las que la cabina tiene encendidas, pero no todas. El detalle dice
+        // cuantas y cuales faltaron.
+        'medicion_parcial' => ['warning', 'MEDICION_PARCIAL', 'La toma de signos se quedo a medias.'],
     ][$evento];
     $detalle = textoEvento($body['detalle'] ?? null, 300);
     $payloadDatos = [
