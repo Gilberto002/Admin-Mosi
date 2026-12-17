@@ -81,6 +81,43 @@ try {
         $payloadDatos['inicio_offline'] = textoEvento($body['inicio_offline'] ?? null, 40);
         $payloadDatos['fin_offline'] = textoEvento($body['fin_offline'] ?? null, 40);
         $payloadDatos['duracion_segundos'] = enteroEvento($body['duracion_segundos'] ?? null);
+
+        // Pero el reloj de la cabina no es de fiar: son equipos sin SIM, sin
+        // nadie que les ponga la hora, y se han visto cortes situados en el
+        // futuro. Por eso la app manda tambien cuanto hace que paso cada
+        // extremo, medido al enviar el reporte. Eso son dos restas sobre el
+        // mismo reloj, asi que valen aunque ese reloj este mal puesto, y aqui
+        // se anclan al reloj del servidor, que si es de fiar.
+        //
+        // Las cabinas con el APK anterior no mandan estos dos campos: ahi se
+        // queda lo que diga la cabina, que es lo que habia hasta ahora.
+        $haceInicio = enteroEvento($body['hace_segundos_inicio'] ?? null);
+        $haceFin = enteroEvento($body['hace_segundos_fin'] ?? null);
+        $plausible = $haceInicio !== null && $haceFin !== null
+            && $haceFin >= 0 && $haceInicio >= $haceFin
+            && $haceInicio <= 2592000; // mas de 30 dias es basura, no un corte
+        if ($plausible) {
+            $ahora = new DateTimeImmutable('now');
+            $inicio = $ahora->sub(new DateInterval('PT' . $haceInicio . 'S'));
+            $fin = $ahora->sub(new DateInterval('PT' . $haceFin . 'S'));
+            // Lo que dijo la cabina se guarda aparte: sirve para medir cuanto
+            // se le ha ido el reloj, que es un diagnostico util por si solo.
+            $payloadDatos['inicio_cabina'] = $payloadDatos['inicio_offline'];
+            $payloadDatos['fin_cabina'] = $payloadDatos['fin_offline'];
+            $payloadDatos['inicio_offline'] = $inicio->format('c');
+            $payloadDatos['fin_offline'] = $fin->format('c');
+            $payloadDatos['reloj'] = 'servidor';
+            $payloadDatos['duracion_segundos'] = $haceInicio - $haceFin;
+            try {
+                if ($payloadDatos['fin_cabina'] !== null && $payloadDatos['fin_cabina'] !== '') {
+                    $dicha = new DateTimeImmutable((string) $payloadDatos['fin_cabina']);
+                    $payloadDatos['desfase_segundos'] = $dicha->getTimestamp() - $fin->getTimestamp();
+                }
+            } catch (Exception $e) {
+                // Una fecha ilegible de la cabina no vale una peticion fallida.
+                $payloadDatos['desfase_segundos'] = null;
+            }
+        }
     }
     $payload = json_encode($payloadDatos, JSON_UNESCAPED_UNICODE);
     $insertar = $pdo->prepare('INSERT INTO vendingm.telemedicina_mosi_eventos(id_mosi,nivel,codigo,mensaje,payload_json,request_id,sesion_id,tipo_evento) OUTPUT INSERTED.id_evento,CONVERT(NVARCHAR(33),INSERTED.fecha_evento,126) VALUES(:id,:nivel,:codigo,:mensaje,:payload,:request_id,:sesion_id,:tipo)');

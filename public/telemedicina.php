@@ -279,6 +279,14 @@ $esAdmin = Auth::isAdmin() && !Auth::isUsuarioMaquinasDashboard();
         /* Filtro de la carpeta Eventos. La bitacora mezcla teleconsultas y cortes
            de internet; estas pastillas dejan ver una cosa a la vez. */
         .ev-filtros { display:flex; flex-wrap:wrap; gap:6px; margin:0 0 12px; }
+        /* Aviso de que las horas de un corte no salen del reloj del servidor, o
+           de que el de la cabina va desfasado. Va en linea con el resto del
+           detalle, en ambar, para que se lea sin convertirse en una alarma. */
+        .ev-reloj { color:var(--ambar); font-weight:700; }
+        /* La bitacora llega recortada a los 40 ultimos; las pastillas cuentan
+           sobre la tabla entera. Esta linea explica la diferencia. */
+        .ev-recorte { margin-top:10px; padding-top:10px; border-top:1px dashed var(--linea);
+                      color:var(--texto-tenue); font-size:11.5px; text-align:center; }
         .ev-filtros button {
             display:inline-flex; align-items:center; gap:6px; cursor:pointer;
             border:1px solid var(--linea); border-radius:999px; padding:5px 12px;
@@ -533,16 +541,20 @@ $esAdmin = Auth::isAdmin() && !Auth::isUsuarioMaquinasDashboard();
         .vista-switch button[aria-pressed="true"] { background:var(--bg-elevada); color:var(--petroleo); box-shadow:0 1px 3px rgba(2,12,18,.12); }
         .vista-switch button:focus-visible { outline:2px solid var(--petroleo); outline-offset:2px; }
 
-        /* Ocho por fila. Va con una clase de mas que la regla de la lista, asi
-           que gana sin necesidad de !important. A 1360 px de contenido cada nodo
-           queda en ~160 px: de ahi salen los tamanos de letra de aqui abajo. */
+        /* Los nodos llenan todo el ancho disponible con un minimo de 196 px: en
+           una pantalla de escritorio salen seis o siete por fila, y en una muy
+           ancha ocho. Se puso un minimo en lugar de un numero fijo de columnas
+           porque con ocho fijas el cuadrado bajaba de 160 px y el contenido no
+           cabia: la hora de la ultima conexion salia cortada.
+           Va con una clase de mas que la regla de la lista, asi que gana sin
+           necesidad de !important. */
         .telemedicina-page .grid-mosi.vista-nodos {
-            display:grid; grid-template-columns:repeat(8,minmax(0,1fr)); gap:10px;
+            display:grid; grid-template-columns:repeat(auto-fill,minmax(196px,1fr)); gap:1rem;
         }
 
         .nodo {
-            position:relative; display:flex; flex-direction:column; gap:2px;
-            aspect-ratio:1/1; padding:11px 11px 10px; border:1px solid var(--linea); border-radius:12px;
+            position:relative; display:flex; flex-direction:column; gap:3px;
+            aspect-ratio:1/1; padding:14px 14px 12px; border:1px solid var(--linea); border-radius:14px;
             background:var(--bg-elevada); color:inherit; cursor:pointer; overflow:visible;
             transition:border-color .18s ease, transform .18s ease, box-shadow .18s ease;
         }
@@ -551,75 +563,95 @@ $esAdmin = Auth::isAdmin() && !Auth::isUsuarioMaquinasDashboard();
         .nodo.sem-ambar { --onda:var(--ambar); }
         .nodo.sem-rojo  { --onda:var(--critico); }
 
-        .nodo-cabeza { display:flex; align-items:center; gap:6px; }
-        .nodo-icono { width:26px; height:26px; display:grid; place-items:center; border-radius:8px; background:var(--petroleo-wash); color:var(--petroleo); flex:none; }
-        .nodo-icono i, .nodo-icono svg { width:13px; height:13px; }
+        .nodo-cabeza { display:flex; align-items:center; gap:7px; }
+        .nodo-icono { width:30px; height:30px; display:grid; place-items:center; border-radius:9px; background:var(--petroleo-wash); color:var(--petroleo); flex:none; }
+        .nodo-icono i, .nodo-icono svg { width:15px; height:15px; }
         .nodo.sem-ambar .nodo-icono { background:var(--ambar-wash); color:var(--ambar); }
         .nodo.sem-rojo  .nodo-icono { background:var(--critico-wash); color:var(--critico); }
         /* El punto repite el estado sin depender del latido: quien tenga el
            movimiento desactivado, o mire una captura, lo lee igual. */
-        .nodo-punto { width:8px; height:8px; border-radius:50%; background:var(--onda); flex:none; box-shadow:0 0 0 2px var(--bg-elevada-2); }
+        .nodo-punto { width:9px; height:9px; border-radius:50%; background:var(--onda); flex:none; box-shadow:0 0 0 2px var(--bg-elevada-2); }
         /* El halo del punto es un adorno: donde no haya color-mix se queda el
            punto a secas, que es lo que de verdad informa. */
         @supports (color: color-mix(in srgb, red 50%, transparent)) {
             .nodo-punto { box-shadow:0 0 0 3px color-mix(in srgb, var(--onda) 18%, transparent); }
         }
-        .nodo h3 { margin:7px 0 0; font:700 11.5px 'Space Grotesk',sans-serif; line-height:1.22; color:var(--texto);
+        .nodo h3 { margin:8px 0 0; font:700 12.5px 'Space Grotesk',sans-serif; line-height:1.24; color:var(--texto);
                    display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; }
-        .nodo-serie { color:var(--texto-tenue); font-size:9.5px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+        .nodo-serie { color:var(--texto-tenue); font-size:10px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
         .nodo-pie { margin-top:auto; display:flex; align-items:center; justify-content:space-between; gap:6px;
-                    padding-top:7px; border-top:1px solid var(--linea-suave); color:var(--texto-tenue); font-size:9px; }
+                    padding-top:8px; border-top:1px solid var(--linea-suave); color:var(--texto-tenue); font-size:9.5px; }
         .nodo-pie b { color:var(--texto-suave); font-weight:700; }
-        .nodo-ver { color:var(--texto-suave); font-size:9px; white-space:nowrap; }
+        .nodo-ver { color:var(--texto-suave); font-size:9.5px; white-space:nowrap; }
         .nodo-alertas { position:absolute; top:-6px; right:-6px; display:flex; gap:4px; }
         .nodo-alertas span {
-            min-width:18px; height:18px; padding:0 5px; display:grid; place-items:center; border-radius:999px;
-            font:800 9px 'Space Grotesk',sans-serif; border:2px solid var(--bg);
+            min-width:19px; height:19px; padding:0 5px; display:grid; place-items:center; border-radius:999px;
+            font:800 9.5px 'Space Grotesk',sans-serif; border:2px solid var(--bg);
         }
         .nodo-alertas .sync { background:var(--ambar-wash); color:var(--ambar); }
         .nodo-alertas .err  { background:var(--critico-wash); color:var(--critico); }
 
-        /* Actividad del dia. Van los tres siempre, aunque esten a cero, para que
+        /* Actividad del dia. Van las tres siempre, aunque esten a cero, para que
            la fila ocupe el mismo sitio en todos los nodos y el ojo pueda comparar
            en vertical. Lo que esta a cero se apaga en gris: sigue ahi, pero deja
-           de competir por la atencion. */
-        .nodo-conts { display:flex; align-items:center; gap:5px; margin-top:6px; }
+           de competir por la atencion. Cada esfera abre su listado. */
+        .nodo-conts { display:flex; align-items:center; gap:6px; margin-top:8px; }
         .nodo-conts .cont {
-            min-width:19px; height:19px; padding:0 5px; display:grid; place-items:center;
-            border-radius:999px; font:800 9.5px 'Space Grotesk',sans-serif; letter-spacing:-.2px;
+            min-width:22px; height:22px; padding:0 6px; display:grid; place-items:center;
+            border:0; border-radius:999px; font:800 10px 'Space Grotesk',sans-serif; letter-spacing:-.2px;
+            cursor:pointer; transition:transform .14s ease, box-shadow .14s ease;
         }
+        .nodo-conts .cont:hover { transform:scale(1.12); }
+        .nodo-conts .cont:focus-visible { outline:2px solid var(--petroleo); outline-offset:2px; }
         .nodo-conts .tel { background:var(--azul-wash); color:var(--azul); }
         .nodo-conts .con { background:var(--petroleo-wash); color:var(--petroleo); }
         .nodo-conts .int { background:var(--critico-wash); color:var(--critico); }
         .nodo-conts .cero { background:var(--linea-suave); color:var(--texto-tenue); }
 
-        /* El boton de la lista y el panel que destapa. El panel se queda dentro
-           del nodo: no es un modal, asi que se puede abrir en varios a la vez y
-           compararlos sin perder la rejilla de vista. */
+        /* Los dos paneles que se abren dentro del cuadrado: los datos generales
+           y el listado de una esfera. No son modales a proposito: se pueden
+           tener varios abiertos y compararlos sin perder la rejilla de vista. */
         .nodo-info-btn {
-            width:20px; height:20px; display:grid; place-items:center; flex:none; padding:0; margin-left:auto;
-            border:1px solid var(--linea); border-radius:6px; background:transparent;
+            width:22px; height:22px; display:grid; place-items:center; flex:none; padding:0; margin-left:auto;
+            border:1px solid var(--linea); border-radius:7px; background:transparent;
             color:var(--texto-tenue); cursor:pointer; transition:color .15s ease, border-color .15s ease, background .15s ease;
         }
-        .nodo-info-btn i, .nodo-info-btn svg { width:12px; height:12px; }
+        .nodo-info-btn i, .nodo-info-btn svg { width:13px; height:13px; }
         .nodo-info-btn:hover { color:var(--texto); border-color:var(--texto-tenue); }
         .nodo-info-btn:focus-visible { outline:2px solid var(--petroleo); outline-offset:1px; }
         .nodo.info-abierta .nodo-info-btn { background:var(--onda); border-color:var(--onda); color:#fff; }
-        .nodo-info {
-            position:absolute; inset:0; z-index:3; display:flex; flex-direction:column; gap:0;
-            padding:11px; border-radius:inherit; background:var(--bg-elevada);
+        .nodo-panel {
+            position:absolute; inset:0; z-index:3; display:flex; flex-direction:column;
+            padding:12px; border-radius:inherit; background:var(--bg-elevada);
             opacity:0; pointer-events:none; transition:opacity .16s ease;
         }
-        .nodo.info-abierta .nodo-info { opacity:1; pointer-events:auto; }
-        .nodo-info h4 { margin:0 0 7px; font:800 8.5px 'Space Grotesk',sans-serif; letter-spacing:.09em;
-                        text-transform:uppercase; color:var(--texto-tenue); }
-        .nodo-info dl { margin:0; display:flex; flex-direction:column; gap:5px; }
-        .nodo-info div { display:flex; align-items:baseline; justify-content:space-between; gap:6px; }
-        .nodo-info dt { font-size:9px; color:var(--texto-tenue); flex:none; }
-        .nodo-info dd { margin:0; font-size:9.5px; font-weight:700; color:var(--texto); text-align:right;
+        .nodo.info-abierta .nodo-info, .nodo.lista-abierta .nodo-lista { opacity:1; pointer-events:auto; }
+        .nodo-panel h4 { margin:0 0 8px; font:800 9px 'Space Grotesk',sans-serif; letter-spacing:.09em;
+                         text-transform:uppercase; color:var(--texto-tenue); flex:none; }
+        .nodo-panel h4 .n { color:var(--texto); }
+        .nodo-cuerpo { flex:1; min-height:0; overflow:auto; }
+        .nodo-info dl { margin:0; display:flex; flex-direction:column; gap:6px; }
+        .nodo-info dl div { display:flex; align-items:baseline; justify-content:space-between; gap:6px; }
+        .nodo-info dt { font-size:9.5px; color:var(--texto-tenue); flex:none; }
+        .nodo-info dd { margin:0; font-size:10px; font-weight:700; color:var(--texto); text-align:right;
                         white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
         .nodo-info .si { color:var(--petroleo); }
         .nodo-info .no { color:var(--critico); }
+        .nodo-fila { display:flex; align-items:baseline; justify-content:space-between; gap:6px;
+                     padding:4px 0; border-bottom:1px solid var(--linea-suave); font-size:9.5px; }
+        .nodo-fila:last-child { border-bottom:0; }
+        .nodo-fila b { color:var(--texto); font-weight:700; flex:none; }
+        .nodo-fila span { color:var(--texto-tenue); text-align:right; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+        .nodo-vacio { color:var(--texto-tenue); font-size:9.5px; padding:6px 0; }
+        .nodo-volver {
+            flex:none; margin-top:8px; display:flex; align-items:center; justify-content:center; gap:5px;
+            padding:5px 0; border:1px solid var(--linea); border-radius:8px; background:transparent;
+            color:var(--texto-suave); font:700 9.5px 'Space Grotesk',sans-serif; cursor:pointer;
+            transition:color .15s ease, border-color .15s ease;
+        }
+        .nodo-volver i, .nodo-volver svg { width:12px; height:12px; }
+        .nodo-volver:hover { color:var(--texto); border-color:var(--texto-tenue); }
+        .nodo-volver:focus-visible { outline:2px solid var(--petroleo); outline-offset:1px; }
         /* El anillo del latido se mantiene encima del panel: es un borde de 1.5 px,
            no tapa texto, y asi el nodo sigue diciendo como esta con el panel abierto. */
         .nodo::after { z-index:4; }
@@ -656,11 +688,7 @@ $esAdmin = Auth::isAdmin() && !Auth::isUsuarioMaquinasDashboard();
         }
         @media (prefers-reduced-motion: reduce) { .nodo::after, .nodo::before { animation:none; display:none; } }
 
-        @media(max-width:1500px){ .telemedicina-page .grid-mosi.vista-nodos { grid-template-columns:repeat(6,minmax(0,1fr)); } }
-        @media(max-width:1180px){ .telemedicina-page .grid-mosi.vista-nodos { grid-template-columns:repeat(4,minmax(0,1fr)); } }
-        @media(max-width:900px){ .telemedicina-page .grid-mosi.vista-nodos { grid-template-columns:repeat(3,minmax(0,1fr)); } }
-        @media(max-width:660px){ .telemedicina-page .grid-mosi.vista-nodos { grid-template-columns:repeat(2,minmax(0,1fr)); } }
-        @media(max-width:420px){ .telemedicina-page .grid-mosi.vista-nodos { grid-template-columns:1fr; } .nodo { aspect-ratio:auto; } }
+        @media(max-width:420px){ .nodo { aspect-ratio:auto; } }
     </style>
 </head>
 <body class="tema-oscuro telemedicina-page">
@@ -928,31 +956,37 @@ function nodo(m, indice = 0) {
         ? `<div class="nodo-alertas">${pendientes > 0 ? `<span class="sync" title="${pendientes} por sincronizar">${pendientes > 99 ? '99+' : pendientes}</span>` : ''}${errores > 0 ? `<span class="err" title="${errores} error${errores === 1 ? '' : 'es'} reciente${errores === 1 ? '' : 's'}">${errores > 99 ? '99+' : errores}</span>` : ''}</div>`
         : '';
     // Actividad de hoy. El servidor cuenta desde la medianoche, asi que estos tres
-    // vuelven a cero solos al cambiar el dia.
-    const cont = (clase, valor, titulo) => {
-        const n = Number(valor) || 0;
-        return `<span class="cont ${clase}${n === 0 ? ' cero' : ''}" title="${titulo}">${n > 99 ? '99+' : n}</span>`;
-    };
+    // vuelven a cero solos al cambiar el dia. Cada esfera abre su listado dentro
+    // del propio nodo.
     const telemetria = Number(m.telemetria_hoy) || 0;
     const consultas = Number(m.teleconsultas_hoy) || 0;
     const cortes = Number(m.intermitencias_hoy) || 0;
-    const contadores = `<div class="nodo-conts" role="group" aria-label="Hoy: ${telemetria} reporte${telemetria === 1 ? '' : 's'} de telemetría, ${consultas} teleconsulta${consultas === 1 ? '' : 's'}, ${cortes} corte${cortes === 1 ? '' : 's'} de conexión">
-        ${cont('tel', telemetria, `${telemetria} reporte${telemetria === 1 ? '' : 's'} de telemetría hoy`)}
-        ${cont('con', consultas, `${consultas} teleconsulta${consultas === 1 ? '' : 's'} hoy`)}
-        ${cont('int', cortes, `${cortes} corte${cortes === 1 ? '' : 's'} de conexión hoy`)}
+    const esfera = (clase, tipo, n, que) =>
+        `<button type="button" class="cont ${clase}${n === 0 ? ' cero' : ''}" data-actividad="${tipo}" data-titulo="${escapeHtml(que)}" title="${n} ${escapeHtml(que)} hoy. Pulsa para ver el detalle." aria-label="${n} ${escapeHtml(que)} hoy">${n > 99 ? '99+' : n}</button>`;
+    const contadores = `<div class="nodo-conts">
+        ${esfera('tel', 'telemetria', telemetria, telemetria === 1 ? 'reporte de telemetría' : 'reportes de telemetría')}
+        ${esfera('con', 'consultas', consultas, consultas === 1 ? 'teleconsulta' : 'teleconsultas')}
+        ${esfera('int', 'cortes', cortes, cortes === 1 ? 'corte de conexión' : 'cortes de conexión')}
     </div>`;
     // El aria-label dice el estado con palabras: el color y el latido no llegan a
     // quien navega con lector de pantalla.
     const comoEsta = m.estado_conexion === 'online' ? 'en línea' : (m.estado_conexion === 'rechazada' ? 'con el token rechazado' : (m.estado_conexion === 'offline' ? 'sin conexión' : 'sin primer latido'));
     const activada = Number(m.tokens_activos) > 0;
-    const datos = `<div class="nodo-info" aria-hidden="true">
+    const volver = '<button type="button" class="nodo-volver"><i data-lucide="corner-down-left"></i>Volver</button>';
+    const datos = `<div class="nodo-panel nodo-info" aria-hidden="true">
         <h4>Datos generales</h4>
-        <dl>
+        <div class="nodo-cuerpo"><dl>
             <div><dt>Software</dt><dd>${escapeHtml(m.version_software || '—')}</dd></div>
             <div><dt>Version code</dt><dd class="mono">${m.version_code ? escapeHtml(String(m.version_code)) : '—'}</dd></div>
             <div><dt>App activada</dt><dd class="${activada ? 'si' : 'no'}">${activada ? 'Sí' : 'No'}</dd></div>
             <div><dt>Últ. conexión</dt><dd>${escapeHtml(fechaCortaMosi(m.ultima_conexion))}</dd></div>
-        </dl>
+        </dl></div>
+        ${volver}
+    </div>`;
+    const listado = `<div class="nodo-panel nodo-lista" aria-hidden="true">
+        <h4></h4>
+        <div class="nodo-cuerpo"></div>
+        ${volver}
     </div>`;
     return `<article class="nodo sem-${sem}" data-id="${m.id_mosi}" style="--onda-retraso:${retraso}s" tabindex="0" role="button" aria-label="Ver ${escapeHtml(m.nombre)}, ${comoEsta}">
         ${alertas}
@@ -966,7 +1000,41 @@ function nodo(m, indice = 0) {
         ${contadores}
         <div class="nodo-pie"><b>${tiempoConexion(m)}</b><span class="nodo-ver mono">${escapeHtml(version)}</span></div>
         ${datos}
+        ${listado}
     </article>`;
+}
+
+/**
+ * Pinta, dentro del nodo, el listado que hay detras de una esfera. Las filas se
+ * piden al abrir y se quedan en el nodo: cerrar y volver a abrir no vuelve al
+ * servidor.
+ */
+function filasActividadNodo(tipo, filas, tope) {
+    if (!filas.length) return '<div class="nodo-vacio">Nada de esto hoy todavía.</div>';
+    const html = filas.map(f => {
+        const hora = horaCortaMosi(f.cuando);
+        if (tipo === 'telemetria') {
+            return `<div class="nodo-fila"><b>${escapeHtml(hora)}</b><span>${escapeHtml(f.tipo_conexion || 'sin red')}${Number(f.internet_disponible) ? '' : ' · sin internet'}</span></div>`;
+        }
+        if (tipo === 'consultas') {
+            return `<div class="nodo-fila"><b>${escapeHtml(hora)}</b><span>${f.sesion_id ? escapeHtml(String(f.sesion_id).slice(0, 14)) : 'sesión sin id'}</span></div>`;
+        }
+        let carga = null;
+        try { carga = f.payload_json ? JSON.parse(f.payload_json) : null; } catch (_) { carga = null; }
+        const dur = duracionEventoMosi(carga?.duracion_segundos);
+        const desde = carga?.inicio_offline ? horaCortaMosi(carga.inicio_offline) : null;
+        return `<div class="nodo-fila"><b>${escapeHtml(desde || hora)}</b><span>${dur ? escapeHtml(dur) + ' sin red' : 'duración desconocida'}</span></div>`;
+    }).join('');
+    // El endpoint corta en 60 filas. Decirlo cuesta una linea y evita que alguien
+    // de por hecho que ahi esta todo el dia.
+    return html + (filas.length >= tope ? `<div class="nodo-vacio">Solo las ${tope} más recientes.</div>` : '');
+}
+
+/** Solo la hora: dentro del nodo el dia se da por supuesto, es el de hoy. */
+function horaCortaMosi(valor) {
+    if (!valor) return '—';
+    const f = new Date(String(valor).replace(' ', 'T'));
+    return Number.isNaN(f.getTime()) ? String(valor) : f.toLocaleTimeString('es-MX', { hour:'2-digit', minute:'2-digit' });
 }
 
 function llenarCatalogos() {
@@ -996,6 +1064,80 @@ function renderMaquinas(q, elegidas = null) {
         input.addEventListener('change', () => { caja.dataset.seleccionada = input.value; });
     });
 }
+/**
+ * Deja listo un nodo: el boton de datos generales, las tres esferas y los dos
+ * botones de volver.
+ *
+ * Todo esto vive dentro de un nodo que entero abre la ficha, asi que cada boton
+ * corta la propagacion del clic y del teclado; sin eso, pulsarlos haria las dos
+ * cosas a la vez.
+ */
+function cablearNodo(nodoEl) {
+    const panelLista = nodoEl.querySelector('.nodo-lista');
+    const panelInfo = nodoEl.querySelector('.nodo-info');
+    const botonInfo = nodoEl.querySelector('.nodo-info-btn');
+
+    const cerrar = () => {
+        nodoEl.classList.remove('info-abierta', 'lista-abierta');
+        botonInfo?.setAttribute('aria-expanded', 'false');
+        panelInfo?.setAttribute('aria-hidden', 'true');
+        panelLista?.setAttribute('aria-hidden', 'true');
+    };
+
+    if (botonInfo) {
+        botonInfo.onclick = e => {
+            e.stopPropagation();
+            const abierta = !nodoEl.classList.contains('info-abierta');
+            cerrar();
+            if (abierta) {
+                nodoEl.classList.add('info-abierta');
+                botonInfo.setAttribute('aria-expanded', 'true');
+                panelInfo?.setAttribute('aria-hidden', 'false');
+            }
+        };
+        botonInfo.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') e.stopPropagation(); };
+    }
+
+    nodoEl.querySelectorAll('.nodo-conts .cont').forEach(esfera => {
+        esfera.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') e.stopPropagation(); };
+        esfera.onclick = async e => {
+            e.stopPropagation();
+            if (!panelLista) return;
+            const tipo = esfera.dataset.actividad;
+            cerrar();
+            nodoEl.classList.add('lista-abierta');
+            panelLista.setAttribute('aria-hidden', 'false');
+            panelLista.querySelector('h4').innerHTML = `${escapeHtml(esfera.dataset.titulo)} <span class="n">hoy</span>`;
+            // Lo ya traido se queda en el nodo: cerrar y volver a abrir no vuelve
+            // al servidor. Se guarda por tipo, que son tres listados distintos.
+            if (panelLista.dataset.cargado === tipo) return;
+            const cuerpo = panelLista.querySelector('.nodo-cuerpo');
+            cuerpo.innerHTML = '<div class="nodo-vacio">Cargando…</div>';
+            try {
+                const j = await obtenerJSON(`api/mosi_actividad_hoy.php?id_mosi=${nodoEl.dataset.id}&tipo=${encodeURIComponent(tipo)}`);
+                cuerpo.innerHTML = filasActividadNodo(tipo, j.data || [], Number(j.tope) || 60);
+                panelLista.dataset.cargado = tipo;
+            } catch (err) {
+                cuerpo.innerHTML = `<div class="nodo-vacio">${escapeHtml(err.message || 'No se pudo cargar.')}</div>`;
+                panelLista.dataset.cargado = '';
+            }
+        };
+    });
+
+    nodoEl.querySelectorAll('.nodo-volver').forEach(btn => {
+        btn.onclick = e => { e.stopPropagation(); cerrar(); };
+        btn.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') e.stopPropagation(); };
+    });
+
+    // Escape cierra el panel abierto sin salir del nodo.
+    nodoEl.addEventListener('keydown', e => {
+        if (e.key === 'Escape' && (nodoEl.classList.contains('info-abierta') || nodoEl.classList.contains('lista-abierta'))) {
+            e.stopPropagation();
+            cerrar();
+        }
+    });
+}
+
 async function cargar() {
     const params = new URLSearchParams({page:pagina,page_size:PAGE_SIZE});
     if (valor('buscar')) params.set('q',valor('buscar'));
@@ -1020,20 +1162,7 @@ async function cargar() {
                 : `<div class="vacio">Ningún módulo MOSI está ahora mismo en «${escapeHtml(ETIQUETA_SEMAFORO[filtroSemaforo])}».</div>`);
         const paginas=Math.max(1,Math.ceil(total/PAGE_SIZE)); $('paginacion').hidden=total<=PAGE_SIZE; $('pag-texto').textContent=`${pagina} / ${paginas}`; $('anterior').disabled=pagina<=1; $('siguiente').disabled=pagina>=paginas;
         $('lista').querySelectorAll('.mosi, .nodo').forEach(card=>{ const abrir=()=>verDetalle(Number(card.dataset.id)); card.onclick=abrir; card.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();abrir();}}; });
-        // El boton de la lista vive dentro del nodo, que entero abre la ficha: sin
-        // cortar la propagacion, un clic haria las dos cosas a la vez.
-        $('lista').querySelectorAll('.nodo-info-btn').forEach(btn=>{
-            const nodoEl = btn.closest('.nodo');
-            btn.onclick = e => {
-                e.stopPropagation();
-                const abierta = nodoEl.classList.toggle('info-abierta');
-                btn.setAttribute('aria-expanded', String(abierta));
-                nodoEl.querySelector('.nodo-info')?.setAttribute('aria-hidden', String(!abierta));
-            };
-            // Lo mismo con el teclado: Enter sobre el boton dispara su clic, y el
-            // keydown subiria igualmente hasta el nodo si no se corta aqui.
-            btn.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') e.stopPropagation(); };
-        });
+        $('lista').querySelectorAll('.nodo').forEach(cablearNodo);
         window.mlRenderIcons?.();
     } catch(e) { $('lista').innerHTML=`<div class="vacio">${escapeHtml(e.message||'No se pudo cargar el módulo.')}</div>`; }
 }
@@ -1083,7 +1212,7 @@ function claseEventoMosi(e) {
     return 'otros';
 }
 
-function renderEventosMosi(lista) {
+function renderEventosMosi(lista, totales = null) {
     if (!lista?.length) return '<div class="serie">Sin eventos recientes.</div>';
 
     // Hora de inicio de cada sesion, para poder poner la duracion en el evento
@@ -1105,8 +1234,19 @@ function renderEventosMosi(lista) {
             const detalle = desde
                 ? `Se perdió a las ${escapeHtml(desde)} · Se restableció a las ${escapeHtml(hasta)}`
                 : `Se restableció a las ${escapeHtml(hasta)}`;
+            // Dos avisos distintos. El primero: de que reloj salen estas horas.
+            // Las de una cabina sin hora puesta pueden caer hasta en el futuro,
+            // y conviene que quien lea la bitacora sepa cual esta mirando.
+            const delServidor = carga?.reloj === 'servidor';
+            const desfase = Number(carga?.desfase_segundos);
+            const avisoReloj = (delServidor && Number.isFinite(desfase) && Math.abs(desfase) >= 120)
+                ? ` · <span class="ev-reloj" title="Las horas de arriba las calculó el servidor; el reloj de la cabina marca otra cosa">Reloj de la cabina ${desfase > 0 ? 'adelantado' : 'atrasado'} ${escapeHtml(duracionEventoMosi(Math.abs(desfase)) || '')}</span>`
+                : '';
+            const avisoCabina = (!delServidor && desde)
+                ? ' · <span class="ev-reloj" title="Este corte lo reportó una cabina con el APK anterior: las horas son las de su propio reloj, que puede estar mal puesto">Hora según la cabina</span>'
+                : '';
             return { clase, nivel:e.nivel || 'warning',
-                html:`<div class="evento ${escapeHtml(e.nivel) || 'warning'}"><strong>Intermitencia en servicio</strong><small>${detalle}${dur ? ' · Sin internet ' + escapeHtml(dur) : ''}</small></div>` };
+                html:`<div class="evento ${escapeHtml(e.nivel) || 'warning'}"><strong>Intermitencia en servicio</strong><small>${detalle}${dur ? ' · Sin internet ' + escapeHtml(dur) : ''}${avisoReloj}${avisoCabina}</small></div>` };
         }
 
         if (clase === 'inicio') {
@@ -1129,7 +1269,18 @@ function renderEventosMosi(lista) {
             html:`<div class="evento ${escapeHtml(e.nivel)}"><strong>${escapeHtml(e.codigo) || escapeHtml(e.nivel)}</strong> · ${escapeHtml(e.mensaje)}<small>${escapeHtml(fechaEventoMosi(e.fecha_evento))}</small></div>` };
     });
 
-    const cuenta = id => id === 'todos' ? filas.length : filas.filter(f => f.clase === id).length;
+    // Los numeros de las pastillas salen de la cuenta que hace el servidor sobre
+    // la tabla entera, no de estas filas: la bitacora llega recortada a los 40
+    // ultimos, asi que contarlas daba 40 fijo en cualquier cabina con historia.
+    // Si el servidor no los manda -- una version anterior -- se cuenta lo que hay.
+    const TOTAL_POR_FILTRO = {
+        todos: 'eventos', inicio: 'eventos_inicio', fin: 'eventos_fin', intermitencia: 'eventos_intermitencia',
+    };
+    const enLista = id => id === 'todos' ? filas.length : filas.filter(f => f.clase === id).length;
+    const cuenta = id => {
+        const real = totales?.[TOTAL_POR_FILTRO[id]];
+        return Number.isFinite(Number(real)) ? Number(real) : enLista(id);
+    };
     if (!EVENTO_FILTROS.some(f => f.id === fichaEventoFiltro)) fichaEventoFiltro = 'todos';
 
     const pastillas = EVENTO_FILTROS.map(f =>
@@ -1137,9 +1288,17 @@ function renderEventosMosi(lista) {
     ).join('');
 
     const visibles = fichaEventoFiltro === 'todos' ? filas : filas.filter(f => f.clase === fichaEventoFiltro);
+    // Con los numeros reales en las pastillas hay que decir que la lista no los
+    // trae todos; si no, un «Todos 1284» sobre cuarenta filas parece un error.
+    const hay = cuenta(fichaEventoFiltro), mostrados = enLista(fichaEventoFiltro);
+    const recorte = hay > mostrados
+        ? `<div class="ev-recorte">Se muestran los ${mostrados} más recientes de ${hay}.</div>`
+        : '';
     const cuerpo = visibles.length
-        ? visibles.map(f => f.html).join('')
-        : '<div class="serie">No hay eventos de este tipo en los últimos 40 registros.</div>';
+        ? visibles.map(f => f.html).join('') + recorte
+        : `<div class="serie">${hay > 0
+            ? 'Hay ' + hay + ' de este tipo, pero ninguno entre los 40 eventos más recientes.'
+            : 'No hay eventos de este tipo.'}</div>`;
 
     return `<div class="ev-filtros">${pastillas}</div>${cuerpo}`;
 }
@@ -2418,9 +2577,9 @@ function renderDetalle(m) {
               + bloque('Enlace con VideoLoop', cajaRescateVideoLoop(m))
               + bloque('Sensores reportados', sensores) },
         { id: 'telemetria', titulo: 'Telemetría', cuerpo: historial,
-            n: m.historial_telemetria?.length || 0 },
-        { id: 'eventos', titulo: 'Eventos', cuerpo: renderEventosMosi(m.eventos),
-            n: m.eventos?.length || 0 },
+            n: m.totales?.telemetria ?? (m.historial_telemetria?.length || 0) },
+        { id: 'eventos', titulo: 'Eventos', cuerpo: renderEventosMosi(m.eventos, m.totales),
+            n: m.totales?.eventos ?? (m.eventos?.length || 0) },
         { id: 'vendings', titulo: 'Vendings', cuerpo: enlaces,
             n: m.maquinas.length },
     ];
@@ -2539,7 +2698,7 @@ function renderDetalle(m) {
             const boton = e.target.closest('[data-evfiltro]');
             if (!boton) return;
             fichaEventoFiltro = boton.dataset.evfiltro;
-            seccionEventos.innerHTML = renderEventosMosi(seleccionada?.eventos);
+            seccionEventos.innerHTML = renderEventosMosi(seleccionada?.eventos, seleccionada?.totales);
             window.mlRenderIcons?.();
         });
     }

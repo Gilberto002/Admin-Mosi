@@ -238,6 +238,28 @@ try {
         $eventos->execute(['id' => $idMosi]);
         $data[0]['eventos'] = $eventos->fetchAll(PDO::FETCH_ASSOC);
 
+        // Totales de verdad. Las listas de arriba vienen recortadas (TOP 40 y
+        // TOP 30), asi que contar sus filas daba 40 y 30 fijos en las pestanas
+        // de cualquier cabina con historia. Esto cuenta sobre la tabla entera.
+        $totales = $pdo->prepare(
+            'SELECT COUNT(*) AS eventos,
+                    SUM(CASE WHEN codigo = \'TELEMEDICINA_INICIO\' THEN 1 ELSE 0 END) AS inicio,
+                    SUM(CASE WHEN codigo = \'TELEMEDICINA_FIN\' THEN 1 ELSE 0 END) AS fin,
+                    SUM(CASE WHEN codigo = \'RED_INTERMITENCIA\' THEN 1 ELSE 0 END) AS intermitencia
+             FROM vendingm.telemedicina_mosi_eventos WHERE id_mosi = :id'
+        );
+        $totales->execute(['id' => $idMosi]);
+        $fila = $totales->fetch(PDO::FETCH_ASSOC) ?: [];
+        $cuentaTelemetria = $pdo->prepare('SELECT COUNT(*) FROM vendingm.telemedicina_mosi_telemetria WHERE id_mosi = :id');
+        $cuentaTelemetria->execute(['id' => $idMosi]);
+        $data[0]['totales'] = [
+            'eventos' => (int) ($fila['eventos'] ?? 0),
+            'eventos_inicio' => (int) ($fila['inicio'] ?? 0),
+            'eventos_fin' => (int) ($fila['fin'] ?? 0),
+            'eventos_intermitencia' => (int) ($fila['intermitencia'] ?? 0),
+            'telemetria' => (int) $cuentaTelemetria->fetchColumn(),
+        ];
+
         // Estado de la reactivacion. Va dentro de un try a proposito: si esto
         // falla, lo unico que se pierde es un apartado de la ficha. Que una
         // columna que falta tumbe la pantalla entera ya paso una vez.
