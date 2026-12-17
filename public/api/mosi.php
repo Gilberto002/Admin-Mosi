@@ -11,6 +11,10 @@ use App\Telemedicina\MosiApi;
 
 Auth::requireLogin();
 header('Content-Type: application/json; charset=utf-8');
+// Esta respuesta lleva el parque entero: IPs, versiones y estado de cada cabina.
+// Era la unica de la familia MOSI sin esta cabecera, asi que podia quedarse en el
+// disco del navegador o en un proxy de la red. Las demas ya la mandaban.
+header('Cache-Control: no-store');
 
 try {
     $pdo = Connection::get();
