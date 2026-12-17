@@ -19,7 +19,10 @@ $serie = strtoupper(trim((string) ($body['numero_serie'] ?? '')));
 $requestId = textoEvento($body['request_id'] ?? null, 120);
 $sesionId = textoEvento($body['sesion_id'] ?? null, 120);
 $evento = strtolower(trim((string) ($body['evento'] ?? '')));
-$permitidos = ['inicio', 'fin', 'cancelacion', 'error'];
+// 'intermitencia' no es telemedicina: es un corte del servicio de internet
+// en la cabina. Entra por aqui porque esta es la bitacora de eventos del
+// modulo, la misma que lee la ficha del panel.
+$permitidos = ['inicio', 'fin', 'cancelacion', 'error', 'intermitencia'];
 if ($serie === '') responderEvento(422, ['ok' => false, 'error' => 'numero_serie es obligatorio']);
 if ($requestId === null) responderEvento(422, ['ok' => false, 'error' => 'request_id es obligatorio']);
 if ($sesionId === null) responderEvento(422, ['ok' => false, 'error' => 'sesion_id es obligatorio']);
@@ -62,14 +65,24 @@ try {
         'fin' => ['info', 'TELEMEDICINA_FIN', 'La cabina finalizo una consulta de telemedicina.'],
         'cancelacion' => ['warning', 'TELEMEDICINA_CANCELADA', 'La consulta de telemedicina se cerro sin finalizar normalmente.'],
         'error' => ['error', 'TELEMEDICINA_ERROR', 'La cabina reporto un error al abrir o cerrar telemedicina.'],
+        'intermitencia' => ['warning', 'RED_INTERMITENCIA', 'La cabina perdio la conexion a internet y la recupero.'],
     ][$evento];
     $detalle = textoEvento($body['detalle'] ?? null, 300);
-    $payload = json_encode([
+    $payloadDatos = [
         'sesion_id' => $sesionId,
         'detalle' => $detalle,
         'version_name' => textoEvento($body['version_name'] ?? null, 60),
         'version_code' => enteroEvento($body['version_code'] ?? null),
-    ], JSON_UNESCAPED_UNICODE);
+    ];
+    if ($evento === 'intermitencia') {
+        // Las dos horas del corte viajan en el cuerpo y no se deducen de
+        // fecha_evento: el evento llega cuando la red vuelve, que puede ser
+        // horas despues de que se cayo, y a veces tras un reinicio.
+        $payloadDatos['inicio_offline'] = textoEvento($body['inicio_offline'] ?? null, 40);
+        $payloadDatos['fin_offline'] = textoEvento($body['fin_offline'] ?? null, 40);
+        $payloadDatos['duracion_segundos'] = enteroEvento($body['duracion_segundos'] ?? null);
+    }
+    $payload = json_encode($payloadDatos, JSON_UNESCAPED_UNICODE);
     $insertar = $pdo->prepare('INSERT INTO vendingm.telemedicina_mosi_eventos(id_mosi,nivel,codigo,mensaje,payload_json,request_id,sesion_id,tipo_evento) OUTPUT INSERTED.id_evento,CONVERT(NVARCHAR(33),INSERTED.fecha_evento,126) VALUES(:id,:nivel,:codigo,:mensaje,:payload,:request_id,:sesion_id,:tipo)');
     $insertar->execute([
         'id' => $idMosi, 'nivel' => $config[0], 'codigo' => $config[1], 'mensaje' => $config[2],

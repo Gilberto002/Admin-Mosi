@@ -52,6 +52,84 @@ $esAdmin = Auth::isAdmin() && !Auth::isUsuarioMaquinasDashboard();
         .mosi::before { content:""; position:absolute; inset:0 auto 0 0; width:3px; background:var(--texto-tenue); }
         .mosi.estado-online::before { background:var(--petroleo); }
         .mosi.estado-offline::before { background:var(--critico); }
+
+        /* ─── Pastillas del directorio ────────────────────────────────────────
+           Filtran por el mismo semaforo que pinta las tarjetas. La activa se
+           enciende: toma su color, se rellena y suelta un halo del mismo tono.
+           Cada una lleva su color en --pastilla y el resto de la regla es comun. */
+        .filtros-sem { display:flex; flex-wrap:wrap; gap:8px; margin:0 0 15px; }
+        .filtros-sem button {
+            display:inline-flex; align-items:center; gap:7px; cursor:pointer;
+            border:1px solid var(--linea); border-radius:999px; padding:7px 15px;
+            background:var(--bg-elevada); color:var(--texto-suave);
+            font-family:inherit; font-size:12px; font-weight:600; letter-spacing:.2px;
+            transition:color .15s, border-color .15s, background .15s, box-shadow .15s, transform .15s;
+        }
+        /* El punto de color dice de que estado habla la pastilla aun apagada. */
+        .filtros-sem button::before {
+            content:""; width:8px; height:8px; border-radius:50%;
+            background:var(--pastilla); opacity:.55; transition:opacity .15s, box-shadow .15s;
+        }
+        .filtros-sem button:hover { color:var(--texto); border-color:var(--pastilla); }
+        .filtros-sem button[aria-pressed="true"] {
+            color:var(--pastilla); border-color:var(--pastilla);
+            background:color-mix(in srgb, var(--pastilla) 14%, transparent);
+            box-shadow:0 0 0 3px color-mix(in srgb, var(--pastilla) 18%, transparent);
+        }
+        .filtros-sem button[aria-pressed="true"]::before {
+            opacity:1; box-shadow:0 0 7px var(--pastilla);
+        }
+        .filtros-sem button:focus-visible { outline:2px solid var(--pastilla); outline-offset:2px; }
+        .filtros-sem .p-todas     { --pastilla:var(--azul, #5B8DEF); }
+        .filtros-sem .p-verde     { --pastilla:var(--petroleo); }
+        .filtros-sem .p-pendiente { --pastilla:var(--ambar); }
+        .filtros-sem .p-rojo      { --pastilla:var(--critico); }
+        /* Navegadores sin color-mix: el relleno se pierde, el borde y el color no. */
+        @supports not (background:color-mix(in srgb, red 10%, transparent)) {
+            .filtros-sem button[aria-pressed="true"] { background:var(--bg-hover); }
+        }
+
+        /* ─── Semaforo de la tarjeta ──────────────────────────────────────────
+           Verde: en linea y con la app del servidor. Ambar: contesta, pero algo
+           pide atencion -- le falta actualizacion o estuvo entrando y saliendo de
+           linea. Rojo: no contesta, o su token ya no sirve.
+           El color manda sobre la franja del borde y sobre el pulso que sale de
+           ella, para que la tarjeta diga lo mismo por dos vias. */
+        .mosi.sem-verde { --onda:var(--petroleo); }
+        .mosi.sem-ambar { --onda:var(--ambar); }
+        .mosi.sem-rojo  { --onda:var(--critico); }
+        .mosi.sem-verde::before, .mosi.sem-ambar::before, .mosi.sem-rojo::before { background:var(--onda); }
+
+        /* El pulso. Nace en la franja de color del borde izquierdo y avanza hacia
+           dentro de la tarjeta: el color va a plena saturacion pegado al borde y se
+           apaga conforme se aleja, porque el degradado vive en el gradiente y no en
+           la animacion. Al llegar al otro extremo se repliega sobre el borde, que es
+           de donde salio.
+           Se animan transform y opacity y nada mas -- las dos las resuelve el
+           compositor --, asi que 7 tarjetas o 80 cuestan lo mismo. El recorte lo pone
+           el overflow:hidden que .mosi ya tenia. */
+        .mosi::after {
+            content:""; position:absolute; inset:0; pointer-events:none;
+            opacity:0; transform:scaleX(.04); transform-origin:left center;
+            will-change:transform,opacity;
+            background:linear-gradient(90deg, var(--onda) 0%, transparent 64%);
+            animation:mosi-pulso var(--onda-tiempo,4s) linear var(--onda-retraso,0s) infinite;
+        }
+        /* Cuanto peor esta la cabina, mas seguido late. */
+        .mosi.sem-rojo::after  { --onda-tiempo:2.2s; --onda-pico:.30; }
+        .mosi.sem-ambar::after { --onda-tiempo:4s;   --onda-pico:.26; }
+        .mosi.sem-verde::after { --onda-tiempo:6.5s; --onda-pico:.22; }
+        @keyframes mosi-pulso {
+            /* Sale deprisa del borde... */
+            0%   { transform:scaleX(.04); opacity:0; animation-timing-function:cubic-bezier(.2,.85,.35,1); }
+            14%  { opacity:var(--onda-pico,.26); animation-timing-function:cubic-bezier(.2,.85,.35,1); }
+            52%  { transform:scaleX(1); opacity:calc(var(--onda-pico,.26) * .40);
+                   /* ...y vuelve mas despacio, que es lo que lo hace respirar. */
+                   animation-timing-function:cubic-bezier(.55,0,.45,1); }
+            86%, 100% { transform:scaleX(.04); opacity:0; }
+        }
+        /* Quien pidio menos movimiento se queda con el color y sin el pulso. */
+        @media (prefers-reduced-motion: reduce) { .mosi::after { animation:none; display:none; } }
         .mosi:hover,.mosi:focus-visible { border-color:var(--petroleo-fuerte); box-shadow:0 8px 24px rgba(2,12,18,.12); outline:none; }
         .mosi-top { display:flex; gap:12px; align-items:center; padding:16px 17px 13px 19px; }
         .mosi-icon { width:40px; height:40px; display:grid; place-items:center; border-radius:10px; background:var(--petroleo-wash); color:var(--petroleo); flex:none; }
@@ -198,6 +276,19 @@ $esAdmin = Auth::isAdmin() && !Auth::isUsuarioMaquinasDashboard();
         .evento { border-left:3px solid var(--linea); padding:8px 11px; margin-bottom:8px; background:var(--bg); border-radius:0 8px 8px 0; }
         .evento.error { border-color:var(--critico); } .evento.warning { border-color:var(--ambar); }
         .evento small { display:block; color:var(--texto-tenue); margin-top:3px; }
+        /* Filtro de la carpeta Eventos. La bitacora mezcla teleconsultas y cortes
+           de internet; estas pastillas dejan ver una cosa a la vez. */
+        .ev-filtros { display:flex; flex-wrap:wrap; gap:6px; margin:0 0 12px; }
+        .ev-filtros button {
+            display:inline-flex; align-items:center; gap:6px; cursor:pointer;
+            border:1px solid var(--linea); border-radius:999px; padding:5px 12px;
+            background:var(--bg); color:var(--texto-suave);
+            font-family:inherit; font-size:11.5px; font-weight:600; letter-spacing:.2px;
+            transition:color .12s, border-color .12s, background .12s;
+        }
+        .ev-filtros button:hover { color:var(--texto); border-color:var(--lapis); }
+        .ev-filtros button.activa { color:var(--lapis-texto); border-color:var(--lapis); background:var(--lapis-wash); }
+        .ev-filtros button .n { font-family:'JetBrains Mono',monospace; font-weight:500; opacity:.75; }
         /* Diagnostico de red en vivo. Nada de esto se guarda: es una lectura
            de este instante y el aviso del pie lo dice en voz alta, para que
            nadie espere encontrarlo despues en un informe. */
@@ -209,9 +300,28 @@ $esAdmin = Auth::isAdmin() && !Auth::isUsuarioMaquinasDashboard();
         .diag-giro { flex:none; width:15px; height:15px; border:2px solid var(--linea); border-top-color:var(--petroleo); border-radius:50%; animation:diag-girar .8s linear infinite; }
         @keyframes diag-girar { to { transform:rotate(360deg); } }
         @media (prefers-reduced-motion:reduce) { .diag-giro { animation-duration:2.4s; } }
+        /* Cajas de encargo a la cabina: recuperar VideoLoop y configurar el correo.
+           Comparten el aire del diagnostico de red, que es el mismo gesto: se
+           pulsa, se espera a que la cabina pregunte, y aparece la respuesta. */
+        .encargo { display:flex; flex-wrap:wrap; gap:9px; align-items:flex-end; }
+        .encargo .campo-enc { display:flex; flex-direction:column; gap:5px; min-width:0; flex:1 1 210px; }
+        .encargo .campo-enc span { color:var(--texto-tenue); font-size:9px; font-weight:800; letter-spacing:.08em; text-transform:uppercase; }
+        .encargo input {
+            width:100%; box-sizing:border-box; padding:9px 11px; border-radius:9px;
+            border:1px solid var(--linea); background:var(--bg); color:var(--texto);
+            font-family:inherit; font-size:12.5px;
+        }
+        .encargo input:focus { outline:none; border-color:var(--petroleo-fuerte); }
+        .encargo-nota { margin-top:10px; color:var(--texto-tenue); font-size:11px; line-height:1.55; }
+        .encargo-estado { display:inline-flex; align-items:center; gap:7px; font-size:12px; font-weight:600; }
+        .encargo-estado::before { content:""; width:8px; height:8px; border-radius:50%; background:var(--texto-tenue); }
+        .encargo-estado.si { color:var(--petroleo); } .encargo-estado.si::before { background:var(--petroleo); }
+        .encargo-estado.no { color:var(--ambar); } .encargo-estado.no::before { background:var(--ambar); }
+
         .diag-aviso { margin-top:14px; padding:12px 14px; border-radius:9px; font-size:12px; line-height:1.55; border:1px solid var(--linea-suave); background:var(--bg); }
         .diag-aviso.malo { border-left:3px solid var(--critico); }
         .diag-aviso.tibio { border-left:3px solid var(--ambar); }
+        .diag-aviso.bien { border-left:3px solid var(--petroleo); }
         .diag-pie { margin-top:11px; color:var(--texto-tenue); font-size:10px; letter-spacing:.02em; }
 
         /* Reactivacion: la ventana que se le abre a una cabina que perdio su
@@ -448,6 +558,12 @@ $esAdmin = Auth::isAdmin() && !Auth::isUsuarioMaquinasDashboard();
             <div><h2>Directorio de módulos</h2><p>Selecciona un equipo para consultar telemetría, sensores, eventos y vendings asociadas.</p></div>
             <span class="directorio-leyenda">Estado · ubicación · conectividad · operación</span>
         </div>
+        <div class="filtros-sem" id="filtros-sem" role="group" aria-label="Filtrar módulos por estado">
+            <button type="button" class="p-todas" data-sem="todas" aria-pressed="true">Todas</button>
+            <button type="button" class="p-verde" data-sem="verde" aria-pressed="false">En línea</button>
+            <button type="button" class="p-pendiente" data-sem="pendiente" aria-pressed="false">Pendiente</button>
+            <button type="button" class="p-rojo" data-sem="rojo" aria-pressed="false">Sin conexión</button>
+        </div>
         <section class="grid-mosi" id="lista"><div class="vacio">Cargando módulos MOSI…</div></section>
         <div class="paginacion" id="paginacion" hidden><button class="btn" id="anterior">Anterior</button><span id="pag-texto"></span><button class="btn" id="siguiente">Siguiente</button></div>
     </main>
@@ -558,11 +674,50 @@ function pillsVersion(m) {
     </div>`;
 }
 
-function tarjeta(m) {
+/**
+ * El color de la tarjeta, con las tres reglas del directorio:
+ *
+ *   rojo  -- no contesta (sin conexion, nunca conectada) o su token esta siendo
+ *            rechazado: la cabina llama, pero para el servidor no es nadie.
+ *   ambar -- contesta, pero algo pide atencion: no trae la version publicada en
+ *            el canal, o reporto cortes de internet en las ultimas 24 h.
+ *   verde -- en linea, con la app del servidor y sin cortes recientes.
+ *
+ * Una cabina que no ha reportado version cae en ambar y no en verde: no saber
+ * que version corre no es lo mismo que saber que esta al dia.
+ */
+function semaforoMosi(m) {
+    const estado = m.estado_conexion;
+    if (estado !== 'online') return 'rojo';
+
+    if (Number(m.intermitencias_recientes) > 0) return 'ambar';
+    if (Number(m.actualizacion_disponible)) return 'ambar';
+    if (servidorApp) {
+        const codigo = m.version_code === null || m.version_code === undefined ? null : Number(m.version_code);
+        if (codigo === null || codigo !== Number(servidorApp.version_code)) return 'ambar';
+    }
+    return 'verde';
+}
+
+/**
+ * Pastilla activa del directorio: 'todas' | 'verde' | 'pendiente' | 'rojo'.
+ * Quien filtra de verdad es el servidor -- va en la consulta --; aqui solo se
+ * guarda cual esta encendida.
+ */
+let filtroSemaforo = 'todas';
+
+/** Para afinar el orden dentro de la pagina: primero lo rojo, al final lo verde. */
+const SEMAFORO_ORDEN = { rojo:0, ambar:1, verde:2 };
+
+function tarjeta(m, indice = 0) {
     const chips = m.maquinas.length ? m.maquinas.slice(0,3).map(v=>`<span class="vending-chip" title="${Number(v.rol_maquina)===2?'Esclava':'Maestra'}"><b>${Number(v.rol_maquina)===2?'E':'M'}</b> ${escapeHtml(v.numero_serie)}</span>`).join('') : '<span class="serie">Sin vending enlazada</span>';
     const operacion = `${Number(m.pendientes_sincronizacion)>0?`<span class="vending-chip pendiente">${Number(m.pendientes_sincronizacion)} por sincronizar</span>`:''}${Number(m.errores_recientes)>0?`<span class="vending-chip alerta">${Number(m.errores_recientes)} error${Number(m.errores_recientes)===1?'':'es'}</span>`:''}`;
     const estadoClase = m.estado_conexion === 'online' ? 'online' : (m.estado_conexion === 'offline' ? 'offline' : 'nunca');
-    return `<article class="mosi estado-${estadoClase}" data-id="${m.id_mosi}" tabindex="0" role="button" aria-label="Ver ${escapeHtml(m.nombre)}">
+    const sem = semaforoMosi(m);
+    // El retraso escalona la onda tarjeta a tarjeta y se reinicia cada 7: mas
+    // alla de eso el desfase se nota como desorden, no como ola.
+    const retraso = ((indice % 7) * 0.22).toFixed(2);
+    return `<article class="mosi estado-${estadoClase} sem-${sem}" data-id="${m.id_mosi}" style="--onda-retraso:${retraso}s" tabindex="0" role="button" aria-label="Ver ${escapeHtml(m.nombre)}">
         <div class="mosi-top"><div class="mosi-icon"><i data-lucide="heart-pulse"></i></div><div class="mosi-titulo"><h3>${escapeHtml(m.nombre)}</h3><div class="serie mono">${escapeHtml(m.numero_serie)}</div></div>${estadoBadge(m)}</div>
         ${pillsVersion(m)}
         <div class="mosi-ubicacion"><i data-lucide="map-pin"></i><span>${escapeHtml(m.ubicacion)||'Ubicación no registrada'}</span></div>
@@ -602,20 +757,28 @@ async function cargar() {
     if (valor('buscar')) params.set('q',valor('buscar'));
     if (valor('f-grupo')) params.set('id_grupo',valor('f-grupo'));
     if (valor('f-conexion')) params.set('conexion',valor('f-conexion'));
+    if (filtroSemaforo !== 'todas') params.set('semaforo', filtroSemaforo);
     try {
         const j = await obtenerJSON(`api/mosi.php?${params}`);
         catalogos=j.catalogos; total=Number(j.meta.total)||0; servidorApp=j.servidor_app||null;
         llenarCatalogos();
         $('contador').textContent=`${total} módulo${total===1?'':'s'} MOSI`;
         $('s-total').textContent=j.stats.total||0; $('s-online').textContent=j.stats.online||0; $('s-offline').textContent=j.stats.offline||0; $('s-nunca').textContent=j.stats.nunca||0; $('s-rechazadas').textContent=j.stats.rechazadas||0; $('s-mant').textContent=j.stats.mantenimiento||0; $('s-pendientes').textContent=j.stats.pendientes_sync||0; $('s-errores').textContent=j.stats.errores||0; $('s-actualizaciones').textContent=j.stats.actualizaciones||0;
-        $('lista').innerHTML=j.data.length?j.data.map(tarjeta).join(''):'<div class="vacio">No hay módulos MOSI que coincidan con los filtros.</div>';
+        // El servidor ya trajo primero lo que no contesta (ORDER BY orden_estado);
+        // esto solo afina el resto de la pagina: lo ambar por delante de lo verde.
+        // Array.sort es estable, asi que dentro de cada color se conserva el orden
+        // por nombre que puso la consulta.
+        const ordenadas = [...j.data].sort((a, b) => SEMAFORO_ORDEN[semaforoMosi(a)] - SEMAFORO_ORDEN[semaforoMosi(b)]);
+        $('lista').innerHTML=ordenadas.length?ordenadas.map((m, i) => tarjeta(m, i)).join(''):(filtroSemaforo === 'todas'
+                ? '<div class="vacio">No hay módulos MOSI que coincidan con los filtros.</div>'
+                : `<div class="vacio">Ningún módulo MOSI está ahora mismo en «${escapeHtml(ETIQUETA_SEMAFORO[filtroSemaforo])}».</div>`);
         const paginas=Math.max(1,Math.ceil(total/PAGE_SIZE)); $('paginacion').hidden=total<=PAGE_SIZE; $('pag-texto').textContent=`${pagina} / ${paginas}`; $('anterior').disabled=pagina<=1; $('siguiente').disabled=pagina>=paginas;
         $('lista').querySelectorAll('.mosi').forEach(card=>{ const abrir=()=>verDetalle(Number(card.dataset.id)); card.onclick=abrir; card.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();abrir();}}; });
         window.mlRenderIcons?.();
     } catch(e) { $('lista').innerHTML=`<div class="vacio">${escapeHtml(e.message||'No se pudo cargar el módulo.')}</div>`; }
 }
 async function verDetalle(id) {
-    try { const j=await obtenerJSON(`api/mosi.php?id_mosi=${id}`); seleccionada=j.data; fichaCarpeta='general'; renderDetalle(seleccionada); abrir('modal-detalle'); }
+    try { const j=await obtenerJSON(`api/mosi.php?id_mosi=${id}`); seleccionada=j.data; fichaCarpeta='general'; fichaEventoFiltro='todos'; renderDetalle(seleccionada); abrir('modal-detalle'); }
     catch(e){ mlAlert(e.message||'No se pudo abrir la ficha.'); }
 }
 function fechaEventoMosi(valor) {
@@ -625,32 +788,102 @@ function fechaEventoMosi(valor) {
         ? String(valor)
         : fecha.toLocaleString('es-MX', { dateStyle:'medium', timeStyle:'short' });
 }
+// Filtro abierto en la carpeta Eventos. Vive fuera de la funcion porque la
+// ficha se repinta sola mientras hay un diagnostico o un enlace en curso, y lo
+// que el tecnico eligio no se puede perder en cada repintado.
+let fichaEventoFiltro = 'todos';
+
+const EVENTO_FILTROS = [
+    { id:'todos',         titulo:'Todos' },
+    { id:'inicio',        titulo:'Inicio de teleconsulta' },
+    { id:'fin',           titulo:'Fin de teleconsulta' },
+    { id:'intermitencia', titulo:'Intermitencia en servicio' },
+];
+
+function duracionEventoMosi(segundos) {
+    if (segundos === null || segundos === undefined || Number.isNaN(Number(segundos))) return '';
+    const s = Math.max(0, Math.round(Number(segundos)));
+    if (s < 60) return s + ' s';
+    const m = Math.floor(s / 60);
+    if (m < 60) return s % 60 ? m + ' min ' + (s % 60) + ' s' : m + ' min';
+    return (m % 60) ? Math.floor(m / 60) + ' h ' + (m % 60) + ' min' : Math.floor(m / 60) + ' h';
+}
+
+/**
+ * Clasifica un evento de la bitacora en una de las categorias del filtro.
+ * Mira tipo_evento y, como respaldo, el codigo: los eventos viejos se guardaron
+ * antes de que existiera tipo_evento y solo traen el codigo.
+ */
+function claseEventoMosi(e) {
+    const tipo = String(e.tipo_evento || '').toLowerCase();
+    const codigo = String(e.codigo || '');
+    if (tipo === 'intermitencia' || codigo === 'RED_INTERMITENCIA') return 'intermitencia';
+    if (tipo === 'inicio' || codigo === 'TELEMEDICINA_INICIO') return 'inicio';
+    if (tipo === 'fin' || codigo === 'TELEMEDICINA_FIN') return 'fin';
+    return 'otros';
+}
+
 function renderEventosMosi(lista) {
     if (!lista?.length) return '<div class="serie">Sin eventos recientes.</div>';
-    const sesiones = new Map(), otros = [];
+
+    // Hora de inicio de cada sesion, para poder poner la duracion en el evento
+    // de fin: el de fin por si solo no sabe cuanto duro la consulta.
+    const inicioSesion = new Map();
     lista.forEach(e => {
-        const tipo = String(e.tipo_evento || '').toLowerCase();
-        const esTelemedicina = e.sesion_id && (['inicio','fin','cancelacion','error'].includes(tipo) || String(e.codigo || '').startsWith('TELEMEDICINA_'));
-        if (!esTelemedicina) { otros.push(e); return; }
-        const sesion = sesiones.get(e.sesion_id) || { id:e.sesion_id, inicio:null, fin:null, cancelada:false, error:false };
-        if (tipo === 'inicio' || e.codigo === 'TELEMEDICINA_INICIO') sesion.inicio = e.fecha_evento;
-        if (tipo === 'fin' || e.codigo === 'TELEMEDICINA_FIN') sesion.fin = e.fecha_evento;
-        if (tipo === 'cancelacion' || e.codigo === 'TELEMEDICINA_CANCELADA') sesion.cancelada = true;
-        if (tipo === 'error' || e.codigo === 'TELEMEDICINA_ERROR') sesion.error = true;
-        sesiones.set(e.sesion_id, sesion);
+        if (e.sesion_id && claseEventoMosi(e) === 'inicio') inicioSesion.set(e.sesion_id, e.fecha_evento);
     });
-    const consultas = [...sesiones.values()].sort((a,b)=>String(b.inicio||b.fin||'').localeCompare(String(a.inicio||a.fin||''))).map(s => {
-        const inicio = s.inicio ? new Date(String(s.inicio).replace(' ', 'T')) : null;
-        const fin = s.fin ? new Date(String(s.fin).replace(' ', 'T')) : null;
-        const segundos = inicio && fin && !Number.isNaN(inicio.getTime()) && !Number.isNaN(fin.getTime()) ? Math.max(0, Math.round((fin-inicio)/1000)) : null;
-        const duracion = segundos === null ? '' : ` · Duración ${segundos >= 60 ? Math.floor(segundos/60)+' min '+(segundos%60)+' s' : segundos+' s'}`;
-        const estado = s.error ? 'Con error' : (s.cancelada ? 'Cancelada' : (s.fin ? 'Finalizada' : 'En curso'));
-        const nivel = s.error ? 'error' : (s.cancelada || !s.fin ? 'warning' : 'info');
-        return `<div class="evento ${nivel}"><strong>Consulta de telemedicina · ${estado}</strong><small>Inicio: ${escapeHtml(fechaEventoMosi(s.inicio || s.fin))}${duracion}</small></div>`;
+
+    const filas = lista.map(e => {
+        const clase = claseEventoMosi(e);
+        let carga = null;
+        try { carga = e.payload_json ? JSON.parse(e.payload_json) : null; } catch (_) { carga = null; }
+
+        if (clase === 'intermitencia') {
+            const desde = carga?.inicio_offline ? fechaEventoMosi(carga.inicio_offline) : null;
+            const hasta = carga?.fin_offline ? fechaEventoMosi(carga.fin_offline) : fechaEventoMosi(e.fecha_evento);
+            const dur = duracionEventoMosi(carga?.duracion_segundos);
+            const detalle = desde
+                ? `Se perdió a las ${escapeHtml(desde)} · Se restableció a las ${escapeHtml(hasta)}`
+                : `Se restableció a las ${escapeHtml(hasta)}`;
+            return { clase, nivel:e.nivel || 'warning',
+                html:`<div class="evento ${escapeHtml(e.nivel) || 'warning'}"><strong>Intermitencia en servicio</strong><small>${detalle}${dur ? ' · Sin internet ' + escapeHtml(dur) : ''}</small></div>` };
+        }
+
+        if (clase === 'inicio') {
+            return { clase, nivel:e.nivel,
+                html:`<div class="evento ${escapeHtml(e.nivel)}"><strong>Inicio de teleconsulta</strong><small>${escapeHtml(fechaEventoMosi(e.fecha_evento))}${e.sesion_id ? ' · Sesión ' + escapeHtml(String(e.sesion_id).slice(0, 24)) : ''}</small></div>` };
+        }
+
+        if (clase === 'fin') {
+            const ini = e.sesion_id ? inicioSesion.get(e.sesion_id) : null;
+            const a = ini ? new Date(String(ini).replace(' ', 'T')) : null;
+            const b = new Date(String(e.fecha_evento || '').replace(' ', 'T'));
+            const segundos = a && !Number.isNaN(a.getTime()) && !Number.isNaN(b.getTime())
+                ? Math.max(0, Math.round((b - a) / 1000)) : null;
+            const dur = duracionEventoMosi(segundos);
+            return { clase, nivel:e.nivel,
+                html:`<div class="evento ${escapeHtml(e.nivel)}"><strong>Fin de teleconsulta</strong><small>${escapeHtml(fechaEventoMosi(e.fecha_evento))}${dur ? ' · Duración ' + escapeHtml(dur) : ''}</small></div>` };
+        }
+
+        return { clase, nivel:e.nivel,
+            html:`<div class="evento ${escapeHtml(e.nivel)}"><strong>${escapeHtml(e.codigo) || escapeHtml(e.nivel)}</strong> · ${escapeHtml(e.mensaje)}<small>${escapeHtml(fechaEventoMosi(e.fecha_evento))}</small></div>` };
     });
-    const adicionales = otros.slice(0,10).map(e => `<div class="evento ${escapeHtml(e.nivel)}"><strong>${escapeHtml(e.codigo)||escapeHtml(e.nivel)}</strong> · ${escapeHtml(e.mensaje)}<small>${escapeHtml(fechaEventoMosi(e.fecha_evento))}</small></div>`);
-    return [...consultas, ...adicionales].join('') || '<div class="serie">Sin eventos recientes.</div>';
+
+    const cuenta = id => id === 'todos' ? filas.length : filas.filter(f => f.clase === id).length;
+    if (!EVENTO_FILTROS.some(f => f.id === fichaEventoFiltro)) fichaEventoFiltro = 'todos';
+
+    const pastillas = EVENTO_FILTROS.map(f =>
+        `<button type="button" data-evfiltro="${f.id}" class="${f.id === fichaEventoFiltro ? 'activa' : ''}">${escapeHtml(f.titulo)}<span class="n">${cuenta(f.id)}</span></button>`
+    ).join('');
+
+    const visibles = fichaEventoFiltro === 'todos' ? filas : filas.filter(f => f.clase === fichaEventoFiltro);
+    const cuerpo = visibles.length
+        ? visibles.map(f => f.html).join('')
+        : '<div class="serie">No hay eventos de este tipo en los últimos 40 registros.</div>';
+
+    return `<div class="ev-filtros">${pastillas}</div>${cuerpo}`;
 }
+
 // Carpeta abierta de la ficha. Se reinicia en cada apertura: al abrir otra MOSI
 // interesa su identificacion, no la pestania donde quedo la anterior.
 let fichaCarpeta = 'general';
@@ -800,6 +1033,154 @@ async function diagPedir(serie) {
             diagPintar(diagAviso(e.message || 'Se perdió la consulta del diagnóstico.', 'malo'));
         }
     }, 2000);
+}
+
+// ─── Encargos a la cabina ────────────────────────────────────────────────────
+//
+// Mismo trato que el diagnostico de red, porque es el mismo problema: la MOSI
+// esta detras del NAT de la clinica y nadie la puede llamar. Se deja el encargo
+// escrito, ella lo recoge en su siguiente sondeo -- hasta 30 segundos -- y aqui
+// se pregunta cada 2 s hasta que conteste o caduque.
+
+let tareaTimer = null, tareaNonce = null;
+
+function tareaDetener() {
+    if (tareaTimer !== null) { clearInterval(tareaTimer); tareaTimer = null; }
+    tareaNonce = null;
+}
+
+function tareaPintar(salidaId, html) {
+    const salida = document.getElementById(salidaId);
+    if (salida) { salida.innerHTML = html; window.mlRenderIcons?.(); }
+}
+
+/**
+ * Encarga algo y espera la respuesta.
+ *
+ * @param pintar  como mostrar los datos que devuelva la cabina
+ * @param cuerpo  lo que viaja de ida (la cuenta de correo, por ejemplo)
+ */
+async function tareaPedir(serie, tipo, { salidaId, botonId, esperando, pintar, cuerpo = {} }) {
+    tareaDetener();
+    const boton = document.getElementById(botonId);
+    if (boton) boton.disabled = true;
+    tareaPintar(salidaId, diagEsperando('Enviando el encargo…'));
+
+    try {
+        const r = await fetch('api/mosi_tarea_solicitar.php', {
+            method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ numero_serie: serie, tipo, ...cuerpo }),
+        });
+        const j = await r.json();
+        if (!j.ok) throw new Error(j.error || 'No se pudo encargar.');
+        tareaNonce = j.data.nonce;
+    } catch (e) {
+        if (boton) boton.disabled = false;
+        tareaPintar(salidaId, diagAviso(e.message || 'No se pudo encargar.', 'malo'));
+        return;
+    }
+
+    tareaPintar(salidaId, diagEsperando('Esperando a que la cabina pregunte…', 'La MOSI consulta cada 30 segundos.'));
+
+    const nonceDeEstaVuelta = tareaNonce;
+    tareaTimer = setInterval(async () => {
+        // Si entretanto se cerro la ficha o se encargo otra cosa, esta vuelta ya
+        // no le interesa a nadie.
+        if (tareaNonce !== nonceDeEstaVuelta) return;
+        if (!document.getElementById(salidaId)) { tareaDetener(); return; }
+        try {
+            const r = await fetch(`api/mosi_tarea_estado.php?numero_serie=${encodeURIComponent(serie)}`
+                + `&tipo=${encodeURIComponent(tipo)}&nonce=${encodeURIComponent(nonceDeEstaVuelta)}`);
+            const j = await r.json();
+            if (!j.ok) throw new Error(j.error || 'No se pudo consultar el encargo.');
+            const d = j.data;
+
+            if (d.estado === 'pendiente') {
+                tareaPintar(salidaId, diagEsperando('Esperando a que la cabina pregunte…', 'La MOSI consulta cada 30 segundos.'));
+                return;
+            }
+            if (d.estado === 'tomada') {
+                tareaPintar(salidaId, diagEsperando(esperando || 'La cabina está trabajando…'));
+                return;
+            }
+
+            tareaDetener();
+            if (boton) boton.disabled = false;
+            if (d.estado === 'lista' && d.datos) {
+                tareaPintar(salidaId, pintar(d.datos));
+            } else if (d.estado === 'error') {
+                tareaPintar(salidaId, diagAviso(d.error || 'La cabina no pudo.', 'malo'));
+            } else {
+                tareaPintar(salidaId, diagAviso('La cabina no respondió. Puede estar apagada, sin internet, o con una versión de la app que todavía no sabe atender esta petición.', 'tibio'));
+            }
+        } catch (e) {
+            tareaDetener();
+            if (boton) boton.disabled = false;
+            tareaPintar(salidaId, diagAviso(e.message || 'Se perdió la consulta del encargo.', 'malo'));
+        }
+    }, 2000);
+}
+
+/** Por donde apareció VideoLoop, dicho para quien lo lee, no para quien lo programó. */
+const VIA_RESCATE = {
+    guardada: 'seguía en la dirección que la cabina tenía guardada',
+    sugerida: 'apareció en la dirección que este panel conocía',
+    difusion: 'se encontró buscándolo en la red local',
+};
+
+function vlRescatePedir(serie) {
+    tareaPedir(serie, 'videoloop_rescate', {
+        salidaId: 'vl-rescate-salida',
+        botonId: 'vl-recuperar',
+        esperando: 'La cabina está buscando su VideoLoop…',
+        pintar: d => {
+            if (!d.encontrado) {
+                return diagAviso(d.detalle || 'La cabina no encontró su VideoLoop.', 'tibio');
+            }
+            const donde = `${escapeHtml(d.host)}${d.puerto ? ':' + escapeHtml(d.puerto) : ''}`;
+            const via = VIA_RESCATE[String(d.via || '')] || 'quedó enlazado';
+            return diagAviso(`VideoLoop enlazado en ${donde} — ${via}.`, 'bien');
+        },
+    });
+}
+
+function correoComprobar(serie) {
+    tareaPedir(serie, 'correo_estado', {
+        salidaId: 'correo-salida',
+        botonId: 'correo-comprobar',
+        esperando: 'Preguntando a la cabina…',
+        pintar: correoPintarEstado,
+    });
+}
+
+function correoEnviar(serie) {
+    const usuario = (document.getElementById('correo-usuario')?.value || '').trim();
+    const password = document.getElementById('correo-password')?.value || '';
+    if (!usuario || !password) {
+        tareaPintar('correo-salida', diagAviso('Hacen falta el correo y su contraseña.', 'tibio'));
+        return;
+    }
+    tareaPedir(serie, 'correo_configurar', {
+        salidaId: 'correo-salida',
+        botonId: 'correo-enviar',
+        esperando: 'La cabina está guardando la cuenta…',
+        cuerpo: { usuario, password },
+        pintar: d => {
+            // La contrasena no se queda en pantalla despues de viajar.
+            const campo = document.getElementById('correo-password');
+            if (campo) campo.value = '';
+            return correoPintarEstado(d);
+        },
+    });
+}
+
+function correoPintarEstado(d) {
+    const cuenta = d.usuario ? ` · ${escapeHtml(d.usuario)}` : '';
+    const servidor = d.servidor ? `<small>Servidor: ${escapeHtml(d.servidor)}</small>` : '';
+    const estado = d.configurado
+        ? `<span class="encargo-estado si">Correo configurado${cuenta}</span>`
+        : `<span class="encargo-estado no">Sin configurar${cuenta}</span>`;
+    return `<div class="diag-aviso ${d.configurado ? 'bien' : 'tibio'}">${estado}${servidor}</div>`;
 }
 
 // ─── Logotipos del cliente ───────────────────────────────────────────────────
@@ -1084,6 +1465,46 @@ let vlMosi = null;
 let vlTimer = null;    // el reloj que descuenta la ventana
 let vlSondeo = null;   // el que pregunta al servidor
 const VL_SONDEO_MS = 5000;
+
+/**
+ * Recuperar el enlace con VideoLoop sin ir a la clinica.
+ *
+ * La cabina guarda la clave de su VideoLoop, asi que puede volver a
+ * encontrarlo sola: prueba la direccion que tiene, luego la que este panel
+ * sabe -- la que el propio VideoLoop reporto -- y por ultimo lo busca por
+ * difusion en la red local. Lo unico que no arregla es que la clave ya no
+ * coincida; entonces no contesta nadie y hay que volver a enlazarlo.
+ */
+function cajaRescateVideoLoop(m) {
+    return `<div class="diag" data-serie="${escapeHtml(m.numero_serie)}">
+        <button type="button" class="btn" id="vl-recuperar"><i data-lucide="radar"></i> Recuperar enlace</button>
+        <div class="encargo-nota">La cabina prueba la dirección que tiene guardada, la que este panel conoce y, si hace falta, busca en la red local.</div>
+        <div id="vl-rescate-salida"></div>
+      </div>`;
+}
+
+/**
+ * La cuenta de correo con la que la cabina manda los informes.
+ *
+ * El panel no sabe si esta puesta: hay que preguntarselo a la cabina, porque
+ * es ella quien la guarda. Y la contrasena viaja de aqui hasta alli sin
+ * quedarse por el camino -- el servidor la borra en cuanto la cabina la
+ * recoge, y no vuelve nunca a esta pantalla.
+ */
+function cajaCorreo(m) {
+    return `<div class="diag" data-serie="${escapeHtml(m.numero_serie)}">
+        <button type="button" class="btn" id="correo-comprobar"><i data-lucide="mail-search"></i> Comprobar configuración</button>
+        <div id="correo-salida"></div>
+        <div class="encargo" style="margin-top:14px">
+            <label class="campo-enc"><span>Correo</span>
+                <input type="email" id="correo-usuario" autocomplete="off" placeholder="cuenta@dominio.com" maxlength="160"></label>
+            <label class="campo-enc"><span>Contraseña</span>
+                <input type="password" id="correo-password" autocomplete="new-password" placeholder="Contraseña de la cuenta" maxlength="200"></label>
+            <button type="button" class="btn" id="correo-enviar"><i data-lucide="send"></i> Enviar a la cabina</button>
+        </div>
+        <div class="encargo-nota">Se guardan solo en la cabina, cifrados. Este panel no los almacena ni vuelve a mostrarlos.</div>
+      </div>`;
+}
 
 function cajaVideoLoop(m) {
     return `<div class="diag videoloop" data-id="${escapeHtml(String(m.id_mosi))}">
@@ -1726,7 +2147,7 @@ function renderDetalle(m) {
                 ['Pendientes', String(m.pendientes_sincronizacion || 0)],
                 ['Errores recientes', String(m.errores_recientes || 0)],
                 ['Última medición', m.ultima_medicion || 'Sin reporte'],
-            ]) },
+            ]) + bloque('Correo de la cabina', cajaCorreo(m)) },
         { id: 'perifericos', titulo: 'Periféricos', cuerpo:
             campos([
                 ['Pantalla VideoLoop', m.videoloop_host ? `${m.videoloop_host}:${m.videoloop_port || 8080}` : 'No configurada'],
@@ -1734,6 +2155,7 @@ function renderDetalle(m) {
                 ['Correo VideoLoop', m.videoloop_email || 'No indicado'],
                 ['Impresora IPP', m.impresora_ip ? `${m.impresora_ip}:${m.impresora_puerto || 631}` : 'No configurada'],
             ]) + bloque('VideoLoop de esta cabina', cajaVideoLoop(m))
+              + bloque('Enlace con VideoLoop', cajaRescateVideoLoop(m))
               + bloque('Sensores reportados', sensores) },
         { id: 'telemetria', titulo: 'Telemetría', cuerpo: historial,
             n: m.historial_telemetria?.length || 0 },
@@ -1761,6 +2183,9 @@ function renderDetalle(m) {
     diagDetener();
     const botonDiag = $('detalle').querySelector('#diag-pedir');
     if (botonDiag) botonDiag.addEventListener('click', () => diagPedir(m.numero_serie));
+
+    // El encargo de la ficha anterior ya no le interesa a nadie.
+    tareaDetener();
 
     // Reactivacion: igual que el diagnostico, cada ficha empieza limpia. Un
     // listener delegado porque el apartado se repinta entero cada segundo
@@ -1845,6 +2270,20 @@ function renderDetalle(m) {
         logosCargar(Number(m.id_mosi) || 0);
     }
 
+    // Filtro de la carpeta Eventos. El listener va en la seccion y no en cada
+    // pastilla: al cambiar de filtro se repinta el contenido de la seccion, asi
+    // que los botones de dentro se van y el de la seccion sobrevive.
+    const seccionEventos = $('detalle').querySelector('[data-panel="eventos"]');
+    if (seccionEventos) {
+        seccionEventos.addEventListener('click', e => {
+            const boton = e.target.closest('[data-evfiltro]');
+            if (!boton) return;
+            fichaEventoFiltro = boton.dataset.evfiltro;
+            seccionEventos.innerHTML = renderEventosMosi(seleccionada?.eventos);
+            window.mlRenderIcons?.();
+        });
+    }
+
     const panel = $('detalle').querySelector('.ficha-panel');
     $('detalle').querySelectorAll('.carpetas button').forEach(boton => {
         boton.addEventListener('click', () => {
@@ -1867,9 +2306,9 @@ function renderDetalle(m) {
 }
 
 function abrir(id){$(id).classList.add('abierto');}
-function cerrar(el){el.closest('.overlay').classList.remove('abierto');diagDetener();reactDetener();vlDetener();}
+function cerrar(el){el.closest('.overlay').classList.remove('abierto');diagDetener();reactDetener();vlDetener();tareaDetener();}
 document.querySelectorAll('[data-cerrar]').forEach(b=>b.onclick=()=>cerrar(b));
-document.querySelectorAll('.overlay').forEach(o=>o.onclick=e=>{if(e.target===o){o.classList.remove('abierto');diagDetener();}});
+document.querySelectorAll('.overlay').forEach(o=>o.onclick=e=>{if(e.target===o){o.classList.remove('abierto');diagDetener();tareaDetener();}});
 
 function abrirFormulario(m=null) {
     $('form-mosi').reset(); $('m-id').value=m?.id_mosi||''; $('form-titulo').textContent=m?'Editar MOSI':'Dar de alta MOSI'; $('m-mensaje').textContent='';
@@ -1894,6 +2333,33 @@ $('form-mosi').addEventListener('submit',async e=>{e.preventDefault();$('m-mensa
 $('form-grupo').addEventListener('submit',async e=>{e.preventDefault();$('g-mensaje').textContent='Guardando…';try{const r=await fetch('api/mosi_guardar.php',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({tipo:'grupo',clave:valor('g-clave'),nombre:valor('g-nombre'),responsable:valor('g-responsable'),descripcion:valor('g-descripcion')})});const j=await r.json();if(!j.ok)throw new Error(j.error);$('modal-grupo').classList.remove('abierto');await cargar();}catch(err){$('g-mensaje').textContent=err.message||'No se pudo guardar.';}});
 $('buscar').addEventListener('input',()=>{clearTimeout(debounce);debounce=setTimeout(()=>{pagina=1;cargar();},300);});
 $('f-grupo').addEventListener('change',()=>{pagina=1;cargar();}); $('f-conexion').addEventListener('change',()=>{pagina=1;cargar();});
+
+// Pastillas del directorio. Encender una apaga las demas: es un unico filtro con
+// cuatro posiciones, no cuatro interruptores. Y vuelve a la pagina 1, porque la
+// pagina 7 de "todas" casi nunca existe dentro de "sin conexion".
+const ETIQUETA_SEMAFORO = { verde:'En línea', pendiente:'Pendiente', rojo:'Sin conexión' };
+// Encargos a la cabina. Un unico listener delegado en #detalle, puesto una sola
+// vez: ese nodo no se recrea -- solo cambia su contenido --, asi que engancharlo
+// dentro de renderDetalle sumaria uno por repintado y el boton acabaria pidiendo
+// cuatro rescates de un clic. La cabina sale de `seleccionada`, que es la ficha
+// que se esta viendo ahora.
+$('detalle').addEventListener('click', e => {
+    const serie = seleccionada?.numero_serie;
+    if (!serie) return;
+    if (e.target.closest('#vl-recuperar')) { vlRescatePedir(serie); return; }
+    if (e.target.closest('#correo-comprobar')) { correoComprobar(serie); return; }
+    if (e.target.closest('#correo-enviar')) { correoEnviar(serie); return; }
+});
+
+$('filtros-sem').addEventListener('click', e => {
+    const boton = e.target.closest('[data-sem]');
+    if (!boton || boton.getAttribute('aria-pressed') === 'true') return;
+    filtroSemaforo = boton.dataset.sem;
+    $('filtros-sem').querySelectorAll('[data-sem]').forEach(b =>
+        b.setAttribute('aria-pressed', String(b === boton)));
+    pagina = 1;
+    cargar();
+});
 $('anterior').onclick=()=>{pagina--;cargar();}; $('siguiente').onclick=()=>{pagina++;cargar();};
 cargar(); setInterval(()=>{if(!document.hidden&&!document.querySelector('.overlay.abierto'))cargar();},60000);
 </script>

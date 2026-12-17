@@ -26,6 +26,7 @@ use App\Telemedicina\DiagnosticoRed;
 use App\Telemedicina\LogosCliente;
 use App\Telemedicina\MosiApi;
 use App\Telemedicina\VideoLoop;
+use App\Telemedicina\TareaCabina;
 
 header('Content-Type: application/json; charset=utf-8');
 header('Cache-Control: no-store');
@@ -51,7 +52,7 @@ $serie = DiagnosticoRed::serieValida($body['numero_serie'] ?? null);
  *    reinstala la app o se cambia el equipo, el siguiente sondeo lo corrige
  *    solo.
  */
-$sinOrden = ['ok' => true, 'data' => ['orden' => null, 'logo_inicio' => null, 'videoloop_clave' => null, 'videoloop_tarea' => null]];
+$sinOrden = ['ok' => true, 'data' => ['orden' => null, 'logo_inicio' => null, 'videoloop_clave' => null, 'videoloop_tarea' => null, 'tarea' => null]];
 
 if ($serie === null) {
     echo json_encode($sinOrden, JSON_UNESCAPED_UNICODE);
@@ -145,13 +146,36 @@ try {
         // Otro extra del sondeo: que tropiece no deja a la cabina sin ordenes.
     }
 
+    /**
+     * Encargos del panel que se miran al momento: volver a buscar su VideoLoop,
+     * decir si tiene configurado el correo, recibir una cuenta nueva.
+     *
+     * Carril propio, por lo mismo que 'videoloop_tarea': 'orden' se consume al
+     * entregarse, asi que si compartieran sitio, pedir un diagnostico
+     * cancelaria un rescate a medias.
+     */
+    $tarea = null;
+    try {
+        $encargo = TareaCabina::tomar($serie);
+        if ($encargo !== null) {
+            $tarea = [
+                'tipo' => (string) $encargo['tipo'],
+                'nonce' => (string) $encargo['nonce'],
+                'vence_en_segundos' => TareaCabina::ESPERA_RESPUESTA_SEGUNDOS,
+                'datos' => is_array($encargo['datos_ida'] ?? null) ? $encargo['datos_ida'] : [],
+            ];
+        }
+    } catch (Throwable $e) {
+        // Un extra mas del sondeo: que tropiece no deja a la cabina sin ordenes.
+    }
+
     $orden = DiagnosticoRed::tomar($serie);
     if ($orden === null) {
-        echo json_encode(['ok' => true, 'data' => ['orden' => null, 'logo_inicio' => $logoInicio, 'videoloop_clave' => $videoloopClave, 'videoloop_tarea' => $videoloopTarea]], JSON_UNESCAPED_UNICODE);
+        echo json_encode(['ok' => true, 'data' => ['orden' => null, 'logo_inicio' => $logoInicio, 'videoloop_clave' => $videoloopClave, 'videoloop_tarea' => $videoloopTarea, 'tarea' => $tarea]], JSON_UNESCAPED_UNICODE);
         exit;
     }
 
-    echo json_encode(['ok' => true, 'data' => ['logo_inicio' => $logoInicio, 'videoloop_clave' => $videoloopClave, 'videoloop_tarea' => $videoloopTarea, 'orden' => [
+    echo json_encode(['ok' => true, 'data' => ['logo_inicio' => $logoInicio, 'videoloop_clave' => $videoloopClave, 'videoloop_tarea' => $videoloopTarea, 'tarea' => $tarea, 'orden' => [
         'tipo' => 'diagnostico_red',
         'nonce' => (string) $orden['nonce'],
         'solicitado_en' => (int) $orden['solicitado_en'],

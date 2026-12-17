@@ -64,7 +64,7 @@ El `numero_serie` del cuerpo debe coincidir con la cabina asociada al token.
 
 `POST /api/mosi_telemedicina_evento.php` registra el ciclo técnico de la consulta
 con el mismo token individual. Los eventos permitidos son `inicio`, `fin`,
-`cancelacion` y `error`.
+`cancelacion`, `error` e `intermitencia`.
 
 ```json
 {
@@ -80,6 +80,35 @@ con el mismo token individual. Los eventos permitidos son `inicio`, `fin`,
 `request_id` evita duplicados. `sesion_id` permite relacionar inicio y fin sin
 usar identificadores de pacientes. No enviar `id_usuario_web`, nombres ni datos
 clinicos en este endpoint.
+
+### Intermitencia del servicio de internet
+
+El evento `intermitencia` no pertenece a una consulta: lo manda la cabina cuando
+recupera la conexión a internet, para dejar constancia del corte. Como durante el
+corte no hay red para avisar, la app anota la hora de la caída en disco y envía el
+evento al volver, ya con las dos horas. Si la cabina se reinicia durante el corte,
+el evento sale en el siguiente arranque. Los cortes de menos de 20 segundos no se
+reportan: cambiar de Wi-Fi a ethernet produce huecos que no son caídas de servicio.
+
+```json
+{
+  "request_id": "uuid-unico",
+  "numero_serie": "MOSI-001",
+  "sesion_id": "red-1766000000000",
+  "evento": "intermitencia",
+  "inicio_offline": "2026-12-16T10:05:00-06:00",
+  "fin_offline": "2026-12-16T10:40:00-06:00",
+  "duracion_segundos": 2100,
+  "version_code": 42,
+  "version_name": "2.6.0"
+}
+```
+
+`sesion_id` es el identificador del incidente (`red-<milisegundos del inicio>`), no
+una sesión de telemedicina: así un reintento tardío nunca se confunde con un corte
+nuevo. El servidor lo guarda con nivel `warning` y código `RED_INTERMITENCIA`, y la
+ficha del módulo lo muestra en la carpeta **Eventos** bajo el filtro *Intermitencia
+en servicio*.
 
 ## Actualizaciones MOSI
 
