@@ -11,6 +11,9 @@ use App\Telemedicina\LegacyConnection;
 use App\Telemedicina\Schema;
 Auth::requireLogin();
 header('Content-Type: application/json; charset=utf-8');
+// Llamadas y operacion de las cabinas, con datos de pacientes detras: fuera de
+// cualquier cache intermedia.
+header('Cache-Control: no-store');
 
 /** @return string|null */
 function tablaLegacy(PDO $pdo, string $nombre): ?string
