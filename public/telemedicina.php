@@ -564,18 +564,16 @@ $esAdmin = Auth::isAdmin() && !Auth::isUsuarioMaquinasDashboard();
         .nodo.sem-rojo  { --onda:var(--critico); }
 
         .nodo-cabeza { display:flex; align-items:center; gap:7px; }
-        .nodo-icono { width:30px; height:30px; display:grid; place-items:center; border-radius:9px; background:var(--petroleo-wash); color:var(--petroleo); flex:none; }
-        .nodo-icono i, .nodo-icono svg { width:15px; height:15px; }
+        /* El corazon es ahora lo unico que dice el estado sin depender del
+           latido -- se quito el punto de la esquina --, asi que lleva ademas un
+           aro de su color para que se lea tambien en una captura o con el
+           movimiento desactivado. */
+        .nodo-icono { width:32px; height:32px; display:grid; place-items:center; border-radius:10px;
+                      background:var(--petroleo-wash); color:var(--petroleo); flex:none;
+                      box-shadow:inset 0 0 0 1.5px var(--onda); }
+        .nodo-icono i, .nodo-icono svg { width:16px; height:16px; }
         .nodo.sem-ambar .nodo-icono { background:var(--ambar-wash); color:var(--ambar); }
         .nodo.sem-rojo  .nodo-icono { background:var(--critico-wash); color:var(--critico); }
-        /* El punto repite el estado sin depender del latido: quien tenga el
-           movimiento desactivado, o mire una captura, lo lee igual. */
-        .nodo-punto { width:9px; height:9px; border-radius:50%; background:var(--onda); flex:none; box-shadow:0 0 0 2px var(--bg-elevada-2); }
-        /* El halo del punto es un adorno: donde no haya color-mix se queda el
-           punto a secas, que es lo que de verdad informa. */
-        @supports (color: color-mix(in srgb, red 50%, transparent)) {
-            .nodo-punto { box-shadow:0 0 0 3px color-mix(in srgb, var(--onda) 18%, transparent); }
-        }
         .nodo h3 { margin:8px 0 0; font:700 12.5px 'Space Grotesk',sans-serif; line-height:1.24; color:var(--texto);
                    display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; }
         .nodo-serie { color:var(--texto-tenue); font-size:10px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
@@ -583,12 +581,14 @@ $esAdmin = Auth::isAdmin() && !Auth::isUsuarioMaquinasDashboard();
                     padding-top:8px; border-top:1px solid var(--linea-suave); color:var(--texto-tenue); font-size:9.5px; }
         .nodo-pie b { color:var(--texto-suave); font-weight:700; }
         .nodo-ver { color:var(--texto-suave); font-size:9.5px; white-space:nowrap; }
+        /* En la esquina solo quedan los errores recientes. Los pendientes de
+           sincronizar se quitaron: estaban casi siempre, y un numero que se ve
+           siempre deja de leerse. Siguen en la ficha. */
         .nodo-alertas { position:absolute; top:-6px; right:-6px; display:flex; gap:4px; }
         .nodo-alertas span {
             min-width:19px; height:19px; padding:0 5px; display:grid; place-items:center; border-radius:999px;
             font:800 9.5px 'Space Grotesk',sans-serif; border:2px solid var(--bg);
         }
-        .nodo-alertas .sync { background:var(--ambar-wash); color:var(--ambar); }
         .nodo-alertas .err  { background:var(--critico-wash); color:var(--critico); }
 
         /* Actividad del dia. Van las tres siempre, aunque esten a cero, para que
@@ -949,22 +949,24 @@ function fechaCortaMosi(valor) {
 function nodo(m, indice = 0) {
     const sem = semaforoMosi(m);
     const retraso = ((indice % 7) * 0.22).toFixed(2);
-    const pendientes = Number(m.pendientes_sincronizacion) || 0;
     const errores = Number(m.errores_recientes) || 0;
     const version = m.version_software || (m.version_code ? 'v' + m.version_code : 'Sin reporte');
-    const alertas = (pendientes > 0 || errores > 0)
-        ? `<div class="nodo-alertas">${pendientes > 0 ? `<span class="sync" title="${pendientes} por sincronizar">${pendientes > 99 ? '99+' : pendientes}</span>` : ''}${errores > 0 ? `<span class="err" title="${errores} error${errores === 1 ? '' : 'es'} reciente${errores === 1 ? '' : 's'}">${errores > 99 ? '99+' : errores}</span>` : ''}</div>`
+    // En la esquina solo los errores recientes. Los pendientes de sincronizar
+    // estaban casi siempre, y un numero que se ve siempre deja de leerse; se
+    // consultan en la ficha.
+    const alertas = errores > 0
+        ? `<div class="nodo-alertas"><span class="err" title="${errores} error${errores === 1 ? '' : 'es'} reciente${errores === 1 ? '' : 's'}">${errores > 99 ? '99+' : errores}</span></div>`
         : '';
     // Actividad de hoy. El servidor cuenta desde la medianoche, asi que estos tres
     // vuelven a cero solos al cambiar el dia. Cada esfera abre su listado dentro
     // del propio nodo.
-    const telemetria = Number(m.telemetria_hoy) || 0;
+    const eventos = Number(m.eventos_hoy) || 0;
     const consultas = Number(m.teleconsultas_hoy) || 0;
     const cortes = Number(m.intermitencias_hoy) || 0;
     const esfera = (clase, tipo, n, que) =>
         `<button type="button" class="cont ${clase}${n === 0 ? ' cero' : ''}" data-actividad="${tipo}" data-titulo="${escapeHtml(que)}" title="${n} ${escapeHtml(que)} hoy. Pulsa para ver el detalle." aria-label="${n} ${escapeHtml(que)} hoy">${n > 99 ? '99+' : n}</button>`;
     const contadores = `<div class="nodo-conts">
-        ${esfera('tel', 'telemetria', telemetria, telemetria === 1 ? 'reporte de telemetría' : 'reportes de telemetría')}
+        ${esfera('tel', 'eventos', eventos, eventos === 1 ? 'evento' : 'eventos')}
         ${esfera('con', 'consultas', consultas, consultas === 1 ? 'teleconsulta' : 'teleconsultas')}
         ${esfera('int', 'cortes', cortes, cortes === 1 ? 'corte de conexión' : 'cortes de conexión')}
     </div>`;
@@ -991,9 +993,8 @@ function nodo(m, indice = 0) {
     return `<article class="nodo sem-${sem}" data-id="${m.id_mosi}" style="--onda-retraso:${retraso}s" tabindex="0" role="button" aria-label="Ver ${escapeHtml(m.nombre)}, ${comoEsta}">
         ${alertas}
         <div class="nodo-cabeza">
-            <div class="nodo-icono"><i data-lucide="heart-pulse"></i></div>
+            <div class="nodo-icono" title="${escapeHtml(comoEsta)}"><i data-lucide="heart-pulse"></i></div>
             <button type="button" class="nodo-info-btn" aria-expanded="false" title="Datos generales" aria-label="Datos generales de ${escapeHtml(m.nombre)}"><i data-lucide="list"></i></button>
-            <span class="nodo-punto" title="${escapeHtml(comoEsta)}"></span>
         </div>
         <h3>${escapeHtml(m.nombre)}</h3>
         <div class="nodo-serie mono">${escapeHtml(m.numero_serie)}</div>
@@ -1013,8 +1014,8 @@ function filasActividadNodo(tipo, filas, tope) {
     if (!filas.length) return '<div class="nodo-vacio">Nada de esto hoy todavía.</div>';
     const html = filas.map(f => {
         const hora = horaCortaMosi(f.cuando);
-        if (tipo === 'telemetria') {
-            return `<div class="nodo-fila"><b>${escapeHtml(hora)}</b><span>${escapeHtml(f.tipo_conexion || 'sin red')}${Number(f.internet_disponible) ? '' : ' · sin internet'}</span></div>`;
+        if (tipo === 'eventos') {
+            return `<div class="nodo-fila"><b>${escapeHtml(hora)}</b><span title="${escapeHtml(f.mensaje || '')}">${escapeHtml(nombreEventoMosi(f.codigo))}</span></div>`;
         }
         if (tipo === 'consultas') {
             return `<div class="nodo-fila"><b>${escapeHtml(hora)}</b><span>${f.sesion_id ? escapeHtml(String(f.sesion_id).slice(0, 14)) : 'sesión sin id'}</span></div>`;
@@ -1028,6 +1029,28 @@ function filasActividadNodo(tipo, filas, tope) {
     // El endpoint corta en 60 filas. Decirlo cuesta una linea y evita que alguien
     // de por hecho que ahi esta todo el dia.
     return html + (filas.length >= tope ? `<div class="nodo-vacio">Solo las ${tope} más recientes.</div>` : '');
+}
+
+/**
+ * Nombre corto de un evento para el listado del nodo. Los codigos crudos
+ * (TELEMEDICINA_INICIO, VIDEOLOOP_ENLACE_ABIERTO...) no caben ni se leen en una
+ * columna de 90 px; lo que no este aqui se muestra en minusculas y sin guiones
+ * bajos, que ya es mas legible que el codigo.
+ */
+function nombreEventoMosi(codigo) {
+    const c = String(codigo || '').toUpperCase();
+    const nombres = {
+        TELEMEDICINA_INICIO: 'Inicio de consulta',
+        TELEMEDICINA_FIN: 'Fin de consulta',
+        TELEMEDICINA_CANCELADA: 'Consulta cancelada',
+        TELEMEDICINA_ERROR: 'Error de consulta',
+        RED_INTERMITENCIA: 'Corte de conexión',
+        REACTIVACION_AUTORIZADA: 'Reactivación autorizada',
+        REACTIVACION_ENTREGADA: 'Reactivación entregada',
+        VIDEOLOOP_RESCATE: 'Rescate de VideoLoop',
+    };
+    if (nombres[c]) return nombres[c];
+    return c ? c.toLowerCase().replace(/_/g, ' ') : 'evento';
 }
 
 /** Solo la hora: dentro del nodo el dia se da por supuesto, es el de hoy. */
