@@ -533,15 +533,16 @@ $esAdmin = Auth::isAdmin() && !Auth::isUsuarioMaquinasDashboard();
         .vista-switch button[aria-pressed="true"] { background:var(--bg-elevada); color:var(--petroleo); box-shadow:0 1px 3px rgba(2,12,18,.12); }
         .vista-switch button:focus-visible { outline:2px solid var(--petroleo); outline-offset:2px; }
 
-        /* Cuatro por fila. Va con una clase de mas que la regla de la lista, asi
-           que gana sin necesidad de !important. */
+        /* Ocho por fila. Va con una clase de mas que la regla de la lista, asi
+           que gana sin necesidad de !important. A 1360 px de contenido cada nodo
+           queda en ~160 px: de ahi salen los tamanos de letra de aqui abajo. */
         .telemedicina-page .grid-mosi.vista-nodos {
-            display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:14px;
+            display:grid; grid-template-columns:repeat(8,minmax(0,1fr)); gap:10px;
         }
 
         .nodo {
-            position:relative; display:flex; flex-direction:column; gap:3px;
-            aspect-ratio:1/1; padding:15px 15px 13px; border:1px solid var(--linea); border-radius:14px;
+            position:relative; display:flex; flex-direction:column; gap:2px;
+            aspect-ratio:1/1; padding:11px 11px 10px; border:1px solid var(--linea); border-radius:12px;
             background:var(--bg-elevada); color:inherit; cursor:pointer; overflow:visible;
             transition:border-color .18s ease, transform .18s ease, box-shadow .18s ease;
         }
@@ -550,33 +551,78 @@ $esAdmin = Auth::isAdmin() && !Auth::isUsuarioMaquinasDashboard();
         .nodo.sem-ambar { --onda:var(--ambar); }
         .nodo.sem-rojo  { --onda:var(--critico); }
 
-        .nodo-cabeza { display:flex; align-items:center; justify-content:space-between; gap:8px; }
-        .nodo-icono { width:34px; height:34px; display:grid; place-items:center; border-radius:10px; background:var(--petroleo-wash); color:var(--petroleo); flex:none; }
-        .nodo-icono i, .nodo-icono svg { width:16px; height:16px; }
+        .nodo-cabeza { display:flex; align-items:center; gap:6px; }
+        .nodo-icono { width:26px; height:26px; display:grid; place-items:center; border-radius:8px; background:var(--petroleo-wash); color:var(--petroleo); flex:none; }
+        .nodo-icono i, .nodo-icono svg { width:13px; height:13px; }
         .nodo.sem-ambar .nodo-icono { background:var(--ambar-wash); color:var(--ambar); }
         .nodo.sem-rojo  .nodo-icono { background:var(--critico-wash); color:var(--critico); }
         /* El punto repite el estado sin depender del latido: quien tenga el
            movimiento desactivado, o mire una captura, lo lee igual. */
-        .nodo-punto { width:9px; height:9px; border-radius:50%; background:var(--onda); flex:none; box-shadow:0 0 0 2px var(--bg-elevada-2); }
+        .nodo-punto { width:8px; height:8px; border-radius:50%; background:var(--onda); flex:none; box-shadow:0 0 0 2px var(--bg-elevada-2); }
         /* El halo del punto es un adorno: donde no haya color-mix se queda el
            punto a secas, que es lo que de verdad informa. */
         @supports (color: color-mix(in srgb, red 50%, transparent)) {
             .nodo-punto { box-shadow:0 0 0 3px color-mix(in srgb, var(--onda) 18%, transparent); }
         }
-        .nodo h3 { margin:9px 0 0; font:700 13px 'Space Grotesk',sans-serif; line-height:1.25; color:var(--texto);
+        .nodo h3 { margin:7px 0 0; font:700 11.5px 'Space Grotesk',sans-serif; line-height:1.22; color:var(--texto);
                    display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; }
-        .nodo-serie { color:var(--texto-tenue); font-size:10.5px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-        .nodo-pie { margin-top:auto; display:flex; align-items:center; justify-content:space-between; gap:8px;
-                    padding-top:10px; border-top:1px solid var(--linea-suave); color:var(--texto-tenue); font-size:10px; }
+        .nodo-serie { color:var(--texto-tenue); font-size:9.5px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+        .nodo-pie { margin-top:auto; display:flex; align-items:center; justify-content:space-between; gap:6px;
+                    padding-top:7px; border-top:1px solid var(--linea-suave); color:var(--texto-tenue); font-size:9px; }
         .nodo-pie b { color:var(--texto-suave); font-weight:700; }
-        .nodo-ver { color:var(--texto-suave); font-size:10px; white-space:nowrap; }
+        .nodo-ver { color:var(--texto-suave); font-size:9px; white-space:nowrap; }
         .nodo-alertas { position:absolute; top:-6px; right:-6px; display:flex; gap:4px; }
         .nodo-alertas span {
-            min-width:19px; height:19px; padding:0 5px; display:grid; place-items:center; border-radius:999px;
-            font:800 9.5px 'Space Grotesk',sans-serif; border:2px solid var(--bg);
+            min-width:18px; height:18px; padding:0 5px; display:grid; place-items:center; border-radius:999px;
+            font:800 9px 'Space Grotesk',sans-serif; border:2px solid var(--bg);
         }
         .nodo-alertas .sync { background:var(--ambar-wash); color:var(--ambar); }
         .nodo-alertas .err  { background:var(--critico-wash); color:var(--critico); }
+
+        /* Actividad del dia. Van los tres siempre, aunque esten a cero, para que
+           la fila ocupe el mismo sitio en todos los nodos y el ojo pueda comparar
+           en vertical. Lo que esta a cero se apaga en gris: sigue ahi, pero deja
+           de competir por la atencion. */
+        .nodo-conts { display:flex; align-items:center; gap:5px; margin-top:6px; }
+        .nodo-conts .cont {
+            min-width:19px; height:19px; padding:0 5px; display:grid; place-items:center;
+            border-radius:999px; font:800 9.5px 'Space Grotesk',sans-serif; letter-spacing:-.2px;
+        }
+        .nodo-conts .tel { background:var(--azul-wash); color:var(--azul); }
+        .nodo-conts .con { background:var(--petroleo-wash); color:var(--petroleo); }
+        .nodo-conts .int { background:var(--critico-wash); color:var(--critico); }
+        .nodo-conts .cero { background:var(--linea-suave); color:var(--texto-tenue); }
+
+        /* El boton de la lista y el panel que destapa. El panel se queda dentro
+           del nodo: no es un modal, asi que se puede abrir en varios a la vez y
+           compararlos sin perder la rejilla de vista. */
+        .nodo-info-btn {
+            width:20px; height:20px; display:grid; place-items:center; flex:none; padding:0; margin-left:auto;
+            border:1px solid var(--linea); border-radius:6px; background:transparent;
+            color:var(--texto-tenue); cursor:pointer; transition:color .15s ease, border-color .15s ease, background .15s ease;
+        }
+        .nodo-info-btn i, .nodo-info-btn svg { width:12px; height:12px; }
+        .nodo-info-btn:hover { color:var(--texto); border-color:var(--texto-tenue); }
+        .nodo-info-btn:focus-visible { outline:2px solid var(--petroleo); outline-offset:1px; }
+        .nodo.info-abierta .nodo-info-btn { background:var(--onda); border-color:var(--onda); color:#fff; }
+        .nodo-info {
+            position:absolute; inset:0; z-index:3; display:flex; flex-direction:column; gap:0;
+            padding:11px; border-radius:inherit; background:var(--bg-elevada);
+            opacity:0; pointer-events:none; transition:opacity .16s ease;
+        }
+        .nodo.info-abierta .nodo-info { opacity:1; pointer-events:auto; }
+        .nodo-info h4 { margin:0 0 7px; font:800 8.5px 'Space Grotesk',sans-serif; letter-spacing:.09em;
+                        text-transform:uppercase; color:var(--texto-tenue); }
+        .nodo-info dl { margin:0; display:flex; flex-direction:column; gap:5px; }
+        .nodo-info div { display:flex; align-items:baseline; justify-content:space-between; gap:6px; }
+        .nodo-info dt { font-size:9px; color:var(--texto-tenue); flex:none; }
+        .nodo-info dd { margin:0; font-size:9.5px; font-weight:700; color:var(--texto); text-align:right;
+                        white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+        .nodo-info .si { color:var(--petroleo); }
+        .nodo-info .no { color:var(--critico); }
+        /* El anillo del latido se mantiene encima del panel: es un borde de 1.5 px,
+           no tapa texto, y asi el nodo sigue diciendo como esta con el panel abierto. */
+        .nodo::after { z-index:4; }
 
         /* El latido. Un anillo que sale del borde del nodo con su color y se
            abre hacia fuera perdiendo fuerza, mas un lavado interno que respira
@@ -610,8 +656,10 @@ $esAdmin = Auth::isAdmin() && !Auth::isUsuarioMaquinasDashboard();
         }
         @media (prefers-reduced-motion: reduce) { .nodo::after, .nodo::before { animation:none; display:none; } }
 
-        @media(max-width:1180px){ .telemedicina-page .grid-mosi.vista-nodos { grid-template-columns:repeat(3,minmax(0,1fr)); } }
-        @media(max-width:760px){ .telemedicina-page .grid-mosi.vista-nodos { grid-template-columns:repeat(2,minmax(0,1fr)); } }
+        @media(max-width:1500px){ .telemedicina-page .grid-mosi.vista-nodos { grid-template-columns:repeat(6,minmax(0,1fr)); } }
+        @media(max-width:1180px){ .telemedicina-page .grid-mosi.vista-nodos { grid-template-columns:repeat(4,minmax(0,1fr)); } }
+        @media(max-width:900px){ .telemedicina-page .grid-mosi.vista-nodos { grid-template-columns:repeat(3,minmax(0,1fr)); } }
+        @media(max-width:660px){ .telemedicina-page .grid-mosi.vista-nodos { grid-template-columns:repeat(2,minmax(0,1fr)); } }
         @media(max-width:420px){ .telemedicina-page .grid-mosi.vista-nodos { grid-template-columns:1fr; } .nodo { aspect-ratio:auto; } }
     </style>
 </head>
@@ -846,10 +894,26 @@ function tarjeta(m, indice = 0) {
     </article>`;
 }
 /**
+ * Fecha corta para el panel de datos del nodo: "17 dic, 14:32". El formato largo
+ * de fechaEventoMosi() no cabe en 140 px.
+ */
+function fechaCortaMosi(valor) {
+    if (!valor) return 'Nunca';
+    const f = new Date(String(valor).replace(' ', 'T'));
+    return Number.isNaN(f.getTime())
+        ? String(valor)
+        : f.toLocaleString('es-MX', { day:'2-digit', month:'short', hour:'2-digit', minute:'2-digit' });
+}
+
+/**
  * El mismo modulo en cuadrado. Se queda con lo que se puede leer sin acercarse:
- * color, nombre, serie, cuanto hace que hablo y que version lleva. Lo que exige
- * leer con detenimiento -- la ubicacion, el grupo, las vendings -- se queda en la
- * vista de lista y en la ficha, que es donde se va a buscar.
+ * color, nombre, serie, la actividad de hoy, cuanto hace que hablo y que version
+ * lleva. Lo que exige leer con detenimiento -- la ubicacion, el grupo, las
+ * vendings -- se queda en la vista de lista y en la ficha.
+ *
+ * El boton de la lista destapa, sin salir del nodo, los cuatro datos generales
+ * que mas se preguntan. Se abre dentro del cuadrado a proposito: asi se pueden
+ * tener varios abiertos y compararlos, que con un modal no se puede.
  *
  * Lo que si sube a la esquina son los numeros de pendientes y errores: en una
  * rejilla densa esos dos son el motivo por el que alguien se para en un nodo.
@@ -863,15 +927,45 @@ function nodo(m, indice = 0) {
     const alertas = (pendientes > 0 || errores > 0)
         ? `<div class="nodo-alertas">${pendientes > 0 ? `<span class="sync" title="${pendientes} por sincronizar">${pendientes > 99 ? '99+' : pendientes}</span>` : ''}${errores > 0 ? `<span class="err" title="${errores} error${errores === 1 ? '' : 'es'} reciente${errores === 1 ? '' : 's'}">${errores > 99 ? '99+' : errores}</span>` : ''}</div>`
         : '';
+    // Actividad de hoy. El servidor cuenta desde la medianoche, asi que estos tres
+    // vuelven a cero solos al cambiar el dia.
+    const cont = (clase, valor, titulo) => {
+        const n = Number(valor) || 0;
+        return `<span class="cont ${clase}${n === 0 ? ' cero' : ''}" title="${titulo}">${n > 99 ? '99+' : n}</span>`;
+    };
+    const telemetria = Number(m.telemetria_hoy) || 0;
+    const consultas = Number(m.teleconsultas_hoy) || 0;
+    const cortes = Number(m.intermitencias_hoy) || 0;
+    const contadores = `<div class="nodo-conts" role="group" aria-label="Hoy: ${telemetria} reporte${telemetria === 1 ? '' : 's'} de telemetría, ${consultas} teleconsulta${consultas === 1 ? '' : 's'}, ${cortes} corte${cortes === 1 ? '' : 's'} de conexión">
+        ${cont('tel', telemetria, `${telemetria} reporte${telemetria === 1 ? '' : 's'} de telemetría hoy`)}
+        ${cont('con', consultas, `${consultas} teleconsulta${consultas === 1 ? '' : 's'} hoy`)}
+        ${cont('int', cortes, `${cortes} corte${cortes === 1 ? '' : 's'} de conexión hoy`)}
+    </div>`;
     // El aria-label dice el estado con palabras: el color y el latido no llegan a
     // quien navega con lector de pantalla.
     const comoEsta = m.estado_conexion === 'online' ? 'en línea' : (m.estado_conexion === 'rechazada' ? 'con el token rechazado' : (m.estado_conexion === 'offline' ? 'sin conexión' : 'sin primer latido'));
+    const activada = Number(m.tokens_activos) > 0;
+    const datos = `<div class="nodo-info" aria-hidden="true">
+        <h4>Datos generales</h4>
+        <dl>
+            <div><dt>Software</dt><dd>${escapeHtml(m.version_software || '—')}</dd></div>
+            <div><dt>Version code</dt><dd class="mono">${m.version_code ? escapeHtml(String(m.version_code)) : '—'}</dd></div>
+            <div><dt>App activada</dt><dd class="${activada ? 'si' : 'no'}">${activada ? 'Sí' : 'No'}</dd></div>
+            <div><dt>Últ. conexión</dt><dd>${escapeHtml(fechaCortaMosi(m.ultima_conexion))}</dd></div>
+        </dl>
+    </div>`;
     return `<article class="nodo sem-${sem}" data-id="${m.id_mosi}" style="--onda-retraso:${retraso}s" tabindex="0" role="button" aria-label="Ver ${escapeHtml(m.nombre)}, ${comoEsta}">
         ${alertas}
-        <div class="nodo-cabeza"><div class="nodo-icono"><i data-lucide="heart-pulse"></i></div><span class="nodo-punto" title="${escapeHtml(comoEsta)}"></span></div>
+        <div class="nodo-cabeza">
+            <div class="nodo-icono"><i data-lucide="heart-pulse"></i></div>
+            <button type="button" class="nodo-info-btn" aria-expanded="false" title="Datos generales" aria-label="Datos generales de ${escapeHtml(m.nombre)}"><i data-lucide="list"></i></button>
+            <span class="nodo-punto" title="${escapeHtml(comoEsta)}"></span>
+        </div>
         <h3>${escapeHtml(m.nombre)}</h3>
         <div class="nodo-serie mono">${escapeHtml(m.numero_serie)}</div>
+        ${contadores}
         <div class="nodo-pie"><b>${tiempoConexion(m)}</b><span class="nodo-ver mono">${escapeHtml(version)}</span></div>
+        ${datos}
     </article>`;
 }
 
@@ -926,6 +1020,20 @@ async function cargar() {
                 : `<div class="vacio">Ningún módulo MOSI está ahora mismo en «${escapeHtml(ETIQUETA_SEMAFORO[filtroSemaforo])}».</div>`);
         const paginas=Math.max(1,Math.ceil(total/PAGE_SIZE)); $('paginacion').hidden=total<=PAGE_SIZE; $('pag-texto').textContent=`${pagina} / ${paginas}`; $('anterior').disabled=pagina<=1; $('siguiente').disabled=pagina>=paginas;
         $('lista').querySelectorAll('.mosi, .nodo').forEach(card=>{ const abrir=()=>verDetalle(Number(card.dataset.id)); card.onclick=abrir; card.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();abrir();}}; });
+        // El boton de la lista vive dentro del nodo, que entero abre la ficha: sin
+        // cortar la propagacion, un clic haria las dos cosas a la vez.
+        $('lista').querySelectorAll('.nodo-info-btn').forEach(btn=>{
+            const nodoEl = btn.closest('.nodo');
+            btn.onclick = e => {
+                e.stopPropagation();
+                const abierta = nodoEl.classList.toggle('info-abierta');
+                btn.setAttribute('aria-expanded', String(abierta));
+                nodoEl.querySelector('.nodo-info')?.setAttribute('aria-hidden', String(!abierta));
+            };
+            // Lo mismo con el teclado: Enter sobre el boton dispara su clic, y el
+            // keydown subiria igualmente hasta el nodo si no se corta aqui.
+            btn.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') e.stopPropagation(); };
+        });
         window.mlRenderIcons?.();
     } catch(e) { $('lista').innerHTML=`<div class="vacio">${escapeHtml(e.message||'No se pudo cargar el módulo.')}</div>`; }
 }

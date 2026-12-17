@@ -162,6 +162,21 @@ try {
                      WHERE ev.id_mosi = t.id_mosi
                        AND ev.codigo = 'RED_INTERMITENCIA'
                        AND ev.fecha_evento >= DATEADD(hour, -24, SYSDATETIME())) AS intermitencias_recientes,
+                   -- Actividad del dia, para los contadores de la vista de nodos.
+                   -- El corte es la medianoche de HOY (CAST ... AS DATE), no las
+                   -- ultimas 24 h: lo que se pidio es que se reinicien al cambiar
+                   -- de dia. La hora es la del servidor de base de datos.
+                   (SELECT COUNT(*) FROM vendingm.telemedicina_mosi_telemetria tl
+                     WHERE tl.id_mosi = t.id_mosi
+                       AND tl.fecha_recepcion >= CAST(SYSDATETIME() AS DATE)) AS telemetria_hoy,
+                   (SELECT COUNT(*) FROM vendingm.telemedicina_mosi_eventos ev
+                     WHERE ev.id_mosi = t.id_mosi
+                       AND ev.codigo = 'TELEMEDICINA_INICIO'
+                       AND ev.fecha_evento >= CAST(SYSDATETIME() AS DATE)) AS teleconsultas_hoy,
+                   (SELECT COUNT(*) FROM vendingm.telemedicina_mosi_eventos ev
+                     WHERE ev.id_mosi = t.id_mosi
+                       AND ev.codigo = 'RED_INTERMITENCIA'
+                       AND ev.fecha_evento >= CAST(SYSDATETIME() AS DATE)) AS intermitencias_hoy,
                    -- Lo que decide el orden del directorio: primero lo que esta roto.
                    CASE WHEN t.ultimo_rechazo_auth IS NOT NULL
                              AND t.ultimo_rechazo_auth >= DATEADD(minute, -" . Schema::MINUTOS_ONLINE . ", SYSDATETIME())
