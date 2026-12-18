@@ -11,6 +11,10 @@ use App\Telemedicina\MosiApi;
 
 Auth::requireLogin();
 header('Content-Type: application/json; charset=utf-8');
+// Esta respuesta lleva el parque entero: IPs, versiones y estado de cada cabina.
+// Era la unica de la familia MOSI sin esta cabecera, asi que podia quedarse en el
+// disco del navegador o en un proxy de la red. Las demas ya la mandaban.
+header('Cache-Control: no-store');
 
 try {
     $pdo = Connection::get();
@@ -158,6 +162,21 @@ try {
                      WHERE ev.id_mosi = t.id_mosi
                        AND ev.codigo = 'RED_INTERMITENCIA'
                        AND ev.fecha_evento >= DATEADD(hour, -24, SYSDATETIME())) AS intermitencias_recientes,
+                   -- Actividad del dia, para los contadores de la vista de nodos.
+                   -- El corte es la medianoche de HOY (CAST ... AS DATE), no las
+                   -- ultimas 24 h: lo que se pidio es que se reinicien al cambiar
+                   -- de dia. La hora es la del servidor de base de datos.
+                   (SELECT COUNT(*) FROM vendingm.telemedicina_mosi_eventos ev
+                     WHERE ev.id_mosi = t.id_mosi
+                       AND ev.fecha_evento >= CAST(SYSDATETIME() AS DATE)) AS eventos_hoy,
+                   (SELECT COUNT(*) FROM vendingm.telemedicina_mosi_eventos ev
+                     WHERE ev.id_mosi = t.id_mosi
+                       AND ev.codigo = 'TELEMEDICINA_INICIO'
+                       AND ev.fecha_evento >= CAST(SYSDATETIME() AS DATE)) AS teleconsultas_hoy,
+                   (SELECT COUNT(*) FROM vendingm.telemedicina_mosi_eventos ev
+                     WHERE ev.id_mosi = t.id_mosi
+                       AND ev.codigo = 'RED_INTERMITENCIA'
+                       AND ev.fecha_evento >= CAST(SYSDATETIME() AS DATE)) AS intermitencias_hoy,
                    -- Lo que decide el orden del directorio: primero lo que esta roto.
                    CASE WHEN t.ultimo_rechazo_auth IS NOT NULL
                              AND t.ultimo_rechazo_auth >= DATEADD(minute, -" . Schema::MINUTOS_ONLINE . ", SYSDATETIME())
@@ -219,6 +238,31 @@ try {
         $eventos->execute(['id' => $idMosi]);
         $data[0]['eventos'] = $eventos->fetchAll(PDO::FETCH_ASSOC);
 
+        // Totales de verdad. La bitacora de arriba viene recortada (TOP 40),
+        // asi que contar sus filas daba 40 fijo en la pestana de cualquier
+        // cabina con historia. Esto cuenta sobre la tabla entera.
+        $totales = $pdo->prepare(
+            'SELECT COUNT(*) AS eventos,
+                    SUM(CASE WHEN codigo = \'TELEMEDICINA_INICIO\' THEN 1 ELSE 0 END) AS inicio,
+                    SUM(CASE WHEN codigo = \'TELEMEDICINA_FIN\' THEN 1 ELSE 0 END) AS fin,
+                    SUM(CASE WHEN codigo = \'RED_INTERMITENCIA\' THEN 1 ELSE 0 END) AS intermitencia,
+                    SUM(CASE WHEN codigo LIKE \'APP[_]%\' THEN 1 ELSE 0 END) AS app,
+                    SUM(CASE WHEN codigo = \'MEDICION_PARCIAL\' THEN 1 ELSE 0 END) AS parcial,
+                    SUM(CASE WHEN codigo = \'ECG_ERROR\' THEN 1 ELSE 0 END) AS ecg
+             FROM vendingm.telemedicina_mosi_eventos WHERE id_mosi = :id'
+        );
+        $totales->execute(['id' => $idMosi]);
+        $fila = $totales->fetch(PDO::FETCH_ASSOC) ?: [];
+        $data[0]['totales'] = [
+            'eventos' => (int) ($fila['eventos'] ?? 0),
+            'eventos_inicio' => (int) ($fila['inicio'] ?? 0),
+            'eventos_fin' => (int) ($fila['fin'] ?? 0),
+            'eventos_intermitencia' => (int) ($fila['intermitencia'] ?? 0),
+            'eventos_app' => (int) ($fila['app'] ?? 0),
+            'eventos_parcial' => (int) ($fila['parcial'] ?? 0),
+            'eventos_ecg' => (int) ($fila['ecg'] ?? 0),
+        ];
+
         // Estado de la reactivacion. Va dentro de un try a proposito: si esto
         // falla, lo unico que se pierde es un apartado de la ficha. Que una
         // columna que falta tumbe la pantalla entera ya paso una vez.
@@ -227,15 +271,6 @@ try {
         } catch (\Throwable $e) {
             $data[0]['reactivacion'] = ['escribible' => false, 'autorizada' => false];
         }
-        $historial = $pdo->prepare(
-            'SELECT TOP 30 id_telemetria, request_id, version_code, version_name, tipo_conexion,
-                    internet_disponible, pendientes_sincronizacion, errores_recientes,
-                    ultima_sincronizacion, fecha_recepcion
-             FROM vendingm.telemedicina_mosi_telemetria
-             WHERE id_mosi=:id ORDER BY fecha_recepcion DESC, id_telemetria DESC'
-        );
-        $historial->execute(['id' => $idMosi]);
-        $data[0]['historial_telemetria'] = $historial->fetchAll(PDO::FETCH_ASSOC);
     }
 
     $grupos = $pdo->query("SELECT id_grupo, clave, nombre, descripcion, responsable FROM vendingm.telemedicina_grupos WHERE activo = 1 ORDER BY nombre")

@@ -9,6 +9,10 @@ use App\Http\JsonResponse;
 use App\Telemedicina\MosiApi;
 
 Auth::requireAdmin();
+// Este devuelve un codigo de activacion recien emitido: es una credencial, y la
+// unica respuesta del panel que vale por si sola para dar de alta una cabina.
+// Que no se guarde en ningun sitio. El Content-Type lo pone JsonResponse.
+header('Cache-Control: no-store');
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') JsonResponse::error('Metodo no permitido', 405);
 
 try {

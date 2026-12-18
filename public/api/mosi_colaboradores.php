@@ -10,6 +10,9 @@ use App\Telemedicina\LegacyConnection;
 
 Auth::requireAdmin();
 header('Content-Type: application/json; charset=utf-8');
+// Datos del personal: no tienen por que quedarse en el disco del navegador ni
+// en un proxy despues de cerrar la sesion.
+header('Cache-Control: no-store');
 
 /** Devuelve un identificador SQL Server entre corchetes, obtenido del catálogo. */
 function sybiTabla(\PDO $pdo, string $nombre, array $preferidos = ['fernandoruiz', 'dbo']): string

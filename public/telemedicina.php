@@ -279,6 +279,21 @@ $esAdmin = Auth::isAdmin() && !Auth::isUsuarioMaquinasDashboard();
         /* Filtro de la carpeta Eventos. La bitacora mezcla teleconsultas y cortes
            de internet; estas pastillas dejan ver una cosa a la vez. */
         .ev-filtros { display:flex; flex-wrap:wrap; gap:6px; margin:0 0 12px; }
+        /* Aviso de que las horas de un corte no salen del reloj del servidor, o
+           de que el de la cabina va desfasado. Va en linea con el resto del
+           detalle, en ambar, para que se lea sin convertirse en una alarma. */
+        .ev-reloj { color:var(--ambar); font-weight:700; }
+        /* Codigo del fallo de ECG (ECG-04). Es lo que se le dice a soporte, asi
+           que va destacado y se puede leer de un vistazo en una lista larga.
+           Sin color-mix se queda en texto rojo en negrita, que sigue sirviendo. */
+        .ev-codigo { display:inline-block; margin-left:4px; padding:1px 5px; border-radius:4px;
+                     font-size:11px; font-weight:700; letter-spacing:.02em; color:var(--critico);
+                     background:color-mix(in srgb, var(--critico) 14%, transparent);
+                     border:1px solid color-mix(in srgb, var(--critico) 32%, transparent); }
+        /* La bitacora llega recortada a los 40 ultimos; las pastillas cuentan
+           sobre la tabla entera. Esta linea explica la diferencia. */
+        .ev-recorte { margin-top:10px; padding-top:10px; border-top:1px dashed var(--linea);
+                      color:var(--texto-tenue); font-size:11.5px; text-align:center; }
         .ev-filtros button {
             display:inline-flex; align-items:center; gap:6px; cursor:pointer;
             border:1px solid var(--linea); border-radius:999px; padding:5px 12px;
@@ -511,6 +526,176 @@ $esAdmin = Auth::isAdmin() && !Auth::isUsuarioMaquinasDashboard();
         @media(max-width:1280px){
             .telemedicina-page .tele-hero .acciones{ position:static; margin-top:18px; }
         }
+
+        /* ─── Vista de nodos ──────────────────────────────────────────────────
+           La misma informacion en cuadrados pequenios, cuatro por fila. Sirve
+           para otra pregunta distinta: la vista de lista responde "como esta
+           esta cabina", y esta responde "como esta el parque" de un vistazo,
+           sin tener que bajar.
+           Solo cambia la forma. El filtro, el orden y la paginacion son los
+           mismos, porque los decide el servidor. */
+        .directorio-barra { display:flex; align-items:center; justify-content:space-between; gap:14px; flex-wrap:wrap; margin:0 0 15px; }
+        .directorio-barra .filtros-sem { margin:0; }
+
+        .vista-switch { display:inline-flex; gap:2px; padding:3px; border:1px solid var(--linea); border-radius:10px; background:var(--bg-elevada-2); }
+        .vista-switch button {
+            display:inline-flex; align-items:center; gap:6px; padding:6px 11px; border:0; border-radius:7px;
+            background:transparent; color:var(--texto-tenue); font:700 11px 'Space Grotesk',sans-serif;
+            cursor:pointer; transition:background .16s ease, color .16s ease;
+        }
+        .vista-switch button i, .vista-switch button svg { width:14px; height:14px; }
+        .vista-switch button:hover { color:var(--texto); }
+        .vista-switch button[aria-pressed="true"] { background:var(--bg-elevada); color:var(--petroleo); box-shadow:0 1px 3px rgba(2,12,18,.12); }
+        .vista-switch button:focus-visible { outline:2px solid var(--petroleo); outline-offset:2px; }
+
+        /* Los nodos llenan todo el ancho disponible con un minimo de 196 px: en
+           una pantalla de escritorio salen seis o siete por fila, y en una muy
+           ancha ocho. Se puso un minimo en lugar de un numero fijo de columnas
+           porque con ocho fijas el cuadrado bajaba de 160 px y el contenido no
+           cabia: la hora de la ultima conexion salia cortada.
+           Va con una clase de mas que la regla de la lista, asi que gana sin
+           necesidad de !important. */
+        .telemedicina-page .grid-mosi.vista-nodos {
+            display:grid; grid-template-columns:repeat(auto-fill,minmax(196px,1fr)); gap:1rem;
+        }
+
+        .nodo {
+            position:relative; display:flex; flex-direction:column; gap:3px;
+            aspect-ratio:1/1; padding:14px 14px 12px; border:1px solid var(--linea); border-radius:14px;
+            background:var(--bg-elevada); color:inherit; cursor:pointer; overflow:visible;
+            transition:border-color .18s ease, transform .18s ease, box-shadow .18s ease;
+        }
+        .nodo:hover, .nodo:focus-visible { transform:translateY(-2px); border-color:var(--onda); box-shadow:0 10px 24px rgba(2,12,18,.14); outline:none; }
+        .nodo.sem-verde { --onda:var(--petroleo); }
+        .nodo.sem-ambar { --onda:var(--ambar); }
+        .nodo.sem-rojo  { --onda:var(--critico); }
+
+        .nodo-cabeza { display:flex; align-items:center; gap:7px; }
+        /* El corazon es ahora lo unico que dice el estado sin depender del
+           latido -- se quito el punto de la esquina --, asi que lleva ademas un
+           aro de su color para que se lea tambien en una captura o con el
+           movimiento desactivado. */
+        .nodo-icono { width:32px; height:32px; display:grid; place-items:center; border-radius:10px;
+                      background:var(--petroleo-wash); color:var(--petroleo); flex:none;
+                      box-shadow:inset 0 0 0 1.5px var(--onda); }
+        .nodo-icono i, .nodo-icono svg { width:16px; height:16px; }
+        .nodo.sem-ambar .nodo-icono { background:var(--ambar-wash); color:var(--ambar); }
+        .nodo.sem-rojo  .nodo-icono { background:var(--critico-wash); color:var(--critico); }
+        .nodo h3 { margin:8px 0 0; font:700 12.5px 'Space Grotesk',sans-serif; line-height:1.24; color:var(--texto);
+                   display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; }
+        .nodo-serie { color:var(--texto-tenue); font-size:10px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+        .nodo-pie { margin-top:auto; display:flex; align-items:center; justify-content:space-between; gap:6px;
+                    padding-top:8px; border-top:1px solid var(--linea-suave); color:var(--texto-tenue); font-size:9.5px; }
+        .nodo-pie b { color:var(--texto-suave); font-weight:700; }
+        .nodo-ver { color:var(--texto-suave); font-size:9.5px; white-space:nowrap; }
+        /* En la esquina solo quedan los errores recientes. Los pendientes de
+           sincronizar se quitaron: estaban casi siempre, y un numero que se ve
+           siempre deja de leerse. Siguen en la ficha. */
+        .nodo-alertas { position:absolute; top:-6px; right:-6px; display:flex; gap:4px; }
+        .nodo-alertas span {
+            min-width:19px; height:19px; padding:0 5px; display:grid; place-items:center; border-radius:999px;
+            font:800 9.5px 'Space Grotesk',sans-serif; border:2px solid var(--bg);
+        }
+        .nodo-alertas .err  { background:var(--critico-wash); color:var(--critico); }
+
+        /* Actividad del dia. Van las tres siempre, aunque esten a cero, para que
+           la fila ocupe el mismo sitio en todos los nodos y el ojo pueda comparar
+           en vertical. Lo que esta a cero se apaga en gris: sigue ahi, pero deja
+           de competir por la atencion. Cada esfera abre su listado. */
+        .nodo-conts { display:flex; align-items:center; gap:6px; margin-top:8px; }
+        .nodo-conts .cont {
+            min-width:22px; height:22px; padding:0 6px; display:grid; place-items:center;
+            border:0; border-radius:999px; font:800 10px 'Space Grotesk',sans-serif; letter-spacing:-.2px;
+            cursor:pointer; transition:transform .14s ease, box-shadow .14s ease;
+        }
+        .nodo-conts .cont:hover { transform:scale(1.12); }
+        .nodo-conts .cont:focus-visible { outline:2px solid var(--petroleo); outline-offset:2px; }
+        .nodo-conts .tel { background:var(--azul-wash); color:var(--azul); }
+        .nodo-conts .con { background:var(--petroleo-wash); color:var(--petroleo); }
+        .nodo-conts .int { background:var(--critico-wash); color:var(--critico); }
+        .nodo-conts .cero { background:var(--linea-suave); color:var(--texto-tenue); }
+
+        /* Los dos paneles que se abren dentro del cuadrado: los datos generales
+           y el listado de una esfera. No son modales a proposito: se pueden
+           tener varios abiertos y compararlos sin perder la rejilla de vista. */
+        .nodo-info-btn {
+            width:22px; height:22px; display:grid; place-items:center; flex:none; padding:0; margin-left:auto;
+            border:1px solid var(--linea); border-radius:7px; background:transparent;
+            color:var(--texto-tenue); cursor:pointer; transition:color .15s ease, border-color .15s ease, background .15s ease;
+        }
+        .nodo-info-btn i, .nodo-info-btn svg { width:13px; height:13px; }
+        .nodo-info-btn:hover { color:var(--texto); border-color:var(--texto-tenue); }
+        .nodo-info-btn:focus-visible { outline:2px solid var(--petroleo); outline-offset:1px; }
+        .nodo.info-abierta .nodo-info-btn { background:var(--onda); border-color:var(--onda); color:#fff; }
+        .nodo-panel {
+            position:absolute; inset:0; z-index:3; display:flex; flex-direction:column;
+            padding:12px; border-radius:inherit; background:var(--bg-elevada);
+            opacity:0; pointer-events:none; transition:opacity .16s ease;
+        }
+        .nodo.info-abierta .nodo-info, .nodo.lista-abierta .nodo-lista { opacity:1; pointer-events:auto; }
+        .nodo-panel h4 { margin:0 0 8px; font:800 9px 'Space Grotesk',sans-serif; letter-spacing:.09em;
+                         text-transform:uppercase; color:var(--texto-tenue); flex:none; }
+        .nodo-panel h4 .n { color:var(--texto); }
+        .nodo-cuerpo { flex:1; min-height:0; overflow:auto; }
+        .nodo-info dl { margin:0; display:flex; flex-direction:column; gap:6px; }
+        .nodo-info dl div { display:flex; align-items:baseline; justify-content:space-between; gap:6px; }
+        .nodo-info dt { font-size:9.5px; color:var(--texto-tenue); flex:none; }
+        .nodo-info dd { margin:0; font-size:10px; font-weight:700; color:var(--texto); text-align:right;
+                        white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+        .nodo-info .si { color:var(--petroleo); }
+        .nodo-info .no { color:var(--critico); }
+        .nodo-fila { display:flex; align-items:baseline; justify-content:space-between; gap:6px;
+                     padding:4px 0; border-bottom:1px solid var(--linea-suave); font-size:9.5px; }
+        .nodo-fila:last-child { border-bottom:0; }
+        .nodo-fila b { color:var(--texto); font-weight:700; flex:none; }
+        .nodo-fila span { color:var(--texto-tenue); text-align:right; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+        .nodo-vacio { color:var(--texto-tenue); font-size:9.5px; padding:6px 0; }
+        .nodo-volver {
+            flex:none; margin-top:8px; display:flex; align-items:center; justify-content:center; gap:5px;
+            padding:5px 0; border:1px solid var(--linea); border-radius:8px; background:transparent;
+            color:var(--texto-suave); font:700 9.5px 'Space Grotesk',sans-serif; cursor:pointer;
+            transition:color .15s ease, border-color .15s ease;
+        }
+        .nodo-volver i, .nodo-volver svg { width:12px; height:12px; }
+        .nodo-volver:hover { color:var(--texto); border-color:var(--texto-tenue); }
+        .nodo-volver:focus-visible { outline:2px solid var(--petroleo); outline-offset:1px; }
+        /* El anillo del latido se mantiene encima del panel: es un borde de 1.5 px,
+           no tapa texto, y asi el nodo sigue diciendo como esta con el panel abierto. */
+        .nodo::after { z-index:4; }
+
+        /* El latido. Un anillo que sale del borde del nodo con su color y se
+           abre hacia fuera perdiendo fuerza, mas un lavado interno que respira
+           con el. A diferencia del barrido de la lista, aqui el pulso no cruza
+           el nodo: nace en todo su contorno a la vez, que es lo que hace que
+           una rejilla de cuadrados lata en lugar de desfilar.
+           Se animan transform y opacity y nada mas, asi que el coste no cambia
+           con el numero de nodos. */
+        .nodo::after {
+            content:""; position:absolute; inset:0; border-radius:inherit; pointer-events:none;
+            border:1.5px solid var(--onda); opacity:0; transform:scale(1); will-change:transform,opacity;
+            animation:mosi-latido var(--latido-tiempo,3.2s) ease-out var(--onda-retraso,0s) infinite;
+        }
+        .nodo::before {
+            content:""; position:absolute; inset:0; border-radius:inherit; pointer-events:none;
+            background:radial-gradient(circle at 50% 120%, var(--onda) 0%, transparent 70%);
+            opacity:0; will-change:opacity;
+            animation:mosi-respiro var(--latido-tiempo,3.2s) ease-in-out var(--onda-retraso,0s) infinite;
+        }
+        /* Cuanto peor esta la cabina, mas seguido late. */
+        .nodo.sem-rojo  { --latido-tiempo:1.8s; --latido-pico:.55; --respiro-pico:.14; }
+        .nodo.sem-ambar { --latido-tiempo:3.2s; --latido-pico:.45; --respiro-pico:.11; }
+        .nodo.sem-verde { --latido-tiempo:5.5s; --latido-pico:.38; --respiro-pico:.09; }
+        @keyframes mosi-latido {
+            0%        { opacity:var(--latido-pico,.45); transform:scale(.985); }
+            60%, 100% { opacity:0; transform:scale(1.055); }
+        }
+        @keyframes mosi-respiro {
+            0%, 100% { opacity:0; }
+            22%      { opacity:var(--respiro-pico,.11); }
+        }
+        @media (prefers-reduced-motion: reduce) { .nodo::after, .nodo::before { animation:none; display:none; } }
+
+        @media(max-width:420px){ .nodo { aspect-ratio:auto; } }
     </style>
 </head>
 <body class="tema-oscuro telemedicina-page">
@@ -555,14 +740,20 @@ $esAdmin = Auth::isAdmin() && !Auth::isUsuarioMaquinasDashboard();
             <div class="contador" id="contador">Cargando…</div>
         </section>
         <div class="directorio-head">
-            <div><h2>Directorio de módulos</h2><p>Selecciona un equipo para consultar telemetría, sensores, eventos y vendings asociadas.</p></div>
+            <div><h2>Directorio de módulos</h2><p>Selecciona un equipo para consultar su estado, sensores, eventos y vendings asociadas.</p></div>
             <span class="directorio-leyenda">Estado · ubicación · conectividad · operación</span>
         </div>
-        <div class="filtros-sem" id="filtros-sem" role="group" aria-label="Filtrar módulos por estado">
-            <button type="button" class="p-todas" data-sem="todas" aria-pressed="true">Todas</button>
-            <button type="button" class="p-verde" data-sem="verde" aria-pressed="false">En línea</button>
-            <button type="button" class="p-pendiente" data-sem="pendiente" aria-pressed="false">Pendiente</button>
-            <button type="button" class="p-rojo" data-sem="rojo" aria-pressed="false">Sin conexión</button>
+        <div class="directorio-barra">
+            <div class="filtros-sem" id="filtros-sem" role="group" aria-label="Filtrar módulos por estado">
+                <button type="button" class="p-todas" data-sem="todas" aria-pressed="true">Todas</button>
+                <button type="button" class="p-verde" data-sem="verde" aria-pressed="false">En línea</button>
+                <button type="button" class="p-pendiente" data-sem="pendiente" aria-pressed="false">Pendiente</button>
+                <button type="button" class="p-rojo" data-sem="rojo" aria-pressed="false">Sin conexión</button>
+            </div>
+            <div class="vista-switch" id="vista-switch" role="group" aria-label="Modo de vista del directorio">
+                <button type="button" data-vista="lista" aria-pressed="true"><i data-lucide="rows-3"></i>Lista</button>
+                <button type="button" data-vista="nodos" aria-pressed="false"><i data-lucide="grid-2x2"></i>Nodos</button>
+            </div>
         </div>
         <section class="grid-mosi" id="lista"><div class="vacio">Cargando módulos MOSI…</div></section>
         <div class="paginacion" id="paginacion" hidden><button class="btn" id="anterior">Anterior</button><span id="pag-texto"></span><button class="btn" id="siguiente">Siguiente</button></div>
@@ -706,6 +897,18 @@ function semaforoMosi(m) {
  */
 let filtroSemaforo = 'todas';
 
+/**
+ * Forma del directorio: 'lista' o 'nodos'. Es lo unico de esta pantalla que se
+ * recuerda entre visitas -- el filtro no, porque empezar siempre en "todas"
+ * evita creer que faltan cabinas cuando lo que quedo puesto era un filtro --.
+ * Quien trabaja mirando el parque entero deja los nodos puestos y los encuentra
+ * al volver.
+ */
+let vistaDirectorio = (() => {
+    try { return localStorage.getItem('mosi_vista') === 'nodos' ? 'nodos' : 'lista'; }
+    catch (e) { return 'lista'; }  // navegador con el almacenamiento bloqueado
+})();
+
 /** Para afinar el orden dentro de la pagina: primero lo rojo, al final lo verde. */
 const SEMAFORO_ORDEN = { rojo:0, ambar:1, verde:2 };
 
@@ -725,6 +928,152 @@ function tarjeta(m, indice = 0) {
         <div class="mosi-footer"><span class="mosi-footer-label">Vendings y operación</span><div class="links">${chips}${m.maquinas.length>3?`<span class="serie">+${m.maquinas.length-3}</span>`:''}${operacion}</div></div>
     </article>`;
 }
+/**
+ * Fecha corta para el panel de datos del nodo: "17 dic, 14:32". El formato largo
+ * de fechaEventoMosi() no cabe en 140 px.
+ */
+function fechaCortaMosi(valor) {
+    if (!valor) return 'Nunca';
+    const f = new Date(String(valor).replace(' ', 'T'));
+    return Number.isNaN(f.getTime())
+        ? String(valor)
+        : f.toLocaleString('es-MX', { day:'2-digit', month:'short', hour:'2-digit', minute:'2-digit' });
+}
+
+/**
+ * El mismo modulo en cuadrado. Se queda con lo que se puede leer sin acercarse:
+ * color, nombre, serie, la actividad de hoy, cuanto hace que hablo y que version
+ * lleva. Lo que exige leer con detenimiento -- la ubicacion, el grupo, las
+ * vendings -- se queda en la vista de lista y en la ficha.
+ *
+ * El boton de la lista destapa, sin salir del nodo, los cuatro datos generales
+ * que mas se preguntan. Se abre dentro del cuadrado a proposito: asi se pueden
+ * tener varios abiertos y compararlos, que con un modal no se puede.
+ *
+ * Lo que si sube a la esquina son los numeros de pendientes y errores: en una
+ * rejilla densa esos dos son el motivo por el que alguien se para en un nodo.
+ */
+function nodo(m, indice = 0) {
+    const sem = semaforoMosi(m);
+    const retraso = ((indice % 7) * 0.22).toFixed(2);
+    const errores = Number(m.errores_recientes) || 0;
+    const version = m.version_software || (m.version_code ? 'v' + m.version_code : 'Sin reporte');
+    // En la esquina solo los errores recientes. Los pendientes de sincronizar
+    // estaban casi siempre, y un numero que se ve siempre deja de leerse; se
+    // consultan en la ficha.
+    const alertas = errores > 0
+        ? `<div class="nodo-alertas"><span class="err" title="${errores} error${errores === 1 ? '' : 'es'} reciente${errores === 1 ? '' : 's'}">${errores > 99 ? '99+' : errores}</span></div>`
+        : '';
+    // Actividad de hoy. El servidor cuenta desde la medianoche, asi que estos tres
+    // vuelven a cero solos al cambiar el dia. Cada esfera abre su listado dentro
+    // del propio nodo.
+    const eventos = Number(m.eventos_hoy) || 0;
+    const consultas = Number(m.teleconsultas_hoy) || 0;
+    const cortes = Number(m.intermitencias_hoy) || 0;
+    const esfera = (clase, tipo, n, que) =>
+        `<button type="button" class="cont ${clase}${n === 0 ? ' cero' : ''}" data-actividad="${tipo}" data-titulo="${escapeHtml(que)}" title="${n} ${escapeHtml(que)} hoy. Pulsa para ver el detalle." aria-label="${n} ${escapeHtml(que)} hoy">${n > 99 ? '99+' : n}</button>`;
+    const contadores = `<div class="nodo-conts">
+        ${esfera('tel', 'eventos', eventos, eventos === 1 ? 'evento' : 'eventos')}
+        ${esfera('con', 'consultas', consultas, consultas === 1 ? 'teleconsulta' : 'teleconsultas')}
+        ${esfera('int', 'cortes', cortes, cortes === 1 ? 'corte de conexión' : 'cortes de conexión')}
+    </div>`;
+    // El aria-label dice el estado con palabras: el color y el latido no llegan a
+    // quien navega con lector de pantalla.
+    const comoEsta = m.estado_conexion === 'online' ? 'en línea' : (m.estado_conexion === 'rechazada' ? 'con el token rechazado' : (m.estado_conexion === 'offline' ? 'sin conexión' : 'sin primer latido'));
+    const activada = Number(m.tokens_activos) > 0;
+    const volver = '<button type="button" class="nodo-volver"><i data-lucide="corner-down-left"></i>Volver</button>';
+    const datos = `<div class="nodo-panel nodo-info" aria-hidden="true">
+        <h4>Datos generales</h4>
+        <div class="nodo-cuerpo"><dl>
+            <div><dt>Software</dt><dd>${escapeHtml(m.version_software || '—')}</dd></div>
+            <div><dt>Version code</dt><dd class="mono">${m.version_code ? escapeHtml(String(m.version_code)) : '—'}</dd></div>
+            <div><dt>App activada</dt><dd class="${activada ? 'si' : 'no'}">${activada ? 'Sí' : 'No'}</dd></div>
+            <div><dt>Últ. conexión</dt><dd>${escapeHtml(fechaCortaMosi(m.ultima_conexion))}</dd></div>
+        </dl></div>
+        ${volver}
+    </div>`;
+    const listado = `<div class="nodo-panel nodo-lista" aria-hidden="true">
+        <h4></h4>
+        <div class="nodo-cuerpo"></div>
+        ${volver}
+    </div>`;
+    return `<article class="nodo sem-${sem}" data-id="${m.id_mosi}" style="--onda-retraso:${retraso}s" tabindex="0" role="button" aria-label="Ver ${escapeHtml(m.nombre)}, ${comoEsta}">
+        ${alertas}
+        <div class="nodo-cabeza">
+            <div class="nodo-icono" title="${escapeHtml(comoEsta)}"><i data-lucide="heart-pulse"></i></div>
+            <button type="button" class="nodo-info-btn" aria-expanded="false" title="Datos generales" aria-label="Datos generales de ${escapeHtml(m.nombre)}"><i data-lucide="list"></i></button>
+        </div>
+        <h3>${escapeHtml(m.nombre)}</h3>
+        <div class="nodo-serie mono">${escapeHtml(m.numero_serie)}</div>
+        ${contadores}
+        <div class="nodo-pie"><b>${tiempoConexion(m)}</b><span class="nodo-ver mono">${escapeHtml(version)}</span></div>
+        ${datos}
+        ${listado}
+    </article>`;
+}
+
+/**
+ * Pinta, dentro del nodo, el listado que hay detras de una esfera. Las filas se
+ * piden al abrir y se quedan en el nodo: cerrar y volver a abrir no vuelve al
+ * servidor.
+ */
+function filasActividadNodo(tipo, filas, tope) {
+    if (!filas.length) return '<div class="nodo-vacio">Nada de esto hoy todavía.</div>';
+    const html = filas.map(f => {
+        const hora = horaCortaMosi(f.cuando);
+        if (tipo === 'eventos') {
+            return `<div class="nodo-fila"><b>${escapeHtml(hora)}</b><span title="${escapeHtml(f.mensaje || '')}">${escapeHtml(nombreEventoMosi(f.codigo))}</span></div>`;
+        }
+        if (tipo === 'consultas') {
+            return `<div class="nodo-fila"><b>${escapeHtml(hora)}</b><span>${f.sesion_id ? escapeHtml(String(f.sesion_id).slice(0, 14)) : 'sesión sin id'}</span></div>`;
+        }
+        let carga = null;
+        try { carga = f.payload_json ? JSON.parse(f.payload_json) : null; } catch (_) { carga = null; }
+        const dur = duracionEventoMosi(carga?.duracion_segundos);
+        const desde = carga?.inicio_offline ? horaCortaMosi(carga.inicio_offline) : null;
+        return `<div class="nodo-fila"><b>${escapeHtml(desde || hora)}</b><span>${dur ? escapeHtml(dur) + ' sin red' : 'duración desconocida'}</span></div>`;
+    }).join('');
+    // El endpoint corta en 60 filas. Decirlo cuesta una linea y evita que alguien
+    // de por hecho que ahi esta todo el dia.
+    return html + (filas.length >= tope ? `<div class="nodo-vacio">Solo las ${tope} más recientes.</div>` : '');
+}
+
+/**
+ * Nombre corto de un evento para el listado del nodo. Los codigos crudos
+ * (TELEMEDICINA_INICIO, VIDEOLOOP_ENLACE_ABIERTO...) no caben ni se leen en una
+ * columna de 90 px; lo que no este aqui se muestra en minusculas y sin guiones
+ * bajos, que ya es mas legible que el codigo.
+ */
+function nombreEventoMosi(codigo) {
+    const c = String(codigo || '').toUpperCase();
+    const nombres = {
+        TELEMEDICINA_INICIO: 'Inicio de consulta',
+        TELEMEDICINA_FIN: 'Fin de consulta',
+        TELEMEDICINA_CANCELADA: 'Consulta cancelada',
+        TELEMEDICINA_ERROR: 'Error de consulta',
+        RED_INTERMITENCIA: 'Corte de conexión',
+        APP_ARRANQUE: 'La app arrancó',
+        APP_PRIMER_PLANO: 'La app volvió al frente',
+        APP_SEGUNDO_PLANO: 'La app pasó a segundo plano',
+        APP_CIERRE: 'La app se cerró',
+        APP_CAIDA: 'La app se cerró sola',
+        MEDICION_PARCIAL: 'Medición a medias',
+        ECG_ERROR: 'ECG sin trazo',
+        REACTIVACION_AUTORIZADA: 'Reactivación autorizada',
+        REACTIVACION_ENTREGADA: 'Reactivación entregada',
+        VIDEOLOOP_RESCATE: 'Rescate de VideoLoop',
+    };
+    if (nombres[c]) return nombres[c];
+    return c ? c.toLowerCase().replace(/_/g, ' ') : 'evento';
+}
+
+/** Solo la hora: dentro del nodo el dia se da por supuesto, es el de hoy. */
+function horaCortaMosi(valor) {
+    if (!valor) return '—';
+    const f = new Date(String(valor).replace(' ', 'T'));
+    return Number.isNaN(f.getTime()) ? String(valor) : f.toLocaleTimeString('es-MX', { hour:'2-digit', minute:'2-digit' });
+}
+
 function llenarCatalogos() {
     const opts = catalogos.grupos.map(g=>`<option value="${g.id_grupo}">${escapeHtml(g.nombre)} (${escapeHtml(g.clave)})</option>`).join('');
     const filtroActual = $('f-grupo').value, formActual = $('m-grupo').value;
@@ -752,6 +1101,80 @@ function renderMaquinas(q, elegidas = null) {
         input.addEventListener('change', () => { caja.dataset.seleccionada = input.value; });
     });
 }
+/**
+ * Deja listo un nodo: el boton de datos generales, las tres esferas y los dos
+ * botones de volver.
+ *
+ * Todo esto vive dentro de un nodo que entero abre la ficha, asi que cada boton
+ * corta la propagacion del clic y del teclado; sin eso, pulsarlos haria las dos
+ * cosas a la vez.
+ */
+function cablearNodo(nodoEl) {
+    const panelLista = nodoEl.querySelector('.nodo-lista');
+    const panelInfo = nodoEl.querySelector('.nodo-info');
+    const botonInfo = nodoEl.querySelector('.nodo-info-btn');
+
+    const cerrar = () => {
+        nodoEl.classList.remove('info-abierta', 'lista-abierta');
+        botonInfo?.setAttribute('aria-expanded', 'false');
+        panelInfo?.setAttribute('aria-hidden', 'true');
+        panelLista?.setAttribute('aria-hidden', 'true');
+    };
+
+    if (botonInfo) {
+        botonInfo.onclick = e => {
+            e.stopPropagation();
+            const abierta = !nodoEl.classList.contains('info-abierta');
+            cerrar();
+            if (abierta) {
+                nodoEl.classList.add('info-abierta');
+                botonInfo.setAttribute('aria-expanded', 'true');
+                panelInfo?.setAttribute('aria-hidden', 'false');
+            }
+        };
+        botonInfo.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') e.stopPropagation(); };
+    }
+
+    nodoEl.querySelectorAll('.nodo-conts .cont').forEach(esfera => {
+        esfera.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') e.stopPropagation(); };
+        esfera.onclick = async e => {
+            e.stopPropagation();
+            if (!panelLista) return;
+            const tipo = esfera.dataset.actividad;
+            cerrar();
+            nodoEl.classList.add('lista-abierta');
+            panelLista.setAttribute('aria-hidden', 'false');
+            panelLista.querySelector('h4').innerHTML = `${escapeHtml(esfera.dataset.titulo)} <span class="n">hoy</span>`;
+            // Lo ya traido se queda en el nodo: cerrar y volver a abrir no vuelve
+            // al servidor. Se guarda por tipo, que son tres listados distintos.
+            if (panelLista.dataset.cargado === tipo) return;
+            const cuerpo = panelLista.querySelector('.nodo-cuerpo');
+            cuerpo.innerHTML = '<div class="nodo-vacio">Cargando…</div>';
+            try {
+                const j = await obtenerJSON(`api/mosi_actividad_hoy.php?id_mosi=${nodoEl.dataset.id}&tipo=${encodeURIComponent(tipo)}`);
+                cuerpo.innerHTML = filasActividadNodo(tipo, j.data || [], Number(j.tope) || 60);
+                panelLista.dataset.cargado = tipo;
+            } catch (err) {
+                cuerpo.innerHTML = `<div class="nodo-vacio">${escapeHtml(err.message || 'No se pudo cargar.')}</div>`;
+                panelLista.dataset.cargado = '';
+            }
+        };
+    });
+
+    nodoEl.querySelectorAll('.nodo-volver').forEach(btn => {
+        btn.onclick = e => { e.stopPropagation(); cerrar(); };
+        btn.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') e.stopPropagation(); };
+    });
+
+    // Escape cierra el panel abierto sin salir del nodo.
+    nodoEl.addEventListener('keydown', e => {
+        if (e.key === 'Escape' && (nodoEl.classList.contains('info-abierta') || nodoEl.classList.contains('lista-abierta'))) {
+            e.stopPropagation();
+            cerrar();
+        }
+    });
+}
+
 async function cargar() {
     const params = new URLSearchParams({page:pagina,page_size:PAGE_SIZE});
     if (valor('buscar')) params.set('q',valor('buscar'));
@@ -769,11 +1192,14 @@ async function cargar() {
         // Array.sort es estable, asi que dentro de cada color se conserva el orden
         // por nombre que puso la consulta.
         const ordenadas = [...j.data].sort((a, b) => SEMAFORO_ORDEN[semaforoMosi(a)] - SEMAFORO_ORDEN[semaforoMosi(b)]);
-        $('lista').innerHTML=ordenadas.length?ordenadas.map((m, i) => tarjeta(m, i)).join(''):(filtroSemaforo === 'todas'
+        const pintar = vistaDirectorio === 'nodos' ? nodo : tarjeta;
+        $('lista').classList.toggle('vista-nodos', vistaDirectorio === 'nodos');
+        $('lista').innerHTML=ordenadas.length?ordenadas.map((m, i) => pintar(m, i)).join(''):(filtroSemaforo === 'todas'
                 ? '<div class="vacio">No hay módulos MOSI que coincidan con los filtros.</div>'
                 : `<div class="vacio">Ningún módulo MOSI está ahora mismo en «${escapeHtml(ETIQUETA_SEMAFORO[filtroSemaforo])}».</div>`);
         const paginas=Math.max(1,Math.ceil(total/PAGE_SIZE)); $('paginacion').hidden=total<=PAGE_SIZE; $('pag-texto').textContent=`${pagina} / ${paginas}`; $('anterior').disabled=pagina<=1; $('siguiente').disabled=pagina>=paginas;
-        $('lista').querySelectorAll('.mosi').forEach(card=>{ const abrir=()=>verDetalle(Number(card.dataset.id)); card.onclick=abrir; card.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();abrir();}}; });
+        $('lista').querySelectorAll('.mosi, .nodo').forEach(card=>{ const abrir=()=>verDetalle(Number(card.dataset.id)); card.onclick=abrir; card.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();abrir();}}; });
+        $('lista').querySelectorAll('.nodo').forEach(cablearNodo);
         window.mlRenderIcons?.();
     } catch(e) { $('lista').innerHTML=`<div class="vacio">${escapeHtml(e.message||'No se pudo cargar el módulo.')}</div>`; }
 }
@@ -795,6 +1221,9 @@ let fichaEventoFiltro = 'todos';
 
 const EVENTO_FILTROS = [
     { id:'todos',         titulo:'Todos' },
+    { id:'app',           titulo:'Ciclo de la app' },
+    { id:'parcial',       titulo:'Medición a medias' },
+    { id:'ecg',           titulo:'Fallo de ECG' },
     { id:'inicio',        titulo:'Inicio de teleconsulta' },
     { id:'fin',           titulo:'Fin de teleconsulta' },
     { id:'intermitencia', titulo:'Intermitencia en servicio' },
@@ -818,12 +1247,17 @@ function claseEventoMosi(e) {
     const tipo = String(e.tipo_evento || '').toLowerCase();
     const codigo = String(e.codigo || '');
     if (tipo === 'intermitencia' || codigo === 'RED_INTERMITENCIA') return 'intermitencia';
+    // Los cinco momentos de la app van juntos: por separado serian cinco
+    // pastillas para una sola cosa, que es si la app se mantiene en pie.
+    if (codigo.startsWith('APP_') || tipo.startsWith('app_')) return 'app';
+    if (codigo === 'MEDICION_PARCIAL' || tipo === 'medicion_parcial') return 'parcial';
+    if (codigo === 'ECG_ERROR' || tipo === 'ecg_error') return 'ecg';
     if (tipo === 'inicio' || codigo === 'TELEMEDICINA_INICIO') return 'inicio';
     if (tipo === 'fin' || codigo === 'TELEMEDICINA_FIN') return 'fin';
     return 'otros';
 }
 
-function renderEventosMosi(lista) {
+function renderEventosMosi(lista, totales = null) {
     if (!lista?.length) return '<div class="serie">Sin eventos recientes.</div>';
 
     // Hora de inicio de cada sesion, para poder poner la duracion en el evento
@@ -845,8 +1279,45 @@ function renderEventosMosi(lista) {
             const detalle = desde
                 ? `Se perdió a las ${escapeHtml(desde)} · Se restableció a las ${escapeHtml(hasta)}`
                 : `Se restableció a las ${escapeHtml(hasta)}`;
+            // Dos avisos distintos. El primero: de que reloj salen estas horas.
+            // Las de una cabina sin hora puesta pueden caer hasta en el futuro,
+            // y conviene que quien lea la bitacora sepa cual esta mirando.
+            const delServidor = carga?.reloj === 'servidor';
+            const desfase = Number(carga?.desfase_segundos);
+            const avisoReloj = (delServidor && Number.isFinite(desfase) && Math.abs(desfase) >= 120)
+                ? ` · <span class="ev-reloj" title="Las horas de arriba las calculó el servidor; el reloj de la cabina marca otra cosa">Reloj de la cabina ${desfase > 0 ? 'adelantado' : 'atrasado'} ${escapeHtml(duracionEventoMosi(Math.abs(desfase)) || '')}</span>`
+                : '';
+            const avisoCabina = (!delServidor && desde)
+                ? ' · <span class="ev-reloj" title="Este corte lo reportó una cabina con el APK anterior: las horas son las de su propio reloj, que puede estar mal puesto">Hora según la cabina</span>'
+                : '';
             return { clase, nivel:e.nivel || 'warning',
-                html:`<div class="evento ${escapeHtml(e.nivel) || 'warning'}"><strong>Intermitencia en servicio</strong><small>${detalle}${dur ? ' · Sin internet ' + escapeHtml(dur) : ''}</small></div>` };
+                html:`<div class="evento ${escapeHtml(e.nivel) || 'warning'}"><strong>Intermitencia en servicio</strong><small>${detalle}${dur ? ' · Sin internet ' + escapeHtml(dur) : ''}${avisoReloj}${avisoCabina}</small></div>` };
+        }
+
+        // El fallo de ECG lleva su codigo delante del motivo: ECG-04 es lo que
+        // se le dice a soporte, y agrupa los ocho motivos posibles. La clave
+        // cruda (ECG_SIN_IMAGEN) no se imprime: no la lee nadie.
+        if (clase === 'ecg') {
+            const cod = carga?.codigo_ecg ? String(carga.codigo_ecg) : '';
+            // Sin codigo partido -- cabina con otra version -- se cae al
+            // detalle completo, que al menos dice algo.
+            // Se recorta antes de elegir: un motivo que sea solo espacios es
+            // truthy en JS y dejaria un " · " colgando sin texto detras.
+            const texto = v => String(v ?? '').trim();
+            const motivo = texto(carga?.motivo_ecg) || texto(carga?.detalle) || texto(e.mensaje);
+            return { clase, nivel:e.nivel || 'error',
+                html:`<div class="evento ${escapeHtml(e.nivel) || 'error'}"><strong>ECG sin trazo</strong>`
+                   + `${cod ? ' · <span class="ev-codigo">' + escapeHtml(cod) + '</span>' : ''}`
+                   + `<small>${escapeHtml(fechaEventoMosi(e.fecha_evento))}${motivo ? ' · ' + escapeHtml(motivo) : ''}</small></div>` };
+        }
+
+        // Los eventos de la app y la medicion a medias comparten forma: un
+        // titulo legible y, debajo, la hora y lo que la cabina conto. Sin esto
+        // caerian en la rama de abajo y se verian como APP_SEGUNDO_PLANO.
+        if (clase === 'app' || clase === 'parcial') {
+            const detalle = carga?.detalle ? ' · ' + escapeHtml(carga.detalle) : '';
+            return { clase, nivel:e.nivel,
+                html:`<div class="evento ${escapeHtml(e.nivel)}"><strong>${escapeHtml(nombreEventoMosi(e.codigo))}</strong><small>${escapeHtml(fechaEventoMosi(e.fecha_evento))}${detalle}</small></div>` };
         }
 
         if (clase === 'inicio') {
@@ -869,7 +1340,20 @@ function renderEventosMosi(lista) {
             html:`<div class="evento ${escapeHtml(e.nivel)}"><strong>${escapeHtml(e.codigo) || escapeHtml(e.nivel)}</strong> · ${escapeHtml(e.mensaje)}<small>${escapeHtml(fechaEventoMosi(e.fecha_evento))}</small></div>` };
     });
 
-    const cuenta = id => id === 'todos' ? filas.length : filas.filter(f => f.clase === id).length;
+    // Los numeros de las pastillas salen de la cuenta que hace el servidor sobre
+    // la tabla entera, no de estas filas: la bitacora llega recortada a los 40
+    // ultimos, asi que contarlas daba 40 fijo en cualquier cabina con historia.
+    // Si el servidor no los manda -- una version anterior -- se cuenta lo que hay.
+    const TOTAL_POR_FILTRO = {
+        todos: 'eventos', app: 'eventos_app', parcial: 'eventos_parcial',
+        ecg: 'eventos_ecg',
+        inicio: 'eventos_inicio', fin: 'eventos_fin', intermitencia: 'eventos_intermitencia',
+    };
+    const enLista = id => id === 'todos' ? filas.length : filas.filter(f => f.clase === id).length;
+    const cuenta = id => {
+        const real = totales?.[TOTAL_POR_FILTRO[id]];
+        return Number.isFinite(Number(real)) ? Number(real) : enLista(id);
+    };
     if (!EVENTO_FILTROS.some(f => f.id === fichaEventoFiltro)) fichaEventoFiltro = 'todos';
 
     const pastillas = EVENTO_FILTROS.map(f =>
@@ -877,9 +1361,17 @@ function renderEventosMosi(lista) {
     ).join('');
 
     const visibles = fichaEventoFiltro === 'todos' ? filas : filas.filter(f => f.clase === fichaEventoFiltro);
+    // Con los numeros reales en las pastillas hay que decir que la lista no los
+    // trae todos; si no, un «Todos 1284» sobre cuarenta filas parece un error.
+    const hay = cuenta(fichaEventoFiltro), mostrados = enLista(fichaEventoFiltro);
+    const recorte = hay > mostrados
+        ? `<div class="ev-recorte">Se muestran los ${mostrados} más recientes de ${hay}.</div>`
+        : '';
     const cuerpo = visibles.length
-        ? visibles.map(f => f.html).join('')
-        : '<div class="serie">No hay eventos de este tipo en los últimos 40 registros.</div>';
+        ? visibles.map(f => f.html).join('') + recorte
+        : `<div class="serie">${hay > 0
+            ? 'Hay ' + hay + ' de este tipo, pero ninguno entre los 40 eventos más recientes.'
+            : 'No hay eventos de este tipo.'}</div>`;
 
     return `<div class="ev-filtros">${pastillas}</div>${cuerpo}`;
 }
@@ -2097,10 +2589,6 @@ function renderDetalle(m) {
     const sensores = m.sensores?.length
         ? `<div class="sensor-grid">${m.sensores.map(sn => `<div class="sensor"><span>${escapeHtml(sn.nombre)}</span><em>${sn.conectado === null ? (escapeHtml(sn.estado) || 'Sin estado') : (Number(sn.conectado) ? 'Conectado' : 'Desconectado')}</em></div>`).join('')}</div>`
         : '<div class="serie">La cabina aún no ha reportado sensores.</div>';
-    const historial = m.historial_telemetria?.length
-        ? m.historial_telemetria.slice(0, 10).map(h => `<div class="evento"><strong>${escapeHtml(h.version_name) || 'Sin versión'}${h.version_code !== null ? ' (' + escapeHtml(h.version_code) + ')' : ''}</strong> · ${escapeHtml(h.tipo_conexion) || 'Sin red'}<small>${escapeHtml(h.fecha_recepcion)} · ${Number(h.pendientes_sincronizacion) || 0} pendientes · ${Number(h.errores_recientes) || 0} errores</small></div>`).join('')
-        : '<div class="serie">Todavía no hay historial de telemetría.</div>';
-
     // Los 35 campos que estaban en una sola rejilla, repartidos por lo que
     // responde cada uno: quien es, como se conecta, que software trae.
     const carpetas = [
@@ -2157,10 +2645,8 @@ function renderDetalle(m) {
             ]) + bloque('VideoLoop de esta cabina', cajaVideoLoop(m))
               + bloque('Enlace con VideoLoop', cajaRescateVideoLoop(m))
               + bloque('Sensores reportados', sensores) },
-        { id: 'telemetria', titulo: 'Telemetría', cuerpo: historial,
-            n: m.historial_telemetria?.length || 0 },
-        { id: 'eventos', titulo: 'Eventos', cuerpo: renderEventosMosi(m.eventos),
-            n: m.eventos?.length || 0 },
+        { id: 'eventos', titulo: 'Eventos', cuerpo: renderEventosMosi(m.eventos, m.totales),
+            n: m.totales?.eventos ?? (m.eventos?.length || 0) },
         { id: 'vendings', titulo: 'Vendings', cuerpo: enlaces,
             n: m.maquinas.length },
     ];
@@ -2279,7 +2765,7 @@ function renderDetalle(m) {
             const boton = e.target.closest('[data-evfiltro]');
             if (!boton) return;
             fichaEventoFiltro = boton.dataset.evfiltro;
-            seccionEventos.innerHTML = renderEventosMosi(seleccionada?.eventos);
+            seccionEventos.innerHTML = renderEventosMosi(seleccionada?.eventos, seleccionada?.totales);
             window.mlRenderIcons?.();
         });
     }
@@ -2360,6 +2846,22 @@ $('filtros-sem').addEventListener('click', e => {
     pagina = 1;
     cargar();
 });
+// Conmutador de vista. No vuelve al servidor: son los mismos modulos de la misma
+// pagina pintados de otra forma, asi que se repinta con lo que ya esta en pantalla
+// y el cambio es instantaneo.
+$('vista-switch').addEventListener('click', e => {
+    const boton = e.target.closest('[data-vista]');
+    if (!boton || boton.getAttribute('aria-pressed') === 'true') return;
+    vistaDirectorio = boton.dataset.vista;
+    try { localStorage.setItem('mosi_vista', vistaDirectorio); } catch (err) { /* sin almacenamiento, solo esta sesion */ }
+    $('vista-switch').querySelectorAll('[data-vista]').forEach(b =>
+        b.setAttribute('aria-pressed', String(b === boton)));
+    cargar();
+});
+// Si la ultima visita quedo en nodos, el boton tiene que salir ya encendido.
+$('vista-switch').querySelectorAll('[data-vista]').forEach(b =>
+    b.setAttribute('aria-pressed', String(b.dataset.vista === vistaDirectorio)));
+
 $('anterior').onclick=()=>{pagina--;cargar();}; $('siguiente').onclick=()=>{pagina++;cargar();};
 cargar(); setInterval(()=>{if(!document.hidden&&!document.querySelector('.overlay.abierto'))cargar();},60000);
 </script>
