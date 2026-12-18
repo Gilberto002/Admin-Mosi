@@ -28,7 +28,7 @@ $evento = strtolower(trim((string) ($body['evento'] ?? '')));
 $permitidos = [
     'inicio', 'fin', 'cancelacion', 'error', 'intermitencia',
     'app_arranque', 'app_primer_plano', 'app_segundo_plano', 'app_cierre', 'app_caida',
-    'medicion_parcial',
+    'medicion_parcial', 'ecg_error',
 ];
 if ($serie === '') responderEvento(422, ['ok' => false, 'error' => 'numero_serie es obligatorio']);
 if ($requestId === null) responderEvento(422, ['ok' => false, 'error' => 'request_id es obligatorio']);
@@ -85,6 +85,9 @@ try {
         // las que la cabina tiene encendidas, pero no todas. El detalle dice
         // cuantas y cuales faltaron.
         'medicion_parcial' => ['warning', 'MEDICION_PARCIAL', 'La toma de signos se quedo a medias.'],
+        // El ECG se intento y no genero trazo. El detalle trae el codigo
+        // (ECG-01 a ECG-08) que dice cual de los ocho motivos fue.
+        'ecg_error' => ['error', 'ECG_ERROR', 'El ECG no genero trazo.'],
     ][$evento];
     $detalle = textoEvento($body['detalle'] ?? null, 300);
     $payloadDatos = [
@@ -93,6 +96,18 @@ try {
         'version_name' => textoEvento($body['version_name'] ?? null, 60),
         'version_code' => enteroEvento($body['version_code'] ?? null),
     ];
+    if ($evento === 'ecg_error') {
+        // El detalle llega como "ECG-04 ECG_SIN_IMAGEN: El ECG no genero la
+        // imagen del trazo.". Se parte aqui, no en el navegador: asi el panel
+        // puede agrupar por codigo y la clave cruda no se imprime en la
+        // bitacora. Si el formato no cuadra se deja el detalle tal cual, que es
+        // lo que haria una cabina con otra version.
+        if ($detalle !== null && preg_match('/^(ECG-\d{2})\s+(ECG_[A-Z_]+)\s*:\s*(.+)$/u', $detalle, $m)) {
+            $payloadDatos['codigo_ecg'] = $m[1];
+            $payloadDatos['clave_ecg'] = $m[2];
+            $payloadDatos['motivo_ecg'] = textoEvento($m[3], 200);
+        }
+    }
     if ($evento === 'intermitencia') {
         // Las dos horas del corte viajan en el cuerpo y no se deducen de
         // fecha_evento: el evento llega cuando la red vuelve, que puede ser

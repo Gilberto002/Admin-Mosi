@@ -247,7 +247,8 @@ try {
                     SUM(CASE WHEN codigo = \'TELEMEDICINA_FIN\' THEN 1 ELSE 0 END) AS fin,
                     SUM(CASE WHEN codigo = \'RED_INTERMITENCIA\' THEN 1 ELSE 0 END) AS intermitencia,
                     SUM(CASE WHEN codigo LIKE \'APP[_]%\' THEN 1 ELSE 0 END) AS app,
-                    SUM(CASE WHEN codigo = \'MEDICION_PARCIAL\' THEN 1 ELSE 0 END) AS parcial
+                    SUM(CASE WHEN codigo = \'MEDICION_PARCIAL\' THEN 1 ELSE 0 END) AS parcial,
+                    SUM(CASE WHEN codigo = \'ECG_ERROR\' THEN 1 ELSE 0 END) AS ecg
              FROM vendingm.telemedicina_mosi_eventos WHERE id_mosi = :id'
         );
         $totales->execute(['id' => $idMosi]);
@@ -259,6 +260,7 @@ try {
             'eventos_intermitencia' => (int) ($fila['intermitencia'] ?? 0),
             'eventos_app' => (int) ($fila['app'] ?? 0),
             'eventos_parcial' => (int) ($fila['parcial'] ?? 0),
+            'eventos_ecg' => (int) ($fila['ecg'] ?? 0),
         ];
 
         // Estado de la reactivacion. Va dentro de un try a proposito: si esto

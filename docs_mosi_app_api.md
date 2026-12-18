@@ -64,7 +64,9 @@ El `numero_serie` del cuerpo debe coincidir con la cabina asociada al token.
 
 `POST /api/mosi_telemedicina_evento.php` registra el ciclo técnico de la consulta
 con el mismo token individual. Los eventos permitidos son `inicio`, `fin`,
-`cancelacion`, `error` e `intermitencia`.
+`cancelacion`, `error`, `intermitencia`, los cinco del ciclo de la app
+(`app_arranque`, `app_primer_plano`, `app_segundo_plano`, `app_cierre`,
+`app_caida`), `medicion_parcial` y `ecg_error`.
 
 ```json
 {
@@ -109,6 +111,48 @@ una sesión de telemedicina: así un reintento tardío nunca se confunde con un 
 nuevo. El servidor lo guarda con nivel `warning` y código `RED_INTERMITENCIA`, y la
 ficha del módulo lo muestra en la carpeta **Eventos** bajo el filtro *Intermitencia
 en servicio*.
+
+### Fallo del ECG
+
+El evento `ecg_error` lo manda la cabina cuando se intentó un ECG y no generó
+trazo. Solo se envía si el ECG **se intentó**: una paciente que simplemente no se
+lo hizo no produce evento, o se marcaría a casi todas. Uno por intento, aunque el
+reintento interno falle varias veces.
+
+El `detalle` trae el código y el motivo en un formato fijo que el servidor trocea:
+
+```json
+{
+  "request_id": "uuid-unico",
+  "numero_serie": "MOSI-001",
+  "sesion_id": "app-uuid-unico",
+  "evento": "ecg_error",
+  "detalle": "ECG-04 ECG_SIN_IMAGEN: El ECG no genero la imagen del trazo.",
+  "version_code": 77,
+  "version_name": "1.0.77"
+}
+```
+
+Los ocho códigos:
+
+| Código | Clave | Qué pasó |
+|---|---|---|
+| ECG-01 | `ECG_APP_NO_DISPONIBLE` | la app de ECG no se pudo abrir |
+| ECG-02 | `ECG_SIN_ALMACENAMIENTO` | no hay almacenamiento externo montado |
+| ECG-03 | `ECG_SIN_ARCHIVO` | nunca apareció el XML de esa medición |
+| ECG-04 | `ECG_SIN_IMAGEN` | hay XML pero el JPG no se escribió o no se puede leer |
+| ECG-05 | `ECG_XML_ILEGIBLE` | el XML llegó vacío |
+| ECG-06 | `ECG_DATOS_INCOMPLETOS` | resultado sin frecuencia cardíaca o sin imagen |
+| ECG-07 | `ECG_TIEMPO_AGOTADO` | se agotó la espera |
+| ECG-08 | `ECG_FALLO_LECTURA` | excepción al leer los archivos |
+
+El servidor lo guarda con nivel `error` y código `ECG_ERROR`, y deja en el payload
+`codigo_ecg`, `clave_ecg` y `motivo_ecg`. Si el `detalle` no cuadra con ese
+formato se conserva entero y la ficha lo muestra tal cual. En la carpeta
+**Eventos** aparece bajo el filtro *Fallo de ECG*.
+
+No enviar en `detalle` nada de la paciente: el código y su mensaje bastan para
+saber qué cabina falla y por qué.
 
 ## Actualizaciones MOSI
 

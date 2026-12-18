@@ -283,6 +283,13 @@ $esAdmin = Auth::isAdmin() && !Auth::isUsuarioMaquinasDashboard();
            de que el de la cabina va desfasado. Va en linea con el resto del
            detalle, en ambar, para que se lea sin convertirse en una alarma. */
         .ev-reloj { color:var(--ambar); font-weight:700; }
+        /* Codigo del fallo de ECG (ECG-04). Es lo que se le dice a soporte, asi
+           que va destacado y se puede leer de un vistazo en una lista larga.
+           Sin color-mix se queda en texto rojo en negrita, que sigue sirviendo. */
+        .ev-codigo { display:inline-block; margin-left:4px; padding:1px 5px; border-radius:4px;
+                     font-size:11px; font-weight:700; letter-spacing:.02em; color:var(--critico);
+                     background:color-mix(in srgb, var(--critico) 14%, transparent);
+                     border:1px solid color-mix(in srgb, var(--critico) 32%, transparent); }
         /* La bitacora llega recortada a los 40 ultimos; las pastillas cuentan
            sobre la tabla entera. Esta linea explica la diferencia. */
         .ev-recorte { margin-top:10px; padding-top:10px; border-top:1px dashed var(--linea);
@@ -1051,6 +1058,7 @@ function nombreEventoMosi(codigo) {
         APP_CIERRE: 'La app se cerró',
         APP_CAIDA: 'La app se cerró sola',
         MEDICION_PARCIAL: 'Medición a medias',
+        ECG_ERROR: 'ECG sin trazo',
         REACTIVACION_AUTORIZADA: 'Reactivación autorizada',
         REACTIVACION_ENTREGADA: 'Reactivación entregada',
         VIDEOLOOP_RESCATE: 'Rescate de VideoLoop',
@@ -1215,6 +1223,7 @@ const EVENTO_FILTROS = [
     { id:'todos',         titulo:'Todos' },
     { id:'app',           titulo:'Ciclo de la app' },
     { id:'parcial',       titulo:'Medición a medias' },
+    { id:'ecg',           titulo:'Fallo de ECG' },
     { id:'inicio',        titulo:'Inicio de teleconsulta' },
     { id:'fin',           titulo:'Fin de teleconsulta' },
     { id:'intermitencia', titulo:'Intermitencia en servicio' },
@@ -1242,6 +1251,7 @@ function claseEventoMosi(e) {
     // pastillas para una sola cosa, que es si la app se mantiene en pie.
     if (codigo.startsWith('APP_') || tipo.startsWith('app_')) return 'app';
     if (codigo === 'MEDICION_PARCIAL' || tipo === 'medicion_parcial') return 'parcial';
+    if (codigo === 'ECG_ERROR' || tipo === 'ecg_error') return 'ecg';
     if (tipo === 'inicio' || codigo === 'TELEMEDICINA_INICIO') return 'inicio';
     if (tipo === 'fin' || codigo === 'TELEMEDICINA_FIN') return 'fin';
     return 'otros';
@@ -1284,6 +1294,23 @@ function renderEventosMosi(lista, totales = null) {
                 html:`<div class="evento ${escapeHtml(e.nivel) || 'warning'}"><strong>Intermitencia en servicio</strong><small>${detalle}${dur ? ' · Sin internet ' + escapeHtml(dur) : ''}${avisoReloj}${avisoCabina}</small></div>` };
         }
 
+        // El fallo de ECG lleva su codigo delante del motivo: ECG-04 es lo que
+        // se le dice a soporte, y agrupa los ocho motivos posibles. La clave
+        // cruda (ECG_SIN_IMAGEN) no se imprime: no la lee nadie.
+        if (clase === 'ecg') {
+            const cod = carga?.codigo_ecg ? String(carga.codigo_ecg) : '';
+            // Sin codigo partido -- cabina con otra version -- se cae al
+            // detalle completo, que al menos dice algo.
+            // Se recorta antes de elegir: un motivo que sea solo espacios es
+            // truthy en JS y dejaria un " · " colgando sin texto detras.
+            const texto = v => String(v ?? '').trim();
+            const motivo = texto(carga?.motivo_ecg) || texto(carga?.detalle) || texto(e.mensaje);
+            return { clase, nivel:e.nivel || 'error',
+                html:`<div class="evento ${escapeHtml(e.nivel) || 'error'}"><strong>ECG sin trazo</strong>`
+                   + `${cod ? ' · <span class="ev-codigo">' + escapeHtml(cod) + '</span>' : ''}`
+                   + `<small>${escapeHtml(fechaEventoMosi(e.fecha_evento))}${motivo ? ' · ' + escapeHtml(motivo) : ''}</small></div>` };
+        }
+
         // Los eventos de la app y la medicion a medias comparten forma: un
         // titulo legible y, debajo, la hora y lo que la cabina conto. Sin esto
         // caerian en la rama de abajo y se verian como APP_SEGUNDO_PLANO.
@@ -1319,6 +1346,7 @@ function renderEventosMosi(lista, totales = null) {
     // Si el servidor no los manda -- una version anterior -- se cuenta lo que hay.
     const TOTAL_POR_FILTRO = {
         todos: 'eventos', app: 'eventos_app', parcial: 'eventos_parcial',
+        ecg: 'eventos_ecg',
         inicio: 'eventos_inicio', fin: 'eventos_fin', intermitencia: 'eventos_intermitencia',
     };
     const enLista = id => id === 'todos' ? filas.length : filas.filter(f => f.clase === id).length;
