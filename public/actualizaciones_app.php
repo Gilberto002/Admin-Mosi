@@ -702,6 +702,9 @@ $esCanalMosi = $canalServidor === AppActualizaciones::CANAL_MOSI;
                     <div class="full checks">
                         <label class="check-row"><input name="activa" type="checkbox" value="1" checked> Activa</label>
                         <label class="check-row"><input name="obligatoria" type="checkbox" value="1"> Obligatoria</label>
+<?php if ($esCanalMosi): ?>
+                        <label class="check-row" title="No se ofrece al canal entero. Solo llega a las MOSI a las que se la lances desde el directorio de modulos."><input name="dirigida" type="checkbox" value="1"> Solo a las MOSI que yo elija</label>
+<?php endif; ?>
                     </div>
                     <div class="full">
                         <label for="fecha_publicacion">Programar publicacion</label>
@@ -2650,6 +2653,7 @@ function renderVersiones() {
                     ${estadoPublicacion(a)}
                     ${a.activa ? badge('Activa', 'badge-info') : ''}
                     ${a.obligatoria ? badge('Obligatoria', 'badge-warn') : badge('Opcional', 'badge-info')}
+                    ${a.dirigida ? badge('Dirigida', 'badge-warn') : ''}
                 </td>
                 <td>
                     <a href="${escapeHtml(a.apk_url)}" target="_blank" rel="noopener">Descargar</a>
@@ -2662,6 +2666,7 @@ function renderVersiones() {
                     <div class="acciones-tabla">
                         <label class="check-row"><input type="checkbox" data-id="${a.id_actualizacion}" data-campo="activa" ${a.activa ? 'checked' : ''}> Activa</label>
                         <label class="check-row"><input type="checkbox" data-id="${a.id_actualizacion}" data-campo="obligatoria" ${a.obligatoria ? 'checked' : ''}> Obligatoria</label>
+                        ${CANAL_APP === 'mosi' ? `<label class="check-row" title="Solo llega a las MOSI a las que se la lances desde el directorio"><input type="checkbox" data-id="${a.id_actualizacion}" data-campo="dirigida" ${a.dirigida ? 'checked' : ''}> Dirigida</label>` : ''}
                         <input class="fecha-mini" type="datetime-local" data-id="${a.id_actualizacion}" data-campo="fecha_publicacion" value="${escapeHtml(fechaInput(a.fecha_publicacion))}" title="Programar publicacion">
                     </div>
                 </td>
@@ -3146,6 +3151,7 @@ async function guardarEstadoVersion(ev) {
                 id_actualizacion: id,
                 activa: item.activa ? 1 : 0,
                 obligatoria: item.obligatoria ? 1 : 0,
+                dirigida: item.dirigida ? 1 : 0,
                 fecha_publicacion: item.fecha_publicacion || '',
                 canal_app: CANAL_APP,
             }),
@@ -3174,6 +3180,7 @@ $('#form-apk').addEventListener('submit', async ev => {
     const fd = new FormData(form);
     if (!fd.has('activa')) fd.append('activa', '0');
     if (!fd.has('obligatoria')) fd.append('obligatoria', '0');
+    if (CANAL_APP === 'mosi' && !fd.has('dirigida')) fd.append('dirigida', '0');
 
     try {
         boton.disabled = true;

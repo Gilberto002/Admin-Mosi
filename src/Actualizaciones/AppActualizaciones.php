@@ -105,7 +105,48 @@ final class AppActualizaciones
                 CREATE INDEX IX_app_actualizaciones_eventos_mosi ON vendingm.app_actualizaciones_eventos(id_mosi, fecha DESC);
         ");
 
+        $pdo->exec("
+            IF COL_LENGTH('vendingm.app_actualizaciones', 'dirigida') IS NULL
+                ALTER TABLE vendingm.app_actualizaciones ADD dirigida BIT NOT NULL
+                    CONSTRAINT DF_app_actualizaciones_dirigida DEFAULT 0;
+        ");
+
+        self::asegurarTablaDestinos($pdo);
         self::asegurarTablaComandos($pdo);
+    }
+
+    /**
+     * Destinos de una actualizacion dirigida: a que cabinas se les lanzo.
+     *
+     * Una actualizacion marcada como dirigida NO sale en el canal general. Solo
+     * llega a las cabinas que esten aqui, con estado 'pendiente'. El registro es
+     * durable a proposito: si la cabina esta apagada o sin red cuando se pulsa el
+     * boton, se la lleva en cuanto vuelva, en vez de perderse como pasaria con un
+     * encargo de los que caducan a los cinco minutos.
+     */
+    public static function asegurarTablaDestinos(PDO $pdo): void
+    {
+        $pdo->exec("
+            IF OBJECT_ID('vendingm.app_actualizaciones_destinos', 'U') IS NULL
+            BEGIN
+                CREATE TABLE vendingm.app_actualizaciones_destinos (
+                    id_destino INT IDENTITY(1,1) NOT NULL PRIMARY KEY,
+                    id_actualizacion INT NOT NULL,
+                    id_mosi INT NOT NULL,
+                    numero_serie NVARCHAR(100) NULL,
+                    estado NVARCHAR(20) NOT NULL CONSTRAINT DF_app_act_destinos_estado DEFAULT 'pendiente',
+                    id_usuario INT NULL,
+                    fecha DATETIME2 NOT NULL CONSTRAINT DF_app_act_destinos_fecha DEFAULT SYSDATETIME(),
+                    fecha_entrega DATETIME2 NULL,
+                    fecha_cierre DATETIME2 NULL,
+                    detalle NVARCHAR(500) NULL
+                );
+                CREATE UNIQUE INDEX UX_app_act_destinos
+                    ON vendingm.app_actualizaciones_destinos (id_actualizacion, id_mosi);
+                CREATE INDEX IX_app_act_destinos_mosi
+                    ON vendingm.app_actualizaciones_destinos (id_mosi, estado);
+            END
+        ");
     }
 
     public static function asegurarTablaComandos(PDO $pdo): void
@@ -223,24 +264,130 @@ final class AppActualizaciones
         return $stmt->rowCount() > 0;
     }
 
-    public static function actualizacionPara(PDO $pdo, int $versionCodeActual, string $canal = self::CANAL_CLIENTES): ?array
-    {
+    /**
+     * La actualizacion que le toca a quien pregunta, o null si esta al dia.
+     *
+     * Hay dos clases de actualizacion en el canal:
+     *
+     *   - ABIERTA (dirigida = 0): se ofrece a todas las cabinas del canal con
+     *     version menor. Es el comportamiento de siempre.
+     *   - DIRIGIDA (dirigida = 1): NO sale en el canal general. Solo llega a las
+     *     cabinas que alguien eligio desde el panel, que quedan anotadas en
+     *     app_actualizaciones_destinos con estado 'pendiente'.
+     *
+     * Por eso [$idMosi] importa: sin el solo se ven las abiertas. Se pasa null
+     * desde los canales que no identifican cabina (el de clientes), y entonces la
+     * consulta se queda igual que antes.
+     *
+     * Si hay candidatas de las dos clases gana la de version_code mas alto: el
+     * criterio es el mismo que usa el cliente para decidir si vale la pena
+     * instalar, asi que mezclar los dos origenes no cambia la comparacion.
+     */
+    public static function actualizacionPara(
+        PDO $pdo,
+        int $versionCodeActual,
+        string $canal = self::CANAL_CLIENTES,
+        ?int $idMosi = null
+    ): ?array {
         self::asegurarTablas($pdo);
         $canal = self::normalizarCanal($canal);
+        $params = ['version_code_actual' => $versionCodeActual, 'canal_app' => $canal];
+        // COALESCE y no a.dirigida a secas: la columna se anade en caliente y una
+        // fila vieja puede traer NULL antes de que el DEFAULT la alcance.
+        $alcance = 'COALESCE(a.dirigida, 0) = 0';
+        if ($idMosi !== null) {
+            $alcance = "(COALESCE(a.dirigida, 0) = 0 OR EXISTS (
+                            SELECT 1 FROM vendingm.app_actualizaciones_destinos d
+                             WHERE d.id_actualizacion = a.id_actualizacion
+                               AND d.id_mosi = :id_mosi
+                               AND d.estado = 'pendiente'))";
+            $params['id_mosi'] = $idMosi;
+        }
         $stmt = $pdo->prepare(
-            "SELECT TOP 1 id_actualizacion, canal_app, version_code, version_name, apk_url, apk_archivo, sha256,
-                    obligatoria, activa, fecha_publicacion, notas, fecha
-             FROM vendingm.app_actualizaciones
-             WHERE activa = 1
-               AND canal_app = :canal_app
-               AND (fecha_publicacion IS NULL OR fecha_publicacion <= SYSDATETIME())
-               AND version_code > :version_code_actual
-             ORDER BY version_code DESC, fecha DESC"
+            "SELECT TOP 1 a.id_actualizacion, a.canal_app, a.version_code, a.version_name, a.apk_url, a.apk_archivo,
+                    a.sha256, a.obligatoria, a.activa, a.fecha_publicacion, a.notas, a.fecha,
+                    COALESCE(a.dirigida, 0) AS dirigida
+             FROM vendingm.app_actualizaciones a
+             WHERE a.activa = 1
+               AND a.canal_app = :canal_app
+               AND (a.fecha_publicacion IS NULL OR a.fecha_publicacion <= SYSDATETIME())
+               AND a.version_code > :version_code_actual
+               AND $alcance
+             ORDER BY a.version_code DESC, a.fecha DESC"
         );
-        $stmt->execute(['version_code_actual' => $versionCodeActual, 'canal_app' => $canal]);
+        $stmt->execute($params);
         $row = $stmt->fetch(PDO::FETCH_ASSOC);
 
         return $row ? self::normalizarActualizacion($row) : null;
+    }
+
+    /**
+     * Anota que a esta cabina se le lanzo esta actualizacion. Devuelve la fila.
+     *
+     * Si ya estaba anotada se reabre en vez de duplicarse: el indice unico por
+     * (actualizacion, cabina) es lo que impide que pulsar el boton dos veces deje
+     * dos encargos vivos para lo mismo.
+     */
+    public static function asignarDestino(PDO $pdo, int $idActualizacion, int $idMosi, ?string $serie, ?int $idUsuario): array
+    {
+        self::asegurarTablas($pdo);
+        $stmt = $pdo->prepare(
+            "UPDATE vendingm.app_actualizaciones_destinos
+                SET estado = 'pendiente', id_usuario = :id_usuario, fecha = SYSDATETIME(),
+                    fecha_entrega = NULL, fecha_cierre = NULL, detalle = NULL
+              WHERE id_actualizacion = :id_actualizacion AND id_mosi = :id_mosi"
+        );
+        $stmt->execute([
+            'id_actualizacion' => $idActualizacion,
+            'id_mosi' => $idMosi,
+            'id_usuario' => $idUsuario,
+        ]);
+        if ($stmt->rowCount() === 0) {
+            $alta = $pdo->prepare(
+                "INSERT INTO vendingm.app_actualizaciones_destinos
+                 (id_actualizacion, id_mosi, numero_serie, estado, id_usuario)
+                 VALUES (:id_actualizacion, :id_mosi, :numero_serie, 'pendiente', :id_usuario)"
+            );
+            $alta->execute([
+                'id_actualizacion' => $idActualizacion,
+                'id_mosi' => $idMosi,
+                'numero_serie' => self::texto($serie, 100),
+                'id_usuario' => $idUsuario,
+            ]);
+        }
+        return ['id_actualizacion' => $idActualizacion, 'id_mosi' => $idMosi, 'estado' => 'pendiente'];
+    }
+
+    /**
+     * Cierra el destino de una cabina. [$estado] es 'instalada' o 'error'; se usa
+     * desde el reporte de eventos del cliente, no desde el panel.
+     */
+    public static function cerrarDestino(PDO $pdo, int $idActualizacion, int $idMosi, string $estado, ?string $detalle = null): void
+    {
+        self::asegurarTablas($pdo);
+        $stmt = $pdo->prepare(
+            "UPDATE vendingm.app_actualizaciones_destinos
+                SET estado = :estado, fecha_cierre = SYSDATETIME(), detalle = :detalle
+              WHERE id_actualizacion = :id_actualizacion AND id_mosi = :id_mosi"
+        );
+        $stmt->execute([
+            'estado' => self::texto($estado, 20) ?? 'instalada',
+            'detalle' => self::texto($detalle, 500),
+            'id_actualizacion' => $idActualizacion,
+            'id_mosi' => $idMosi,
+        ]);
+    }
+
+    /** Marca que la cabina ya se llevo el aviso, sin cerrarlo. */
+    public static function marcarDestinoEntregado(PDO $pdo, int $idActualizacion, int $idMosi): void
+    {
+        self::asegurarTablas($pdo);
+        $stmt = $pdo->prepare(
+            "UPDATE vendingm.app_actualizaciones_destinos
+                SET fecha_entrega = COALESCE(fecha_entrega, SYSDATETIME())
+              WHERE id_actualizacion = :id_actualizacion AND id_mosi = :id_mosi AND estado = 'pendiente'"
+        );
+        $stmt->execute(['id_actualizacion' => $idActualizacion, 'id_mosi' => $idMosi]);
     }
 
     public static function ultimaActiva(PDO $pdo, string $canal = self::CANAL_CLIENTES): ?array
@@ -248,11 +395,16 @@ final class AppActualizaciones
         self::asegurarTablas($pdo);
         $canal = self::normalizarCanal($canal);
         $stmt = $pdo->prepare(
+            // Solo las abiertas: una dirigida no es "la ultima activa del canal",
+            // porque no se le ofrece a nadie que no este en sus destinos. Decir lo
+            // contrario haria que una cabina a la que nunca se le lanzo se viera a
+            // si misma como atrasada.
             "SELECT TOP 1 id_actualizacion, canal_app, version_code, version_name, apk_url, apk_archivo, sha256,
-                    obligatoria, activa, fecha_publicacion, notas, fecha
+                    obligatoria, activa, fecha_publicacion, notas, fecha, COALESCE(dirigida, 0) AS dirigida
              FROM vendingm.app_actualizaciones
              WHERE activa = 1
                AND canal_app = :canal_app
+               AND COALESCE(dirigida, 0) = 0
                AND (fecha_publicacion IS NULL OR fecha_publicacion <= SYSDATETIME())
              ORDER BY version_code DESC, fecha DESC"
         );
@@ -302,6 +454,7 @@ final class AppActualizaciones
         $row['version_code'] = (int) $row['version_code'];
         $row['obligatoria'] = (bool) $row['obligatoria'];
         $row['activa'] = (bool) $row['activa'];
+        $row['dirigida'] = (bool) ($row['dirigida'] ?? false);
         if (!empty($row['id_actualizacion']) && !empty($_SERVER['HTTP_HOST'])) {
             $row['apk_url'] = self::urlDescarga((int) $row['id_actualizacion'], $row['canal_app']);
         }

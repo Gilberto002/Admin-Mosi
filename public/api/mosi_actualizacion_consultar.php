@@ -20,7 +20,15 @@ try {
     $mosi=MosiApi::autenticar($pdo,$serie);
     $version=filter_var($body['version_code_actual']??$body['version_code']??0,FILTER_VALIDATE_INT);
     $version=$version===false?0:max(0,(int)$version);
-    $actualizacion=AppActualizaciones::actualizacionPara($pdo,$version,AppActualizaciones::CANAL_MOSI);
+    // Con la cabina identificada: ademas de las abiertas, le tocan las dirigidas
+    // que alguien le lanzo desde el panel.
+    $actualizacion=AppActualizaciones::actualizacionPara($pdo,$version,AppActualizaciones::CANAL_MOSI,(int)$mosi['id_mosi']);
+    // Si lo que le toca es una dirigida, queda anotado que ya se la llevo. No se
+    // cierra aqui: cerrar es cosa del reporte de instalacion, y entre consultar e
+    // instalar la cabina puede apagarse.
+    if ($actualizacion && !empty($actualizacion['dirigida'])) {
+        AppActualizaciones::marcarDestinoEntregado($pdo,(int)$actualizacion['id_actualizacion'],(int)$mosi['id_mosi']);
+    }
     $ultima=$actualizacion?:AppActualizaciones::ultimaActiva($pdo,AppActualizaciones::CANAL_MOSI);
     foreach (['actualizacion','ultima'] as $clave) {
         $ref = $clave==='actualizacion' ? $actualizacion : $ultima;
