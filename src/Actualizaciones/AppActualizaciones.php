@@ -378,6 +378,26 @@ final class AppActualizaciones
         ]);
     }
 
+    /**
+     * Si esta actualizacion se le lanzo a esta cabina y sigue sin cerrarse.
+     *
+     * Es lo que distingue "me la asignaron a mi" de "esta publicada para todos",
+     * y la cabina lo necesita: una version opcional no se instala sola, pero una
+     * que un administrador eligio para ESTA cabina si, porque ya hubo una persona
+     * decidiendo. Vale tambien para las abiertas: el boton del panel puede lanzar
+     * cualquiera de las dos, y en ambos casos queda un destino.
+     */
+    public static function hayDestinoPendiente(PDO $pdo, int $idActualizacion, int $idMosi): bool
+    {
+        self::asegurarTablas($pdo);
+        $stmt = $pdo->prepare(
+            "SELECT TOP 1 1 FROM vendingm.app_actualizaciones_destinos
+              WHERE id_actualizacion = :id_actualizacion AND id_mosi = :id_mosi AND estado = 'pendiente'"
+        );
+        $stmt->execute(['id_actualizacion' => $idActualizacion, 'id_mosi' => $idMosi]);
+        return $stmt->fetchColumn() !== false;
+    }
+
     /** Marca que la cabina ya se llevo el aviso, sin cerrarlo. */
     public static function marcarDestinoEntregado(PDO $pdo, int $idActualizacion, int $idMosi): void
     {

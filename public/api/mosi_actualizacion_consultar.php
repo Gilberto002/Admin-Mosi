@@ -26,8 +26,20 @@ try {
     // Si lo que le toca es una dirigida, queda anotado que ya se la llevo. No se
     // cierra aqui: cerrar es cosa del reporte de instalacion, y entre consultar e
     // instalar la cabina puede apagarse.
-    if ($actualizacion && !empty($actualizacion['dirigida'])) {
-        AppActualizaciones::marcarDestinoEntregado($pdo,(int)$actualizacion['id_actualizacion'],(int)$mosi['id_mosi']);
+    //
+    // 'asignada' es lo que le dice a la cabina que ESTA version la eligio alguien
+    // para ella. Sin eso, una version opcional lanzada desde el panel se quedaria
+    // esperando a que un operador acepte el aviso delante del quiosco, que es
+    // justo lo que el boton viene a evitar. Se comprueba tambien para las
+    // abiertas: el boton puede lanzar cualquiera de las dos.
+    if ($actualizacion) {
+        $asignada = AppActualizaciones::hayDestinoPendiente(
+            $pdo,(int)$actualizacion['id_actualizacion'],(int)$mosi['id_mosi']
+        );
+        $actualizacion['asignada'] = $asignada;
+        if ($asignada) {
+            AppActualizaciones::marcarDestinoEntregado($pdo,(int)$actualizacion['id_actualizacion'],(int)$mosi['id_mosi']);
+        }
     }
     $ultima=$actualizacion?:AppActualizaciones::ultimaActiva($pdo,AppActualizaciones::CANAL_MOSI);
     foreach (['actualizacion','ultima'] as $clave) {
