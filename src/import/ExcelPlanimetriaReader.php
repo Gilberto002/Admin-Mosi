@@ -257,8 +257,20 @@ private function convertirCarril(string $ubicacionRaw, int $cabina): ?int
         return null;
     }
     $n = (int) $texto;
-    if ($cabina === 2 && $n > 58) {
-        $n -= 100;
+    // 2026-12-21: la regla era "if ($cabina === 2 && $n > 58) $n -= 100",
+    // que solo contempla DOS cabinas. Hay una unidad de tres y el sistema
+    // debe soportar N: la cabina 3 escribe sus carriles como 2xx y con la
+    // regla vieja se quedaban en 201..268, numeros que ninguna maquina
+    // tiene (la extension llega a 68), asi que la carga apuntaba a carriles
+    // inexistentes SIN fallar. Ahora el desplazamiento se calcula de la
+    // cabina, igual que CarrilesFisicos::numeroLocalCabina(): cabina 2
+    // resta 100, cabina 3 resta 200, cabina N resta (N-1)*100.
+    // La condicion "> desplazamiento" en vez de "> 58" ademas evita el
+    // negativo que daba la regla vieja con una cabina 2 escrita en local
+    // (059 -> -41).
+    $desplazamiento = ($cabina - 1) * 100;
+    if ($desplazamiento > 0 && $n > $desplazamiento) {
+        $n -= $desplazamiento;
     }
     return $n;
 }

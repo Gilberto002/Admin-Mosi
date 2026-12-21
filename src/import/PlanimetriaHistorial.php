@@ -104,7 +104,12 @@ final class PlanimetriaHistorial
             $textoCarril = trim((string) ($fila['ubicacion_carril'] ?? ''));
             if ($idMaquina === null || $textoCarril === '' || !ctype_digit($textoCarril)) continue;
             $numeroCarril = (int) $textoCarril;
-            if ($cabina === 2 && $numeroCarril > 58) $numeroCarril -= 100;
+            // 2026-12-21: generalizado a N cabinas, ver
+            // ExcelPlanimetriaReader::convertirCarril().
+            $desplazamiento = ($cabina - 1) * 100;
+            if ($desplazamiento > 0 && $numeroCarril > $desplazamiento) {
+                $numeroCarril -= $desplazamiento;
+            }
             if ($numeroCarril <= 0) continue;
 
             $detalle->execute([

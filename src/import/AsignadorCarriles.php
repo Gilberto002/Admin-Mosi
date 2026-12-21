@@ -65,8 +65,13 @@ public function asignar(int $idReabastecimiento, int $idMaquina, int $cabina): a
             $noMatcheados[] = ['codigo_barras' => $identificador, 'ubicacion_carril' => (string) $fila['ubicacion_carril']];
             continue;
         }
-        if ($cabina === 2 && $numeroCarril > 58) {
-            $numeroCarril -= 100;
+        // 2026-12-21: generalizado a N cabinas, igual que
+        // ExcelPlanimetriaReader::convertirCarril(). Ver el comentario de
+        // alla: con la regla vieja la cabina 3 asignaba al carril 2xx, que
+        // no existe, y el producto salia como "no asignado".
+        $desplazamiento = ($cabina - 1) * 100;
+        if ($desplazamiento > 0 && $numeroCarril > $desplazamiento) {
+            $numeroCarril -= $desplazamiento;
         }
         $upd->execute(['idProducto' => $fila['id_producto'], 'idMaquina' => $idMaquina, 'numeroCarril' => $numeroCarril]);
         if ($upd->rowCount() === 0) {
