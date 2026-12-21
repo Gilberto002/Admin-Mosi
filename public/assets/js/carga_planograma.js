@@ -20,6 +20,17 @@
 
     const CARRILES_POR_CHAROLA = 9;
 
+    // La caducidad de un medicamento viene impresa como MES/ANIO, sin dia
+    // (lo dice la caja: "CAD 06/2027"). El campo es <input type="month">,
+    // que entrega "2027-06"; aqui se le pone el dia 1 porque la base guarda
+    // una fecha completa. Criterio del usuario (2026-12-21): expiran el 1.
+    // Si llega algo que ya trae dia, se respeta tal cual.
+    function diaPrimero(valor) {
+        const v = (valor || '').trim();
+        if (/^\d{4}-\d{2}$/.test(v)) return v + '-01';
+        return v;
+    }
+
     const el = (id) => document.getElementById(id);
 
     const estado = {
@@ -236,7 +247,7 @@
                     <td style="text-align:right">${p.capacidad_total}</td>
                     <td><input type="text" data-lote="${escapeHtml(p.codigo_barras)}" maxlength="50"
                                placeholder="obligatorio" ${bloqueada ? 'disabled' : ''}></td>
-                    <td><input type="date" data-cad="${escapeHtml(p.codigo_barras)}"
+                    <td><input type="month" data-cad="${escapeHtml(p.codigo_barras)}"
                                ${bloqueada ? 'disabled' : ''}></td>
                 </tr>`;
         }).join('');
@@ -256,7 +267,7 @@
         });
         el('tabla-productos').querySelectorAll('[data-cad]').forEach((inp) => {
             inp.addEventListener('input', () => {
-                estado.lotes[inp.dataset.cad].fecha_caducidad = inp.value;
+                estado.lotes[inp.dataset.cad].fecha_caducidad = diaPrimero(inp.value);
                 recalcular();
             });
         });

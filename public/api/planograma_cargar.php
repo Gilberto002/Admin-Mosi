@@ -131,6 +131,14 @@ try {
         if ($lote === '') {
             $faltantes[] = ['codigo_barras' => $codigo, 'campo' => 'numero_lote'];
         }
+        // La caducidad de un medicamento se imprime como MES/ANIO, sin dia.
+        // La pantalla manda ya "Y-m-01", pero se acepta tambien "Y-m" por si
+        // la llamada viene de otro sitio: el dia 1 es el criterio acordado
+        // con el usuario (2026-12-21), no una suposicion de este archivo.
+        if (preg_match('/^\d{4}-\d{2}$/', $caducidad)) {
+            $caducidad .= '-01';
+        }
+
         if ($caducidad === '') {
             $faltantes[] = ['codigo_barras' => $codigo, 'campo' => 'fecha_caducidad'];
         } elseif (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $caducidad)
