@@ -175,7 +175,7 @@ final class PlanogramaAnalizador
         $stmt->execute(['padre' => $idPrincipal]);
         $esclavas = $stmt->fetchAll(PDO::FETCH_ASSOC);
         $stmt->closeCursor();
-        $esclavas = array_slice($esclavas, 0, 2);
+        // Sin recorte: N extensiones (decision del usuario 2026-12-21).
 
         // cabina 1 = principal, 2 = primera esclava, 3 = segunda
         $porCabina = [1 => ['id_maquina' => $idPrincipal, 'numero_serie' => (string) $maquina['numero_serie']]];
@@ -266,7 +266,7 @@ final class PlanogramaAnalizador
                     'El carril %s no existe en la plantilla fisica: la cabina %d llega hasta el %d.',
                     $c['ubicacion_carril'],
                     $cabina,
-                    $cabina > 1 ? $maximo + 100 : $maximo
+                    ($cabina - 1) * 100 + $maximo
                 );
                 continue;
             }

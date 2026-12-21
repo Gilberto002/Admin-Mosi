@@ -25,6 +25,7 @@ declare(strict_types=1);
 
 namespace App\Import;
 
+use App\Maquinas\CarrilesFisicos;
 use PhpOffice\PhpSpreadsheet\IOFactory;
 
 final class ExcelPlanogramaReader
@@ -244,7 +245,12 @@ final class ExcelPlanogramaReader
             }
             $numero = (int) $texto;
             $local  = $numero % 100;
-            if ($numero < 1 || $numero > 299 || $local < 1 || $local > 69) {
+            // El tope sale de la numeracion, no de un numero de cabinas fijo:
+            // la cabina N se escribe (N-1)*100 + local. Antes estaba en 299
+            // (tres cabinas); 2026-12-21 se abrio a N maquinas asociadas.
+            $maximo = (CarrilesFisicos::MAX_CABINAS - 1) * 100 + 99;
+            if ($numero < 1 || $numero > $maximo
+                || $local < 1 || $local > CarrilesFisicos::ULTIMO_PRINCIPAL) {
                 continue;
             }
             $encontrados[(int) $x] = $numero;

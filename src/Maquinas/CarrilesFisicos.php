@@ -7,10 +7,51 @@ use PDO;
 
 final class CarrilesFisicos
 {
+    /**
+     * El carril mas alto que admite la PLANTILLA, no el de una unidad concreta.
+     *
+     * Lo constante en la numeracion es el ultimo digito: va de 1 a 9, los
+     * multiplos de 10 no existen (charolas rotuladas 001-009, 011-019...).
+     * Lo que NO es constante es cuantas charolas tiene el mueble: hay unidades
+     * de seis, que llegan a 059, y de siete, que llegan a 069. Confirmado el
+     * 2026-12-21 con el planograma de CXC (siete, el 069 ocupado) frente a la
+     * foto de un mueble de seis.
+     *
+     * Por eso estos dos numeros son un SOBRE, no una verdad por maquina. Quien
+     * dice cuantos carriles tiene una unidad es su propio registro: el
+     * analizador cruza contra `carriles_registrados` y marca `no_registrado`
+     * lo que no este. Bajar estas constantes para "ajustarlas" a un mueble de
+     * seis tiraria los carriles 060-069 de los de siete.
+     */
     public const ULTIMO_PRINCIPAL = 69;
     public const ULTIMO_EXTENSION = 68;
 
-    /** Capacidad fisica de la extension de siete charolas, por carril normalizado. */
+    /**
+     * Cuantas cabinas admite la numeracion de carriles.
+     *
+     * No es un limite de producto: es el limite del ESQUEMA de numeracion.
+     * El carril de la cabina N se escribe como (N-1)*100 + local, y los
+     * planogramas y la plantilla lo traen con tres digitos: la cabina 10
+     * ocupa 901-969, que todavia caben, y la 11 necesitaria cuatro digitos.
+     * Subir de aqui obliga a cambiar la numeracion, no solo esta constante.
+     *
+     * El limite es del FORMATO, no de deducir la cabina: un lector que la
+     * tomara de una columna del Excel en vez de calcularla seguiria sin poder
+     * escribir la cabina 11 a tres digitos. Por eso la frontera se documenta
+     * aqui y no en quien hace la aritmetica.
+     *
+     * Decision del usuario 2026-12-21: la carga de stock debe soportar N
+     * maquinas asociadas, no dos. Antes esto estaba fijo en 3.
+     */
+    public const MAX_CABINAS = 10;
+
+    /**
+     * Capacidad fisica de la extension, por carril normalizado.
+     *
+     * Llega al 68 porque la extension medida tenia siete charolas. En una de
+     * seis los carriles 61-68 sencillamente no se consultan: sobran entradas,
+     * no falta ninguna. No recortar la tabla por eso.
+     */
     private const CAPACIDADES_EXTENSION = [
         1 => 11, 2 => 11, 3 => 11, 4 => 11, 5 => 11, 6 => 11, 7 => 11, 8 => 15, 9 => 15,
         11 => 11, 12 => 11, 13 => 11, 14 => 11, 15 => 11, 16 => 11, 17 => 7, 18 => 15, 19 => 15,
@@ -45,7 +86,7 @@ final class CarrilesFisicos
      */
     public static function numeroLocalCabina(int $numero, int $cabina): ?int
     {
-        if ($cabina < 1 || $cabina > 3) {
+        if ($cabina < 1 || $cabina > self::MAX_CABINAS) {
             return null;
         }
 
