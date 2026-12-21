@@ -61,7 +61,10 @@ final class PlanimetriaHistorial
         ?int $idMaquinaEsclava,
         string $nombreArchivo,
         string $usuario,
-        ?int $idUsuario
+        ?int $idUsuario,
+        // 2026-12-21: mapa cabina -> id_maquina, para unidades de mas de dos
+        // cabinas. Vacio = comportamiento de antes (1 principal, 2 esclava).
+        array $maquinasPorCabina = []
     ): int {
         $stmt = $this->pdo->prepare(
             'SELECT codigo_barras, clave, nombre, ubicacion_carril, cabina, numero_lote,
@@ -100,12 +103,22 @@ final class PlanimetriaHistorial
         );
         foreach ($filas as $fila) {
             $cabina = (int) ($fila['cabina'] ?? 1);
-            $idMaquina = $cabina === 2 ? $idMaquinaEsclava : $idMaquinaPrincipal;
+            $idMaquina = $maquinasPorCabina !== []
+                ? ($maquinasPorCabina[$cabina] ?? null)
+                : ($cabina === 2 ? $idMaquinaEsclava : $idMaquinaPrincipal);
             $textoCarril = trim((string) ($fila['ubicacion_carril'] ?? ''));
             if ($idMaquina === null || $textoCarril === '' || !ctype_digit($textoCarril)) continue;
             $numeroCarril = (int) $textoCarril;
-            if ($cabina === 2 && $numeroCarril > 58) $numeroCarril -= 100;
-            if ($numeroCarril <= 0) continue;
+            // 2026-12-21: generalizado a N cabinas, ver
+            // ExcelPlanimetriaReader::convertirCarril().
+            $desplazamiento = ($cabina - 1) * 100;
+            if ($desplazamiento > 0 && $numeroCarril > $desplazamiento) {
+                $numeroCarril -= $desplazamiento;
+            }
+            // 2026-12-21: los multiplos de 10 no existen en la maquina, ver
+            // ExcelPlanimetriaReader::convertirCarril(). El snapshot no debe
+            // registrar un carril que no existe.
+            if ($numeroCarril <= 0 || $numeroCarril % 10 === 0) continue;
 
             $detalle->execute([
                 'carga' => $idCarga,

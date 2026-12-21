@@ -257,8 +257,35 @@ private function convertirCarril(string $ubicacionRaw, int $cabina): ?int
         return null;
     }
     $n = (int) $texto;
-    if ($cabina === 2 && $n > 58) {
-        $n -= 100;
+    // 2026-12-21: la regla era "if ($cabina === 2 && $n > 58) $n -= 100",
+    // que solo contempla DOS cabinas. Hay una unidad de tres y el sistema
+    // debe soportar N: la cabina 3 escribe sus carriles como 2xx y con la
+    // regla vieja se quedaban en 201..268, numeros que ninguna maquina
+    // tiene (la extension llega a 68), asi que la carga apuntaba a carriles
+    // inexistentes SIN fallar. Ahora el desplazamiento se calcula de la
+    // cabina, igual que CarrilesFisicos::numeroLocalCabina(): cabina 2
+    // resta 100, cabina 3 resta 200, cabina N resta (N-1)*100.
+    // La condicion "> desplazamiento" en vez de "> 58" ademas evita el
+    // negativo que daba la regla vieja con una cabina 2 escrita en local
+    // (059 -> -41).
+    $desplazamiento = ($cabina - 1) * 100;
+    if ($desplazamiento > 0 && $n > $desplazamiento) {
+        $n -= $desplazamiento;
+    }
+    // 2026-12-21: los carriles multiplos de 10 NO EXISTEN en la maquina.
+    // Confirmado por el usuario con una foto del mueble: las charolas van
+    // 001-009, 011-019, 021-029, 031-039... nunca 010, 020 ni 030.
+    // Lo constante es el ULTIMO DIGITO, que siempre va de 1 a 9; CUANTAS
+    // charolas hay varia por unidad (se han visto de seis, hasta el 059, y
+    // de siete, hasta el 069), asi que no se filtra por un tope de carril
+    // aqui -- ese tope lo pone cada maquina con su numero_carriles. Hasta
+    // hoy el lector los dejaba pasar y el producto se mandaba a un carril
+    // inexistente: no fallaba, simplemente no llegaba. Se descarta DESPUES
+    // de restar el desplazamiento, porque el que tiene que existir es el
+    // numero local (110 de la cabina 2 es el 10, que tampoco existe).
+    // Devolver null lo reporta como "sin carril", que es visible.
+    if ($n % 10 === 0) {
+        return null;
     }
     return $n;
 }
