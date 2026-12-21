@@ -104,7 +104,14 @@ final class ExcelPlanimetriaReader
                 $fechaCaducidad = $this->normalizarFecha($celda->getValue());
             }
 
-            $datos[] = $this->normalizarRegistro($registro, $fechaCaducidad);
+            // 2026-12-21: el numero de fila REAL del Excel. Sin esto, quien
+            // consuma el lector solo puede estimarlo contando los registros
+            // devueltos, y eso falla en cuanto el encabezado no esta en la
+            // primera fila (los respaldos de MOSI lo traen en la 2) o hay
+            // filas vacias en medio, que aqui se saltan. El numero sirve
+            // para ir a corregir el archivo: si apunta mal, estorba.
+            $datos[] = $this->normalizarRegistro($registro, $fechaCaducidad)
+                + ['numero_fila' => $i + 1];
         }
 
         return $datos;
@@ -131,16 +138,30 @@ final class ExcelPlanimetriaReader
 
         // Caso frecuente en planimetría: la fecha viene como "2026-09"
         // (año-mes, sin día). Se toma el día 1 de ese mes.
+        //
+        // 2026-12-21: hay que comprobar el mes. createFromFormat() NO
+        // valida: desborda en silencio. Un "2028-27" tecleado mal (visto
+        // en el respaldo real de Tepeapulco del 21/12) se convertía en
+        // 2030-03-01 y entraba como una caducidad perfectamente válida
+        // dos años más tarde. Eso mueve el FEFO: ese lote pasaba a ser el
+        // último en salir, cuando debía ser de los primeros, y podía
+        // llegar a dispensarse caducado. Mejor rechazar la fecha y que la
+        // fila se reporte, que inventarle una.
         if (preg_match('/^(\d{4})-(\d{2})$/', $texto, $m)) {
-            $dt = \DateTime::createFromFormat('Y-m-d', "{$m[1]}-{$m[2]}-01");
-            if ($dt !== false) {
-                return $dt->format('Y-m-d');
+            $anio = (int) $m[1];
+            $mes  = (int) $m[2];
+            if ($mes >= 1 && $mes <= 12 && checkdate($mes, 1, $anio)) {
+                return sprintf('%04d-%02d-01', $anio, $mes);
             }
+
+            return null;
         }
 
         foreach (['d/m/Y', 'Y-m-d'] as $formato) {
             $dt = \DateTime::createFromFormat($formato, $texto);
-            if ($dt !== false) {
+            // Misma trampa: 'Y-m-d' acepta 2027-13-45 y lo desborda. Se
+            // exige que al reformatear salga EXACTAMENTE lo que entró.
+            if ($dt !== false && $dt->format($formato) === $texto) {
                 return $dt->format('Y-m-d');
             }
         }

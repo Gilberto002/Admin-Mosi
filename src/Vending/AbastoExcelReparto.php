@@ -48,7 +48,11 @@ final class AbastoExcelReparto
             $codigo    = trim((string) ($f['codigo_barras'] ?? ''));
 
             $linea = [
-                'fila'            => $i + 2,   // +1 encabezado, +1 porque Excel cuenta desde 1
+                // El numero de fila lo pone el lector, que es el unico que
+                // sabe donde estaba el encabezado y que filas vacias salto.
+                // El calculo de respaldo solo vale cuando el encabezado esta
+                // en la primera fila y no hay huecos.
+                'fila'            => (int) ($f['numero_fila'] ?? $i + 2),
                 'cabina'          => $cabina,
                 'ubicacion'       => (string) ($f['ubicacion_carril'] ?? ''),
                 'numero_carril'   => $carril,
