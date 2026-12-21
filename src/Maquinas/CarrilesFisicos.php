@@ -7,6 +7,79 @@ use PDO;
 
 final class CarrilesFisicos
 {
+    public const ULTIMO_PRINCIPAL = 69;
+    public const ULTIMO_EXTENSION = 68;
+
+    /** Capacidad fisica de la extension de siete charolas, por carril normalizado. */
+    private const CAPACIDADES_EXTENSION = [
+        1 => 11, 2 => 11, 3 => 11, 4 => 11, 5 => 11, 6 => 11, 7 => 11, 8 => 15, 9 => 15,
+        11 => 11, 12 => 11, 13 => 11, 14 => 11, 15 => 11, 16 => 11, 17 => 7, 18 => 15, 19 => 15,
+        21 => 11, 22 => 11, 23 => 11, 24 => 11, 25 => 11, 26 => 7, 27 => 7, 28 => 7, 29 => 7,
+        31 => 11, 32 => 11, 33 => 11, 34 => 11, 35 => 11, 36 => 7, 37 => 7, 38 => 7, 39 => 7,
+        41 => 11, 42 => 11, 43 => 11, 44 => 11, 45 => 11, 46 => 11, 47 => 7, 48 => 15, 49 => 15,
+        51 => 11, 52 => 11, 53 => 11, 54 => 11, 55 => 11, 56 => 11, 57 => 15, 58 => 15, 59 => 15,
+        61 => 15, 62 => 15, 63 => 15, 64 => 15, 65 => 15, 66 => 15, 67 => 15, 68 => 15,
+    ];
+
+    public static function ultimoPorRol(int $rolMaquina): int
+    {
+        return $rolMaquina === 2 ? self::ULTIMO_EXTENSION : self::ULTIMO_PRINCIPAL;
+    }
+
+    public static function normalizarNumeroCabina(int $numero, int $cabina): ?int
+    {
+        $numero = self::numeroLocalCabina($numero, $cabina);
+        if ($numero === null) {
+            return null;
+        }
+
+        $ultimo = $cabina > 1 ? self::ULTIMO_EXTENSION : self::ULTIMO_PRINCIPAL;
+        return self::esNumeroValido($numero, $ultimo) ? $numero : null;
+    }
+
+    /**
+     * Convierte el slot del Excel al numero local aunque todavia no forme
+     * parte de la plantilla conocida. Esto permite reportar, por ejemplo,
+     * el slot 169 como carril 69 faltante de la primera extension y pedir
+     * autorizacion antes de crearlo.
+     */
+    public static function numeroLocalCabina(int $numero, int $cabina): ?int
+    {
+        if ($cabina < 1 || $cabina > 3) {
+            return null;
+        }
+
+        if ($cabina > 1) {
+            $desplazamiento = ($cabina - 1) * 100;
+            if ($numero >= $desplazamiento + 1 && $numero <= $desplazamiento + 99) {
+                $numero -= $desplazamiento;
+            } elseif ($numero >= 100) {
+                return null;
+            }
+        }
+
+        return $numero > 0 && $numero <= 99 && $numero % 10 !== 0 ? $numero : null;
+    }
+
+    /**
+     * Obtiene el primer carril de una etiqueta simple o combinada.
+     * Algunos layouts usan "055/056" para un producto ancho; se registra
+     * en el primer carril sin duplicar las piezas de stock.
+     */
+    public static function extraerNumeroCarril(string $valor): ?int
+    {
+        if (!preg_match('/^\s*(\d{1,3})(?:\s*\/\s*\d{1,3})*\s*$/', $valor, $coincidencia)) {
+            return null;
+        }
+
+        $numero = (int) $coincidencia[1];
+        return $numero > 0 ? $numero : null;
+    }
+
+    public static function capacidadExtension(int $numero): ?int
+    {
+        return self::CAPACIDADES_EXTENSION[$numero] ?? null;
+    }
     public static function esNumeroValido(int $numero, int $ultimoNumero): bool
     {
         return $numero > 0 && $numero <= $ultimoNumero && $numero % 10 !== 0;
@@ -57,6 +130,65 @@ final class CarrilesFisicos
             'id_maquina' => $idMaquina,
             'id_maquina_busqueda' => $idMaquina,
         ]);
+    }
+
+    /**
+     * Completa la septima charola y aplica la capacidad fisica sin reducirla
+     * por debajo del stock que ya exista en un carril.
+     *
+     * @return list<int> carriles cuyo stock impidio aplicar la capacidad
+     */
+    public static function asegurarExtensionSieteCharolas(PDO $pdo, int $idMaquina): array
+    {
+        $stmtRol = $pdo->prepare('SELECT rol_maquina FROM vendingm.maquinas WHERE id_maquina = :id');
+        $stmtRol->execute(['id' => $idMaquina]);
+        $rolMaquina = (int) $stmtRol->fetchColumn();
+        $stmtRol->closeCursor();
+        if ($rolMaquina !== 2) {
+            throw new \InvalidArgumentException("La maquina {$idMaquina} no es una extension.");
+        }
+
+        $pdo->prepare(
+            'UPDATE vendingm.maquinas
+             SET numero_carriles = :ultimo, fecha_actualizacion = SYSDATETIME()
+             WHERE id_maquina = :id AND ISNULL(numero_carriles, 0) < :ultimo_validacion'
+        )->execute([
+            'ultimo' => self::ULTIMO_EXTENSION,
+            'ultimo_validacion' => self::ULTIMO_EXTENSION,
+            'id' => $idMaquina,
+        ]);
+        self::crearFaltantes($pdo, $idMaquina, self::ULTIMO_EXTENSION);
+
+        $stmtStock = $pdo->prepare(
+            'SELECT numero_carril, ISNULL(cantidad_actual, 0) AS cantidad_actual
+             FROM vendingm.carriles
+             WHERE id_maquina = :id AND numero_carril BETWEEN 1 AND :ultimo'
+        );
+        $stmtStock->execute(['id' => $idMaquina, 'ultimo' => self::ULTIMO_EXTENSION]);
+        $stockPorCarril = [];
+        foreach ($stmtStock->fetchAll(PDO::FETCH_ASSOC) as $fila) {
+            $stockPorCarril[(int) $fila['numero_carril']] = (int) $fila['cantidad_actual'];
+        }
+        $stmtStock->closeCursor();
+
+        $pendientes = [];
+        $actualizar = $pdo->prepare(
+            'UPDATE vendingm.carriles
+             SET capacidad_maxima = :capacidad
+             WHERE id_maquina = :id AND numero_carril = :numero'
+        );
+        foreach (self::CAPACIDADES_EXTENSION as $numero => $capacidad) {
+            if (($stockPorCarril[$numero] ?? 0) > $capacidad) {
+                $pendientes[] = $numero;
+                continue;
+            }
+            $actualizar->execute([
+                'capacidad' => $capacidad,
+                'id' => $idMaquina,
+                'numero' => $numero,
+            ]);
+        }
+        return $pendientes;
     }
 
     public static function eliminarInvalidosVacios(PDO $pdo, ?int $idMaquina = null): int
