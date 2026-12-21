@@ -278,13 +278,18 @@ Auth::requireAdmin();
 
         .modal-fondo { position: fixed; inset: 0; background: rgba(0,0,0,.6); display: none; align-items: center; justify-content: center; z-index: 50; padding: 16px; }
         .modal-fondo.abierto { display: flex; }
-        .modal { background: var(--bg-elevada); border: 1px solid var(--linea); border-radius: 14px; width: 100%; max-width: 440px; padding: 20px; }
+        .modal { background: var(--bg-elevada); border: 1px solid var(--linea); border-radius: 14px; width: 100%; max-width: 440px; padding: 20px;
+            max-height: calc(100vh - 32px); overflow-y: auto; }
         .modal h3 { margin: 0 0 4px; font-size: 16px; }
         .modal .sub { color: var(--texto-suave); font-size: 12.5px; margin-bottom: 14px; }
         .modal .campo { display: flex; flex-direction: column; gap: 5px; margin-bottom: 12px; }
         .modal .campo label { font-size: 11px; font-weight: 700; text-transform: uppercase; color: var(--texto-tenue); }
         .modal .campo input { border: 1px solid var(--linea); border-radius: 8px; background: var(--bg); color: var(--texto); padding: 9px 11px; font: inherit; font-size: 13px; }
         .modal .acciones { display: flex; gap: 8px; justify-content: flex-end; margin-top: 16px; }
+        /* Solo el modal ancho crece hasta necesitar scroll; ahi los botones se
+           quedan a la vista, que es justo donde se decide. Los otros modales
+           no cambian. */
+        .modal.ancho .acciones { position: sticky; bottom: -20px; background: var(--bg-elevada); padding: 12px 0 0; }
         .modal .acciones button { font-family: inherit; font-weight: 700; font-size: 13px; padding: 9px 16px; border-radius: 8px; cursor: pointer; }
         .modal .acciones .cancelar { border: 1px solid var(--linea); background: var(--bg); color: var(--texto-suave); }
         .modal .acciones .confirmar { border: none; background: var(--petroleo); color: #06201F; }
@@ -1333,8 +1338,6 @@ Auth::requireAdmin();
         actualizarBotonConfirmar();
     }
 
-    // El aviso de lotes repetidos y su casilla. Solo aparece cuando los hay:
-    // una casilla permanente para un caso que casi nunca se da es ruido.
     // Surtir un carril es un traspaso real desde la sucursal vinculada a la
     // máquina. Sin esa sucursal api/resurtir_vendingm.php contesta 422 y no
     // entra ni una pieza. No es un renglón malo: es que no se puede surtir.
@@ -1355,6 +1358,8 @@ Auth::requireAdmin();
         caja.hidden = false;
     }
 
+    // El aviso de lotes repetidos y su casilla. Solo aparece cuando los hay:
+    // una casilla permanente para un caso que casi nunca se da es ruido.
     function pintarRepetidos(cuantos) {
         const caja = document.getElementById('ab-repetidos');
         if (!cuantos) {
