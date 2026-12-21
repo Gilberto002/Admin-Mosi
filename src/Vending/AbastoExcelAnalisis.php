@@ -32,7 +32,8 @@ final class AbastoExcelAnalisis
      */
     public static function de(PDO $pdo, string $rutaExcel, int $idMaquina, bool $incluirRepetidos = false): array
     {
-        $filas = (new ExcelPlanimetriaReader())->leer($rutaExcel);
+        $lector = new ExcelPlanimetriaReader();
+        $filas  = $lector->leer($rutaExcel);
         if ($filas === []) {
             throw new \RuntimeException(
                 'El Excel no trae ninguna fila que se pueda leer. Usa la plantilla de carga de '
@@ -53,7 +54,8 @@ final class AbastoExcelAnalisis
         $upc        = self::upcMapeados($pdo, array_column($filas, 'codigo_barras'));
 
         $reparto = AbastoExcelReparto::repartir(
-            $filas, $porCabina, $cambio['estado'], $incluirRepetidos, $upc
+            $filas, $porCabina, $cambio['estado'], $incluirRepetidos, $upc,
+            $lector->encabezadoCantidad()
         );
 
         return [

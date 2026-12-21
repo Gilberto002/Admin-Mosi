@@ -214,6 +214,7 @@ Auth::requireAdmin();
         .ab-sin-sucursal .mono { display: block; margin-top: 6px; color: var(--texto-tenue); }
         .ab-repetidos { border: 1px solid var(--sel-azul-borde); background: var(--sel-azul); border-radius: 10px;
             padding: 10px 12px; margin-bottom: 10px; font-size: 12px; color: var(--sel-azul-texto); line-height: 1.5; }
+        .ab-repetidos.grave { border-color: var(--ambar); background: var(--ambar-wash); }
         .ab-repetidos label { display: flex; align-items: flex-start; gap: 8px; cursor: pointer; margin-top: 8px; font-weight: 700; }
         .ab-repetidos input { margin-top: 2px; }
         .ab-excel-tabla .ab-motivo { color: var(--texto-tenue); font-size: 11px; display: block; margin-top: 2px; }
@@ -1294,7 +1295,7 @@ Auth::requireAdmin();
         excelSinSucursal = d.sin_sucursal || [];
         pintarSinSucursal();
         pintarCambios();
-        pintarRepetidos(d.resumen.repetidos || 0);
+        pintarRepetidos(d.resumen.repetidos || 0, d.resumen);
         const r = d.resumen;
         const caja = document.getElementById('ab-excel-resumen');
         const sobran = r.sobran > 0
@@ -1311,7 +1312,7 @@ Auth::requireAdmin();
         caja.hidden = false;
 
         const filas = d.lineas.map(l => {
-            const clase = l.estado === 'repetido' ? 'repetida'
+            const clase = (l.estado === 'repetido' || l.estado === 'respaldo') ? 'repetida'
                 : l.cargar > 0 ? (l.sobra > 0 ? 'parcial' : '') : 'descartada';
             const hoy = l.stock_hoy === null ? '—' : `${l.stock_hoy}/${l.capacidad || '?'}`;
             const queda = l.queda === null ? '—' : l.queda;
@@ -1360,18 +1361,48 @@ Auth::requireAdmin();
 
     // El aviso de lotes repetidos y su casilla. Solo aparece cuando los hay:
     // una casilla permanente para un caso que casi nunca se da es ruido.
-    function pintarRepetidos(cuantos) {
+    function pintarRepetidos(cuantos, r) {
         const caja = document.getElementById('ab-repetidos');
-        if (!cuantos) {
+        const respaldo = r && r.parece_respaldo;
+        if (!cuantos && !respaldo) {
             caja.hidden = true;
             caja.innerHTML = '';
+            caja.classList.remove('grave');
             return;
         }
-        caja.innerHTML = `<b>${cuantos} renglón(es) traen un lote que el carril ya tiene</b>, con la misma caducidad.
-            Eso es lo que se ve cuando el archivo es un <b>respaldo del stock</b> en vez de una entrega: cargarlo
-            sumaría otra vez piezas que ya están dentro. Por eso quedan fuera.
-            <label><input type="checkbox" id="ab-repetidos-chk" ${excelRepetidos ? 'checked' : ''}>
-                Sí llegó más de esos mismos lotes: incluirlos en la carga</label>`;
+        // Dos avisos distintos. El del archivo entero es el grave: no dice
+        // "estos renglones se repiten" sino "este archivo no es una entrega",
+        // y de ahí se sigue que los renglones que NO se repiten son lotes ya
+        // vendidos. Decirlo como si fuera lo mismo invita a marcar la casilla.
+        caja.classList.toggle('grave', !!respaldo);
+        // Dos razones distintas para el mismo veredicto. La columna es exacta;
+        // la proporción es un indicio. Decirlas igual sería mentir sobre la
+        // confianza que merece cada una.
+        const porColumna = respaldo && r.dice_contenido;
+        caja.innerHTML = (porColumna
+            ? `<b>Este archivo dice lo que la máquina ya tiene, no lo que llega.</b>
+               Su columna de cantidad es <b>«${escapeHtml(r.columna_cantidad)}»</b>, la de los archivos
+               de planimetría: describe el contenido de la máquina. La plantilla de carga usa
+               <b>«Stock»</b>, que son las piezas que llegan.<br><br>
+               Cargarlo sumaría a lo que ya hay. Se podía hacer mientras la práctica era
+               <b>vaciar la máquina</b> y volver a llenarla, porque partía de cero — que es
+               justamente lo que esta pantalla viene a evitar.<br><br>
+               Marca la casilla solo si <b>vaciaste la máquina</b> antes, o si de verdad es una entrega.`
+            : respaldo
+            ? `<b>Esto parece describir el stock, no una entrega.</b>
+               ${r.coincidencias} de ${r.evaluables} renglón(es) describen lotes que la máquina
+               tiene <b>ahora mismo</b>, con la misma caducidad. Una entrega real no se parece al
+               inventario que ya está dentro.<br><br>
+               Por eso queda fuera el archivo <b>completo</b>, no solo los renglones que coinciden:
+               si el archivo se sacó hace días, los que <i>no</i> coinciden son lotes que
+               <b>ya se vendieron</b> desde entonces, y cargarlos devolvería al inventario piezas
+               que salieron por la puerta.`
+            : `<b>${cuantos} renglón(es) traen un lote que el carril ya tiene</b>, con la misma caducidad.
+               Eso es lo que se ve cuando el archivo es un <b>respaldo del stock</b> en vez de una entrega:
+               cargarlo sumaría otra vez piezas que ya están dentro. Por eso quedan fuera.`)
+            + `<label><input type="checkbox" id="ab-repetidos-chk" ${excelRepetidos ? 'checked' : ''}>
+                ${respaldo ? 'La máquina se vació, o comprobé que sí es una entrega: cargarla'
+                           : 'Sí llegó más de esos mismos lotes: incluirlos en la carga'}</label>`;
         caja.hidden = false;
         document.getElementById('ab-repetidos-chk').addEventListener('change', e => {
             reanalizarExcel(e.target.checked);

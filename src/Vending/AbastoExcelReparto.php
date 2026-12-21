@@ -32,7 +32,8 @@ final class AbastoExcelReparto
         array $porCabina,
         array $hoy,
         bool $incluirRepetidos = false,
-        ?array $upcMapeados = null
+        ?array $upcMapeados = null,
+        string $encabezadoCantidad = ''
     ): array
     {
         // Hueco que le va quedando a cada carril conforme se reparten los
@@ -40,6 +41,45 @@ final class AbastoExcelReparto
         // renglon) y el espacio se consume entre ellos: sin este acumulado,
         // dos renglones de 10 sobre un carril con 12 libres dirian "caben
         // 10" las dos veces y la carga real se quedaria corta sin avisar.
+        // VEREDICTO SOBRE EL ARCHIVO ENTERO, antes de repartir nada.
+        //
+        // La regla por renglon aparta los lotes que siguen dentro del carril,
+        // pero no ve el caso peor: un respaldo TOMADO HACE DIAS. Desde que se
+        // tomo, la maquina vendio; los lotes que se agotaron ya no coinciden
+        // con nada y entran como si fueran entrega nueva. Son piezas ya
+        // despachadas volviendo al inventario, y ningun renglon por si solo
+        // delata que el archivo es viejo.
+        //
+        // Lo que si lo delata es el conjunto: medido el 21/12/2026,
+        // PLANIMETRIA TEPEAPULCO-R.xlsx coincide con el contenido de la
+        // maquina en 95 de 175 renglones. Una entrega real no se parece al
+        // inventario que ya esta dentro; un respaldo es ese inventario.
+        //
+        // Se pide tambien un minimo absoluto de coincidencias: en una entrega
+        // chica de 6 renglones, 2 que repitan lote dan 33% sin significar
+        // nada. Un respaldo cubre la maquina entera.
+        // LA SENAL EXACTA, antes que la estadistica: que columna trajo el
+        // numero. "Stock" y "Stock Actual" son alias de la misma columna para
+        // LEERLA, pero no dicen lo mismo:
+        //
+        //   plantilla_carga_stock  -> hoja "Stock",  columna M "Stock"
+        //                             = piezas que llegan.
+        //   * PLANIMETRIA.xlsx     -> hoja "STOCK-MOSI <sitio>-<fecha>",
+        //                             columna J "Stock Actual"
+        //                             = lo que la maquina YA TIENE.
+        //
+        // El segundo describe el contenido, no una entrega. Sumarlo a lo que
+        // hay duplica el inventario. La practica establecida era vaciar la
+        // maquina y volver a llenarla, y con la maquina en cero la suma da el
+        // resultado correcto; cargarlo SIN vaciar -- que es justo lo que este
+        // modulo viene a permitir -- no.
+        $diceContenido = self::diceContenidoActual($encabezadoCantidad);
+
+        [$porEstadistica, $coincidencias, $evaluables] =
+            self::pareceRespaldo($filas, $porCabina, $hoy);
+
+        $pareceRespaldo = $diceContenido || $porEstadistica;
+
         $libre    = [];
         $lineas   = [];
         $carriles = [];
@@ -123,13 +163,36 @@ final class AbastoExcelReparto
             // No se bloquea, se excluye: una segunda entrega real del mismo
             // lote existe, y para eso esta $incluirRepetidos.
             $linea['repetido'] = self::yaEstaEnElCarril($estado, $lote, $caducidad);
+
+            // El archivo entero se juzgo respaldo y este renglon NO coincide:
+            // es un lote que estaba en la maquina cuando se tomo el respaldo y
+            // ya se vendio. Cargarlo devuelve al inventario piezas que salieron
+            // por la puerta. Se aparta con la misma casilla que los repetidos.
+            if ($pareceRespaldo && !$linea['repetido'] && !$incluirRepetidos) {
+                $linea['estado'] = 'respaldo';
+                $linea['motivo'] = ($diceContenido
+                        ? 'La columna de cantidad de este archivo es "' . $encabezadoCantidad
+                          . '": dice lo que la maquina TIENE, no lo que llega. '
+                        : 'Este archivo describe lo que la maquina ya tiene (' . $coincidencias
+                          . ' de ' . $evaluables . ' renglones coinciden con su contenido actual). ')
+                    . 'Este lote ya no esta en el carril: lo mas probable es que se haya vendido '
+                    . 'desde que se saco el archivo, y cargarlo lo reviviria. '
+                    . 'Marca la casilla solo si la maquina se vacio o si de verdad es una entrega.';
+                $lineas[] = $linea;
+                continue;          // no consume hueco: no se esta cargando
+            }
+
             if ($linea['repetido']) {
                 $repetidos++;
                 if (!$incluirRepetidos) {
                     $linea['estado'] = 'repetido';
                     $linea['motivo'] = 'El carril ya tiene el lote ' . $lote . ' con esta caducidad. '
-                        . 'Si este Excel es un respaldo del stock y no una entrega, cargarlo duplicaria '
-                        . 'lo que ya hay. Marca la casilla si de verdad llego mas de ese mismo lote.';
+                        . ($diceContenido
+                            ? 'Es lo esperable: la columna "' . $encabezadoCantidad . '" describe el '
+                              . 'contenido de la maquina. Cargarlo lo duplicaria.'
+                            : 'Si este Excel describe el stock y no una entrega, cargarlo duplicaria '
+                              . 'lo que ya hay.')
+                        . ' Marca la casilla si de verdad llego mas de ese mismo lote.';
                     $lineas[] = $linea;
                     continue;          // no consume hueco: no se esta cargando
                 }
@@ -178,6 +241,16 @@ final class AbastoExcelReparto
                 'sobran'       => $sobran,
                 'con_problema' => $malas,
                 'repetidos'    => $repetidos,
+                // El veredicto sobre el archivo entero, para que la pantalla
+                // pueda decir POR QUE no carga nada en vez de solo no cargar.
+                'parece_respaldo' => $pareceRespaldo,
+                // De donde salio el veredicto: la columna (exacto) o la
+                // proporcion de coincidencias (indicio). La pantalla lo dice
+                // distinto, porque la confianza es distinta.
+                'dice_contenido'  => $diceContenido,
+                'columna_cantidad'=> $encabezadoCantidad,
+                'coincidencias'   => $coincidencias,
+                'evaluables'      => $evaluables,
             ],
         ];
     }
@@ -191,6 +264,74 @@ final class AbastoExcelReparto
      *
      * @param array<string,mixed> $estado
      */
+    /**
+     * Encabezados cuya columna dice lo que la maquina TIENE, no lo que llega.
+     *
+     * Son los mismos alias que ExcelPlanimetriaReader acepta para 'cantidad'
+     * (ver su nota del 2026-12-03, que los documenta archivo por archivo);
+     * aqui se separan los que describen contenido de los que describen
+     * entrega. 'cantidad', 'cant' y 'stock' no estan: esos si son entrega.
+     */
+    private const ENCABEZADOS_DE_CONTENIDO = [
+        'stock actual', 'stock mosi', 'stock actual mosi', 'existencia',
+    ];
+
+    private static function diceContenidoActual(string $encabezado): bool
+    {
+        $limpio = trim(mb_strtolower($encabezado));
+        if ($limpio === '') { return false; }
+        $limpio = str_replace(['_', '-'], ' ', $limpio);
+        $limpio = preg_replace('/\s+/', ' ', $limpio) ?? $limpio;
+
+        return in_array($limpio, self::ENCABEZADOS_DE_CONTENIDO, true);
+    }
+
+    /** Coincidencias a partir de las cuales el archivo se juzga un respaldo. */
+    public const RESPALDO_PROPORCION = 0.30;
+    public const RESPALDO_MINIMO     = 10;
+
+    /**
+     * ?Este archivo describe lo que la maquina YA TIENE?
+     *
+     * @param list<array<string, mixed>> $filas
+     * @param array<int|string, int>     $porCabina
+     * @param array<string, array>       $hoy
+     * @return array{0: bool, 1: int, 2: int} veredicto, coincidencias, evaluables
+     */
+    private static function pareceRespaldo(array $filas, array $porCabina, array $hoy): array
+    {
+        $coincidencias = 0;
+        $evaluables    = 0;
+
+        foreach ($filas as $f) {
+            $cabina    = (int) (($f['cabina'] ?? 1) ?: 1);
+            $carril    = $f['numero_carril'] ?? null;
+            $lote      = trim((string) ($f['numero_lote'] ?? ''));
+            $caducidad = trim((string) ($f['fecha_caducidad'] ?? ''));
+
+            // Solo cuentan los renglones donde la comparacion es posible. Un
+            // renglon sin carril o sin lote no puede coincidir ni dejar de
+            // coincidir, y meterlo en el denominador diluiria el veredicto.
+            if ($carril === null || $lote === '' || $caducidad === ''
+                || !isset($porCabina[$cabina])) {
+                continue;
+            }
+            $llave = $porCabina[$cabina] . ':' . (int) $carril;
+            if (!isset($hoy[$llave])) { continue; }
+
+            $evaluables++;
+            if (self::yaEstaEnElCarril($hoy[$llave], $lote, $caducidad)) {
+                $coincidencias++;
+            }
+        }
+
+        $veredicto = $evaluables > 0
+            && $coincidencias >= self::RESPALDO_MINIMO
+            && ($coincidencias / $evaluables) >= self::RESPALDO_PROPORCION;
+
+        return [$veredicto, $coincidencias, $evaluables];
+    }
+
     private static function yaEstaEnElCarril(array $estado, string $lote, string $caducidad): bool
     {
         $clave = mb_strtolower(trim($lote));

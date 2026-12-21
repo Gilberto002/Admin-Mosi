@@ -56,6 +56,23 @@ final class ExcelPlanimetriaReader
                                'stock mosi', 'stock actual mosi', 'existencia'],
     ];
 
+    /**
+     * Encabezado crudo del que salio la columna de cantidad en el ultimo leer().
+     *
+     * No es un detalle cosmetico: "Stock" y "Stock Actual" son alias de la
+     * misma columna para leer el numero, pero NO quieren decir lo mismo.
+     * "Stock" (plantilla_carga_stock) son las piezas que llegan; "Stock
+     * Actual" (los archivos de planimetria) es lo que la maquina YA TIENE.
+     * Sumar lo segundo a lo que hay duplica el inventario, y por el numero
+     * solo no se distingue. Quien cargue necesita saber cual de las dos leyo.
+     */
+    private string $encabezadoCantidad = '';
+
+    public function encabezadoCantidad(): string
+    {
+        return $this->encabezadoCantidad;
+    }
+
     /** @return array<int, array<string, mixed>> filas normalizadas */
     public function leer(string $rutaArchivo): array
     {
@@ -77,6 +94,9 @@ final class ExcelPlanimetriaReader
         // ningun alias conocido se deja tal cual (columna extra que
         // simplemente se ignora mas adelante, no rompe el resto).
         $encabezados = EncabezadoAlias::resolver($encabezadosCrudos, self::ALIAS);
+        $posCantidad = array_search('cantidad', $encabezados, true);
+        $this->encabezadoCantidad = $posCantidad === false
+            ? '' : trim((string) ($encabezadosCrudos[$posCantidad] ?? ''));
         $this->validarSinColumnasDuplicadas($encabezadosCrudos);
         $this->validarColumnasRequeridas($encabezados);
         $colFecha = array_search('fecha_caducidad', $encabezados, true);

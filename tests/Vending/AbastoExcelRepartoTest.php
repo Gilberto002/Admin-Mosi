@@ -326,10 +326,6 @@ $r = AbastoExcelReparto::repartir(
 comprobar('respaldo: no carga nada', $r['resumen']['piezas'] === 0, (string) $r['resumen']['piezas']);
 comprobar('respaldo: los dos repetidos', $r['resumen']['repetidos'] === 2, (string) $r['resumen']['repetidos']);
 
-if ($fallos > 0) {
-    fwrite(STDERR, PHP_EOL . $fallos . ' comprobacion(es) fallaron.' . PHP_EOL);
-    exit(1);
-}
 
 // ---------------------------------------------------------------------------
 // Mapeo al catalogo de almacen (UPC).
@@ -411,4 +407,166 @@ $r = AbastoExcelReparto::repartir(
 comprobar('otro_producto gana al UPC', $r['lineas'][0]['estado'] === 'otro_producto',
     'estado=' . $r['lineas'][0]['estado']);
 
+// ---------------------------------------------------------------------------
+// VEREDICTO SOBRE EL ARCHIVO ENTERO: respaldo viejo.
+//
+// La regla por renglon aparta los lotes que siguen dentro. No ve el caso peor:
+// un respaldo tomado hace dias. Lo que se vendio desde entonces ya no coincide
+// con nada y entra como entrega nueva -- piezas despachadas volviendo al
+// inventario. Ningun renglon lo delata; el conjunto si.
+
+/** Un carril con sus lotes vivos. */
+function carrilCon(int $stock, int $capacidad, array $lotes, string $codigo = 'AAA'): array
+{
+    return ['id_carril' => 1, 'id_producto' => 7, 'stock' => $stock, 'capacidad' => $capacidad,
+            'codigo_barras' => $codigo, 'nombre' => 'JARABE', 'lotes' => $lotes];
+}
+
+// Un respaldo de 20 carriles del que se vendieron 4 lotes enteros.
+$respaldo = [];
+$maquina  = [];
+for ($i = 1; $i <= 20; $i++) {
+    $respaldo[] = fila(['numero_carril' => $i, 'codigo_barras' => 'AAA',
+                        'numero_lote' => 'L' . $i, 'fecha_caducidad' => '2027-06-01', 'cantidad' => 3]);
+    // Los carriles 1 a 4 ya vendieron su lote: sigue en la tabla, pero en cero.
+    $vivo = $i <= 4 ? 0 : 3;
+    $maquina['50:' . $i] = carrilCon($vivo, 10,
+        [['numero_lote' => 'L' . $i, 'fecha_caducidad' => '2027-06-01', 'cantidad' => $vivo]]);
+}
+
+$r = AbastoExcelReparto::repartir($respaldo, $porCabina, $maquina, false, null);
+comprobar('respaldo: el archivo se juzga respaldo', $r['resumen']['parece_respaldo'] === true);
+comprobar('respaldo: cuenta las coincidencias', $r['resumen']['coincidencias'] === 16,
+    'coincidencias=' . $r['resumen']['coincidencias']);
+comprobar('respaldo: y los evaluables', $r['resumen']['evaluables'] === 20,
+    'evaluables=' . $r['resumen']['evaluables']);
+comprobar('respaldo: NO entra ni una pieza', $r['resumen']['piezas'] === 0,
+    'piezas=' . $r['resumen']['piezas']);
+
+// Lo clave: los 4 vendidos tambien quedan fuera, y con SU motivo, no con el de
+// los repetidos. Sin el veredicto cargarian 12 piezas ya despachadas.
+$vendidos = array_values(array_filter($r['lineas'], fn($l) => $l['estado'] === 'respaldo'));
+comprobar('respaldo: los vendidos se apartan aparte', count($vendidos) === 4,
+    'son ' . count($vendidos));
+comprobar('respaldo: su motivo dice que el archivo describe el contenido',
+    str_contains($vendidos[0]['motivo'], 'ya tiene'), $vendidos[0]['motivo']);
+comprobar('respaldo: su motivo dice que se vendio',
+    str_contains($vendidos[0]['motivo'], 'vendido'));
+
+// Con la casilla marcada el archivo entra, que es para lo que esta.
+$r = AbastoExcelReparto::repartir($respaldo, $porCabina, $maquina, true, null);
+comprobar('respaldo: con la casilla entra todo', $r['resumen']['piezas'] === 60,
+    'piezas=' . $r['resumen']['piezas']);
+
+// Una ENTREGA no debe disparar el veredicto: lotes nuevos sobre la misma
+// maquina. Ni una coincidencia.
+$entrega = [];
+for ($i = 1; $i <= 20; $i++) {
+    $entrega[] = fila(['numero_carril' => $i, 'codigo_barras' => 'AAA',
+                       'numero_lote' => 'NUEVO' . $i, 'fecha_caducidad' => '2028-06-01', 'cantidad' => 3]);
+}
+$r = AbastoExcelReparto::repartir($entrega, $porCabina, $maquina, false, null);
+comprobar('entrega: no se juzga respaldo', $r['resumen']['parece_respaldo'] === false);
+comprobar('entrega: carga normal', $r['resumen']['piezas'] === 60,
+    'piezas=' . $r['resumen']['piezas']);
+
+// Una entrega CHICA con un par de lotes repetidos no debe disparar el
+// veredicto por mucho que la proporcion salga alta: 2 de 6 es 33%, pero dos
+// coincidencias no son un retrato de la maquina. Por eso el minimo absoluto.
+$chica = [];
+$maqChica = [];
+for ($i = 1; $i <= 6; $i++) {
+    $mismo = $i <= 2;
+    $chica[] = fila(['numero_carril' => $i, 'codigo_barras' => 'AAA',
+                     'numero_lote' => $mismo ? 'VIEJO' . $i : 'NUEVO' . $i,
+                     'fecha_caducidad' => '2027-06-01', 'cantidad' => 3]);
+    $maqChica['50:' . $i] = carrilCon(3, 10,
+        [['numero_lote' => 'VIEJO' . $i, 'fecha_caducidad' => '2027-06-01', 'cantidad' => 3]]);
+}
+$r = AbastoExcelReparto::repartir($chica, $porCabina, $maqChica, false, null);
+comprobar('entrega chica: no se juzga respaldo', $r['resumen']['parece_respaldo'] === false,
+    'coincidencias=' . $r['resumen']['coincidencias'] . '/' . $r['resumen']['evaluables']);
+comprobar('entrega chica: los 2 repetidos si se apartan', $r['resumen']['repetidos'] === 2,
+    'repetidos=' . $r['resumen']['repetidos']);
+comprobar('entrega chica: los otros 4 cargan', $r['resumen']['piezas'] === 12,
+    'piezas=' . $r['resumen']['piezas']);
+
+// Un renglon ya descartado por otra razon conserva SU motivo, tambien aqui.
+$conMala = $respaldo;
+$conMala[] = fila(['numero_carril' => 99, 'codigo_barras' => 'AAA',
+                   'numero_lote' => 'X', 'fecha_caducidad' => '2027-06-01', 'cantidad' => 3]);
+$r = AbastoExcelReparto::repartir($conMala, $porCabina, $maquina, false, null);
+$ultima = end($r['lineas']);
+comprobar('el carril inexistente conserva su motivo', $ultima['estado'] === 'sin_carril',
+    'estado=' . $ultima['estado']);
+
+// ---------------------------------------------------------------------------
+// LA COLUMNA DE DONDE SALIO EL NUMERO.
+//
+// Medido el 21/12/2026 sobre los archivos reales de la carpeta de descargas:
+//
+//   plantilla_carga_stock.xlsx   hoja "Stock"                 col M "Stock"
+//   MOSI <sitio> - PLANIMETRIA   hoja "STOCK-MOSI <sitio>-<f>" col J "Stock Actual"
+//   PLANIMETRIA TEPEAPULCO-R     hoja "STOCK-MOSI ...-21-12-26" col J "Stock Actual"
+//
+// Los dos ultimos son la MISMA familia: el segundo no es un respaldo que
+// alguien agarro por error, es el archivo de planimetria del sitio. Lo que
+// pasa es que su columna de cantidad dice lo que la maquina TIENE. La
+// practica establecida era vaciar la maquina y volver a llenarla, y sobre una
+// maquina en cero la suma da el resultado correcto. Sin vaciar, no.
+//
+// ExcelPlanimetriaReader acepta las dos como alias de 'cantidad' porque para
+// LEER el numero da igual. Para cargarlo, no.
+
+$entregaNueva = [];
+$maqVacia     = [];
+for ($i = 1; $i <= 5; $i++) {
+    $entregaNueva[] = fila(['numero_carril' => $i, 'codigo_barras' => 'AAA',
+                            'numero_lote' => 'N' . $i, 'fecha_caducidad' => '2028-06-01', 'cantidad' => 4]);
+    $maqVacia['50:' . $i] = carrilCon(0, 10, []);
+}
+
+// Con "Stock" se carga: es una entrega.
+$r = AbastoExcelReparto::repartir($entregaNueva, $porCabina, $maqVacia, false, null, 'Stock');
+comprobar('columna Stock: carga normal', $r['resumen']['piezas'] === 20,
+    'piezas=' . $r['resumen']['piezas']);
+comprobar('columna Stock: no se juzga contenido', $r['resumen']['dice_contenido'] === false);
+
+// Con "Stock Actual" NO se carga, aunque no coincida ni un lote y la maquina
+// este vacia: el archivo no describe una entrega. Esto es lo que la
+// estadistica no podia ver -- ahi no habria ni una coincidencia que contar.
+$r = AbastoExcelReparto::repartir($entregaNueva, $porCabina, $maqVacia, false, null, 'Stock Actual');
+comprobar('columna Stock Actual: no carga nada', $r['resumen']['piezas'] === 0,
+    'piezas=' . $r['resumen']['piezas']);
+comprobar('columna Stock Actual: lo dice', $r['resumen']['dice_contenido'] === true);
+comprobar('columna Stock Actual: y el veredicto', $r['resumen']['parece_respaldo'] === true);
+comprobar('columna Stock Actual: cero coincidencias y aun asi',
+    $r['resumen']['coincidencias'] === 0, 'coincidencias=' . $r['resumen']['coincidencias']);
+
+$apartados = array_values(array_filter($r['lineas'], fn($l) => $l['estado'] === 'respaldo'));
+comprobar('columna Stock Actual: los aparta todos', count($apartados) === 5,
+    'son ' . count($apartados));
+comprobar('el motivo nombra la columna', str_contains($apartados[0]['motivo'], 'Stock Actual'),
+    $apartados[0]['motivo']);
+
+// Con la casilla marcada entra: es el caso de la maquina recien vaciada.
+$r = AbastoExcelReparto::repartir($entregaNueva, $porCabina, $maqVacia, true, null, 'Stock Actual');
+comprobar('columna Stock Actual: con la casilla entra', $r['resumen']['piezas'] === 20,
+    'piezas=' . $r['resumen']['piezas']);
+
+// Los demas alias de contenido, y los que no lo son.
+foreach (['Stock Actual', 'STOCK ACTUAL', 'stock actual', 'stock_actual',
+          'Stock MOSI', 'stock actual MOSI', 'Existencia'] as $enc) {
+    $r = AbastoExcelReparto::repartir($entregaNueva, $porCabina, $maqVacia, false, null, $enc);
+    comprobar("'{$enc}' dice contenido", $r['resumen']['dice_contenido'] === true);
+}
+foreach (['Stock', 'Cantidad', 'Cant', '', 'Stock de entrada'] as $enc) {
+    $r = AbastoExcelReparto::repartir($entregaNueva, $porCabina, $maqVacia, false, null, $enc);
+    comprobar("'{$enc}' NO dice contenido", $r['resumen']['dice_contenido'] === false);
+}
+
+if ($fallos > 0) {
+    fwrite(STDERR, PHP_EOL . $fallos . ' comprobacion(es) fallaron.' . PHP_EOL);
+    exit(1);
+}
 echo 'AbastoExcelRepartoTest: todo en orden.' . PHP_EOL;
