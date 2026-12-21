@@ -51,7 +51,7 @@ if (!is_array($cuerpo)) {
 $token = trim((string) ($cuerpo['token'] ?? ''));
 // Solo afecta a la vista previa que se devuelve al final: los cambios de
 // carril no dependen de esta casilla.
-$incluirRepetidos = !empty($cuerpo['incluir_repetidos']);
+$apartarRepetidos = !empty($cuerpo['apartar_repetidos']);
 if ($token === '' || !preg_match('/^[a-f0-9]{32}$/', $token)) {
     cambioError('Falta el analisis del Excel. Vuelve a subir el archivo.', 422);
 }
@@ -108,7 +108,7 @@ try {
 
     // El estado cambio: se rederiva para que la pantalla siga con la carga
     // sobre lo que la maquina tiene AHORA, sin volver a subir el archivo.
-    $despues = AbastoExcelAnalisis::de($pdo, $ruta, $idMaquina, $incluirRepetidos);
+    $despues = AbastoExcelAnalisis::de($pdo, $ruta, $idMaquina, $apartarRepetidos);
 
     echo json_encode([
         'ok'   => true,
@@ -125,7 +125,7 @@ try {
                 $despues['sucursales'], static fn($s) => $s === null
             )),
             'archivo'    => (string) ($guardado['nombre'] ?? ''),
-            'incluir_repetidos' => $incluirRepetidos,
+            'apartar_repetidos' => $apartarRepetidos,
         ],
     ], JSON_UNESCAPED_UNICODE);
 } catch (\PDOException $e) {

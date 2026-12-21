@@ -221,21 +221,37 @@ function carrilConLotes(int $stock, int $capacidad, array $lotes): array
 
 $loteAG = ['numero_lote' => 'AG25002', 'fecha_caducidad' => '2027-06-01', 'cantidad' => 12];
 
-// --- El lote ya esta: se excluye y se dice por que.
+// --- EL CASO QUE MANDA: a la sucursal le dejan 50 piezas de un lote y en el
+// carril caben 15. Se cargan las que quepan y el resto se queda alli para las
+// vueltas siguientes, TODAS con el mismo lote. Si repetir lote apartara el
+// renglon, la segunda vuelta seria imposible -- y es la razon de ser de esta
+// pantalla. Por defecto, entonces, el lote repetido CARGA.
 $r = AbastoExcelReparto::repartir(
     [fila(['numero_lote' => 'AG25002', 'fecha_caducidad' => '2027-06-01'])],
     $porCabina,
     ['50:1' => carrilConLotes(12, 30, [$loteAG])]
 );
 $l = $r['lineas'][0];
-comprobar('repetido: estado', $l['estado'] === 'repetido', $l['estado']);
-comprobar('repetido: marcado', $l['repetido'] === true, var_export($l['repetido'], true));
-comprobar('repetido: no carga', $l['cargar'] === 0, (string) $l['cargar']);
+comprobar('repetido: por defecto carga', $l['cargar'] === 10, (string) $l['cargar']);
+comprobar('repetido: estado normal', $l['estado'] === 'ok', $l['estado']);
+comprobar('repetido: marcado igual', $l['repetido'] === true, var_export($l['repetido'], true));
 comprobar('repetido: lo cuenta', $r['resumen']['repetidos'] === 1, (string) $r['resumen']['repetidos']);
-comprobar('repetido: no suma piezas', $r['resumen']['piezas'] === 0, (string) $r['resumen']['piezas']);
-comprobar('repetido: nombra el lote', str_contains($l['motivo'], 'AG25002'), $l['motivo']);
+comprobar('repetido: suma sus piezas', $r['resumen']['piezas'] === 10, (string) $r['resumen']['piezas']);
 
-// --- Con la casilla marcada, el mismo renglon si carga.
+// La segunda vuelta del mismo lote, con el carril ya a la mitad: tiene que
+// entrar lo que quepa, sin que nada lo estorbe.
+$r = AbastoExcelReparto::repartir(
+    [fila(['numero_lote' => 'AG25002', 'fecha_caducidad' => '2027-06-01', 'cantidad' => 35])],
+    $porCabina,
+    ['50:1' => carrilConLotes(3, 15, [['numero_lote' => 'AG25002',
+                                       'fecha_caducidad' => '2027-06-01', 'cantidad' => 3]])]
+);
+$l = $r['lineas'][0];
+comprobar('segunda vuelta: entra lo que cabe', $l['cargar'] === 12, (string) $l['cargar']);
+comprobar('segunda vuelta: el resto regresa', $l['sobra'] === 23, (string) $l['sobra']);
+comprobar('segunda vuelta: el carril queda lleno', $l['queda'] === 15, (string) $l['queda']);
+
+// --- Con la casilla marcada se aparta, que es para lo que esta.
 $r = AbastoExcelReparto::repartir(
     [fila(['numero_lote' => 'AG25002', 'fecha_caducidad' => '2027-06-01'])],
     $porCabina,
@@ -243,10 +259,10 @@ $r = AbastoExcelReparto::repartir(
     true
 );
 $l = $r['lineas'][0];
-comprobar('repetido incluido: carga', $l['cargar'] === 10, (string) $l['cargar']);
-comprobar('repetido incluido: sigue marcado', $l['repetido'] === true, var_export($l['repetido'], true));
-comprobar('repetido incluido: estado normal', $l['estado'] === 'ok', $l['estado']);
-comprobar('repetido incluido: se sigue contando', $r['resumen']['repetidos'] === 1, (string) $r['resumen']['repetidos']);
+comprobar('repetido apartado: no carga', $l['cargar'] === 0, (string) $l['cargar']);
+comprobar('repetido apartado: estado', $l['estado'] === 'repetido', $l['estado']);
+comprobar('repetido apartado: nombra el lote', str_contains($l['motivo'], 'AG25002'), $l['motivo']);
+comprobar('repetido apartado: se sigue contando', $r['resumen']['repetidos'] === 1, (string) $r['resumen']['repetidos']);
 
 // --- Mismo numero de lote pero OTRA caducidad: no es el mismo lote.
 $r = AbastoExcelReparto::repartir(
@@ -284,19 +300,26 @@ $r = AbastoExcelReparto::repartir(
 comprobar('lote agotado: no es repetido', $r['lineas'][0]['repetido'] === false, 'lo marco');
 comprobar('lote agotado: carga', $r['lineas'][0]['cargar'] === 10, (string) $r['lineas'][0]['cargar']);
 
-// --- Un renglon repetido NO consume el hueco del carril: el que si es
-// nuevo tiene que poder entrar completo.
+// --- Repetido y nuevo sobre el mismo carril: los dos cargan y SE REPARTEN el
+// hueco. Con 18 libres y 10+10 pedidos, el segundo entra con 8.
+$dosLotes = [
+    fila(['numero_lote' => 'AG25002', 'fecha_caducidad' => '2027-06-01', 'cantidad' => 10]),
+    fila(['numero_lote' => 'NUEVO-1', 'fecha_caducidad' => '2028-03-01', 'cantidad' => 10]),
+];
 $r = AbastoExcelReparto::repartir(
-    [
-        fila(['numero_lote' => 'AG25002', 'fecha_caducidad' => '2027-06-01', 'cantidad' => 10]),
-        fila(['numero_lote' => 'NUEVO-1', 'fecha_caducidad' => '2028-03-01', 'cantidad' => 10]),
-    ],
-    $porCabina,
-    ['50:1' => carrilConLotes(12, 30, [$loteAG])]   // 18 libres
+    $dosLotes, $porCabina, ['50:1' => carrilConLotes(12, 30, [$loteAG])]   // 18 libres
 );
-comprobar('repetido no gasta hueco: el nuevo entra entero', $r['lineas'][1]['cargar'] === 10, (string) $r['lineas'][1]['cargar']);
-comprobar('repetido no gasta hueco: total 10', $r['resumen']['piezas'] === 10, (string) $r['resumen']['piezas']);
-comprobar('repetido no gasta hueco: un solo carril', $r['resumen']['carriles'] === 1, (string) $r['resumen']['carriles']);
+comprobar('hueco: el repetido entra', $r['lineas'][0]['cargar'] === 10, (string) $r['lineas'][0]['cargar']);
+comprobar('hueco: el nuevo entra con lo que queda', $r['lineas'][1]['cargar'] === 8, (string) $r['lineas'][1]['cargar']);
+comprobar('hueco: total 18', $r['resumen']['piezas'] === 18, (string) $r['resumen']['piezas']);
+comprobar('hueco: un solo carril', $r['resumen']['carriles'] === 1, (string) $r['resumen']['carriles']);
+
+// Y apartando el repetido, el nuevo entra entero: el apartado no gasta hueco.
+$r = AbastoExcelReparto::repartir(
+    $dosLotes, $porCabina, ['50:1' => carrilConLotes(12, 30, [$loteAG])], true
+);
+comprobar('apartado no gasta hueco', $r['lineas'][1]['cargar'] === 10, (string) $r['lineas'][1]['cargar']);
+comprobar('apartado: total 10', $r['resumen']['piezas'] === 10, (string) $r['resumen']['piezas']);
 
 // --- Carril sin lotes conocidos: nada se marca como repetido.
 $r = AbastoExcelReparto::repartir([fila()], $porCabina, ['50:1' => carril(5, 30)]);
@@ -311,8 +334,11 @@ $r = AbastoExcelReparto::repartir(
 comprobar('sin lote: estado sin_lote', $r['lineas'][0]['estado'] === 'sin_lote', $r['lineas'][0]['estado']);
 comprobar('sin lote: no marcado como repetido', $r['lineas'][0]['repetido'] === false, 'lo marco');
 
-// --- El respaldo completo: todos los renglones repiten lo que hay.
-$r = AbastoExcelReparto::repartir(
+// --- Todos los renglones repiten lo que hay: se cuenta y se avisa, pero el
+// hueco que quede se llena igual. Aqui los dos carriles tienen sitio (12 de 15
+// y 5 de 15). El primero pide 12 y solo caben 3; el segundo pide 5 y caben
+// 10, asi que entran sus 5. Total 8.
+$respaldoCompleto = AbastoExcelReparto::repartir(
     [
         fila(['numero_carril' => 1, 'numero_lote' => 'A1', 'fecha_caducidad' => '2027-06-01', 'cantidad' => 12]),
         fila(['numero_carril' => 2, 'numero_lote' => 'B1', 'fecha_caducidad' => '2027-07-01', 'cantidad' => 5]),
@@ -323,8 +349,10 @@ $r = AbastoExcelReparto::repartir(
         '50:2' => carrilConLotes(5, 15, [['numero_lote' => 'B1', 'fecha_caducidad' => '2027-07-01', 'cantidad' => 5]]),
     ]
 );
-comprobar('respaldo: no carga nada', $r['resumen']['piezas'] === 0, (string) $r['resumen']['piezas']);
-comprobar('respaldo: los dos repetidos', $r['resumen']['repetidos'] === 2, (string) $r['resumen']['repetidos']);
+$r = $respaldoCompleto;
+comprobar('repite todo: los dos repetidos', $r['resumen']['repetidos'] === 2, (string) $r['resumen']['repetidos']);
+comprobar('repite todo: aun asi llena el hueco', $r['resumen']['piezas'] === 8, (string) $r['resumen']['piezas']);
+comprobar('repite todo: y el primero sobra 9', $r['lineas'][0]['sobra'] === 9, (string) $r['lineas'][0]['sobra']);
 
 
 // ---------------------------------------------------------------------------
@@ -440,23 +468,25 @@ comprobar('respaldo: cuenta las coincidencias', $r['resumen']['coincidencias'] =
     'coincidencias=' . $r['resumen']['coincidencias']);
 comprobar('respaldo: y los evaluables', $r['resumen']['evaluables'] === 20,
     'evaluables=' . $r['resumen']['evaluables']);
-comprobar('respaldo: NO entra ni una pieza', $r['resumen']['piezas'] === 0,
+// El veredicto AVISA; no decide. Por defecto el archivo carga entero: puede
+// ser el resurtido normal del mismo lote, vuelta tras vuelta.
+comprobar('respaldo: por defecto carga', $r['resumen']['piezas'] === 60,
     'piezas=' . $r['resumen']['piezas']);
+comprobar('respaldo: por defecto no aparta a nadie',
+    count(array_filter($r['lineas'], fn($l) => $l['estado'] === 'respaldo')) === 0);
 
-// Lo clave: los 4 vendidos tambien quedan fuera, y con SU motivo, no con el de
-// los repetidos. Sin el veredicto cargarian 12 piezas ya despachadas.
-$vendidos = array_values(array_filter($r['lineas'], fn($l) => $l['estado'] === 'respaldo'));
-comprobar('respaldo: los vendidos se apartan aparte', count($vendidos) === 4,
-    'son ' . count($vendidos));
-comprobar('respaldo: su motivo dice que el archivo describe el contenido',
-    str_contains($vendidos[0]['motivo'], 'ya tiene'), $vendidos[0]['motivo']);
-comprobar('respaldo: su motivo dice que se vendio',
-    str_contains($vendidos[0]['motivo'], 'vendido'));
-
-// Con la casilla marcada el archivo entra, que es para lo que esta.
+// Pidiendo apartar, el archivo entero queda fuera: los 16 que coinciden como
+// repetidos y los 4 vendidos con SU motivo, que no es el mismo.
 $r = AbastoExcelReparto::repartir($respaldo, $porCabina, $maquina, true, null);
-comprobar('respaldo: con la casilla entra todo', $r['resumen']['piezas'] === 60,
+comprobar('respaldo apartado: no entra ni una pieza', $r['resumen']['piezas'] === 0,
     'piezas=' . $r['resumen']['piezas']);
+$vendidos = array_values(array_filter($r['lineas'], fn($l) => $l['estado'] === 'respaldo'));
+comprobar('respaldo apartado: los vendidos van aparte', count($vendidos) === 4,
+    'son ' . count($vendidos));
+comprobar('respaldo apartado: su motivo describe el contenido',
+    str_contains($vendidos[0]['motivo'], 'ya tiene'), $vendidos[0]['motivo']);
+comprobar('respaldo apartado: su motivo dice que se vendio',
+    str_contains($vendidos[0]['motivo'], 'vendido'));
 
 // Una ENTREGA no debe disparar el veredicto: lotes nuevos sobre la misma
 // maquina. Ni una coincidencia.
@@ -486,9 +516,9 @@ for ($i = 1; $i <= 6; $i++) {
 $r = AbastoExcelReparto::repartir($chica, $porCabina, $maqChica, false, null);
 comprobar('entrega chica: no se juzga respaldo', $r['resumen']['parece_respaldo'] === false,
     'coincidencias=' . $r['resumen']['coincidencias'] . '/' . $r['resumen']['evaluables']);
-comprobar('entrega chica: los 2 repetidos si se apartan', $r['resumen']['repetidos'] === 2,
+comprobar('entrega chica: los 2 repetidos se cuentan', $r['resumen']['repetidos'] === 2,
     'repetidos=' . $r['resumen']['repetidos']);
-comprobar('entrega chica: los otros 4 cargan', $r['resumen']['piezas'] === 12,
+comprobar('entrega chica: cargan los seis', $r['resumen']['piezas'] === 18,
     'piezas=' . $r['resumen']['piezas']);
 
 // Un renglon ya descartado por otra razon conserva SU motivo, tambien aqui.
@@ -532,27 +562,28 @@ comprobar('columna Stock: carga normal', $r['resumen']['piezas'] === 20,
     'piezas=' . $r['resumen']['piezas']);
 comprobar('columna Stock: no se juzga contenido', $r['resumen']['dice_contenido'] === false);
 
-// Con "Stock Actual" NO se carga, aunque no coincida ni un lote y la maquina
-// este vacia: el archivo no describe una entrega. Esto es lo que la
-// estadistica no podia ver -- ahi no habria ni una coincidencia que contar.
+// Con "Stock Actual" se AVISA, aunque no coincida ni un lote y la maquina este
+// vacia: el aviso no depende de las coincidencias, que es lo que la
+// estadistica no podia ver -- ahi no habria ni una que contar. Pero carga,
+// porque sobre una maquina recien vaciada ese archivo es exactamente lo que
+// hay que cargar.
 $r = AbastoExcelReparto::repartir($entregaNueva, $porCabina, $maqVacia, false, null, 'Stock Actual');
-comprobar('columna Stock Actual: no carga nada', $r['resumen']['piezas'] === 0,
-    'piezas=' . $r['resumen']['piezas']);
-comprobar('columna Stock Actual: lo dice', $r['resumen']['dice_contenido'] === true);
+comprobar('columna Stock Actual: avisa', $r['resumen']['dice_contenido'] === true);
 comprobar('columna Stock Actual: y el veredicto', $r['resumen']['parece_respaldo'] === true);
-comprobar('columna Stock Actual: cero coincidencias y aun asi',
+comprobar('columna Stock Actual: cero coincidencias y aun asi avisa',
     $r['resumen']['coincidencias'] === 0, 'coincidencias=' . $r['resumen']['coincidencias']);
+comprobar('columna Stock Actual: por defecto carga', $r['resumen']['piezas'] === 20,
+    'piezas=' . $r['resumen']['piezas']);
 
+// Pidiendo apartar, el aviso se vuelve accion y el motivo nombra la columna.
+$r = AbastoExcelReparto::repartir($entregaNueva, $porCabina, $maqVacia, true, null, 'Stock Actual');
+comprobar('columna Stock Actual: apartado no carga', $r['resumen']['piezas'] === 0,
+    'piezas=' . $r['resumen']['piezas']);
 $apartados = array_values(array_filter($r['lineas'], fn($l) => $l['estado'] === 'respaldo'));
 comprobar('columna Stock Actual: los aparta todos', count($apartados) === 5,
     'son ' . count($apartados));
 comprobar('el motivo nombra la columna', str_contains($apartados[0]['motivo'], 'Stock Actual'),
     $apartados[0]['motivo']);
-
-// Con la casilla marcada entra: es el caso de la maquina recien vaciada.
-$r = AbastoExcelReparto::repartir($entregaNueva, $porCabina, $maqVacia, true, null, 'Stock Actual');
-comprobar('columna Stock Actual: con la casilla entra', $r['resumen']['piezas'] === 20,
-    'piezas=' . $r['resumen']['piezas']);
 
 // Los demas alias de contenido, y los que no lo son.
 foreach (['Stock Actual', 'STOCK ACTUAL', 'stock actual', 'stock_actual',

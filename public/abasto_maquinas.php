@@ -1262,7 +1262,10 @@ Auth::requireAdmin();
     let excelLineas = null;   // renglones analizados del último archivo subido
     let excelCambios = [];    // carriles que cambian de medicamento
     let excelToken = null;    // token del archivo guardado en la sesión del servidor
-    let excelRepetidos = false;  // casilla: cargar también los lotes que ya están dentro
+    // Casilla: dejar FUERA los renglones cuyo lote ya está en el carril.
+    // Viene apagada a propósito. Recargar el mismo lote es lo normal cuando a
+    // la sucursal le dejan más piezas de las que caben en el carril.
+    let excelApartar = false;
     let excelSinSucursal = [];   // máquinas sin sucursal vinculada: no se puede surtir
 
     // Cabina 1 es la maestra y 2 la esclava, como en el resto de la pantalla;
@@ -1274,7 +1277,7 @@ Auth::requireAdmin();
         excelLineas = null;
         excelCambios = [];
         excelToken = null;
-        excelRepetidos = false;
+        excelApartar = false;
         excelSinSucursal = [];
         document.getElementById('ab-cambios').hidden = true;
         document.getElementById('ab-cambios').innerHTML = '';
@@ -1291,7 +1294,7 @@ Auth::requireAdmin();
         excelLineas = d.lineas;
         excelCambios = d.cambios || [];
         if (d.token) { excelToken = d.token; }
-        excelRepetidos = !!d.incluir_repetidos;
+        excelApartar = !!d.apartar_repetidos;
         excelSinSucursal = d.sin_sucursal || [];
         pintarSinSucursal();
         pintarCambios();
@@ -1304,8 +1307,12 @@ Auth::requireAdmin();
         const malas = r.con_problema > 0
             ? ` · <b>${r.con_problema}</b> renglón(es) no se pueden usar (en rojo)`
             : '';
-        const repes = (r.repetidos > 0 && !excelRepetidos)
-            ? ` · <b>${r.repetidos}</b> renglón(es) ya están en la máquina y quedan fuera`
+        // El contador dice lo mismo de dos maneras según lo que vaya a pasar,
+        // porque "repiten lote" y "quedan fuera" no son la misma noticia.
+        const repes = r.repetidos > 0
+            ? (excelApartar
+                ? ` · <b>${r.repetidos}</b> renglón(es) repiten un lote del carril y <b>quedan fuera</b>`
+                : ` · <b>${r.repetidos}</b> renglón(es) repiten un lote que el carril ya tiene`)
             : '';
         caja.innerHTML = `Se leyeron <b>${r.filas}</b> renglón(es) de <b>${escapeHtml(d.archivo)}</b>. ` +
             `Se cargarían <b class="ab-carga">${r.piezas}</b> pieza(s) en <b>${r.carriles}</b> carril(es)${sobran}${malas}${repes}.`;
@@ -1361,48 +1368,43 @@ Auth::requireAdmin();
 
     // El aviso de lotes repetidos y su casilla. Solo aparece cuando los hay:
     // una casilla permanente para un caso que casi nunca se da es ruido.
+    // El aviso informa; no decide. Durante un rato estos renglones quedaban
+    // fuera de la carga por su cuenta, y eso rompia el caso cotidiano: a la
+    // sucursal le dejan 50 piezas de un lote, en el carril caben 15, y las
+    // vueltas siguientes traen EL MISMO LOTE. La vista previa ya enseña
+    // renglón por renglón lo que va a pasar; esa es la protección.
     function pintarRepetidos(cuantos, r) {
         const caja = document.getElementById('ab-repetidos');
-        const respaldo = r && r.parece_respaldo;
-        if (!cuantos && !respaldo) {
+        const contenido = r && r.dice_contenido;
+        const indicio   = r && r.parece_respaldo && !contenido;
+        if (!cuantos && !contenido && !indicio) {
             caja.hidden = true;
             caja.innerHTML = '';
             caja.classList.remove('grave');
             return;
         }
-        // Dos avisos distintos. El del archivo entero es el grave: no dice
-        // "estos renglones se repiten" sino "este archivo no es una entrega",
-        // y de ahí se sigue que los renglones que NO se repiten son lotes ya
-        // vendidos. Decirlo como si fuera lo mismo invita a marcar la casilla.
-        caja.classList.toggle('grave', !!respaldo);
-        // Dos razones distintas para el mismo veredicto. La columna es exacta;
-        // la proporción es un indicio. Decirlas igual sería mentir sobre la
-        // confianza que merece cada una.
-        const porColumna = respaldo && r.dice_contenido;
-        caja.innerHTML = (porColumna
-            ? `<b>Este archivo dice lo que la máquina ya tiene, no lo que llega.</b>
+        // La columna es exacta; la proporción es un indicio; el lote repetido
+        // es, casi siempre, el resurtido normal. Tres niveles de confianza, y
+        // decirlos igual sería mentir sobre lo que cada uno sabe.
+        caja.classList.toggle('grave', !!contenido);
+        caja.innerHTML = (contenido
+            ? `<b>Ojo: este archivo dice lo que la máquina ya tiene, no lo que llega.</b>
                Su columna de cantidad es <b>«${escapeHtml(r.columna_cantidad)}»</b>, la de los archivos
                de planimetría: describe el contenido de la máquina. La plantilla de carga usa
                <b>«Stock»</b>, que son las piezas que llegan.<br><br>
-               Cargarlo sumaría a lo que ya hay. Se podía hacer mientras la práctica era
-               <b>vaciar la máquina</b> y volver a llenarla, porque partía de cero — que es
-               justamente lo que esta pantalla viene a evitar.<br><br>
-               Marca la casilla solo si <b>vaciaste la máquina</b> antes, o si de verdad es una entrega.`
-            : respaldo
-            ? `<b>Esto parece describir el stock, no una entrega.</b>
-               ${r.coincidencias} de ${r.evaluables} renglón(es) describen lotes que la máquina
-               tiene <b>ahora mismo</b>, con la misma caducidad. Una entrega real no se parece al
-               inventario que ya está dentro.<br><br>
-               Por eso queda fuera el archivo <b>completo</b>, no solo los renglones que coinciden:
-               si el archivo se sacó hace días, los que <i>no</i> coinciden son lotes que
-               <b>ya se vendieron</b> desde entonces, y cargarlos devolvería al inventario piezas
-               que salieron por la puerta.`
-            : `<b>${cuantos} renglón(es) traen un lote que el carril ya tiene</b>, con la misma caducidad.
-               Eso es lo que se ve cuando el archivo es un <b>respaldo del stock</b> en vez de una entrega:
-               cargarlo sumaría otra vez piezas que ya están dentro. Por eso quedan fuera.`)
-            + `<label><input type="checkbox" id="ab-repetidos-chk" ${excelRepetidos ? 'checked' : ''}>
-                ${respaldo ? 'La máquina se vació, o comprobé que sí es una entrega: cargarla'
-                           : 'Sí llegó más de esos mismos lotes: incluirlos en la carga'}</label>`;
+               Si lo cargas tal cual, cada renglón se <b>suma</b> a lo que ya hay. Eso es correcto
+               si acabas de <b>vaciar la máquina</b>; si no, duplica el inventario.
+               Abajo ves renglón por renglón lo que entraría.`
+            : indicio
+            ? `<b>${r.coincidencias} de ${r.evaluables} renglón(es) coinciden con lo que la máquina
+               tiene ahora</b>, mismo lote y misma caducidad. Puede ser el resurtido normal del mismo
+               lote, o un archivo que describe el stock en vez de una entrega. Si es lo segundo,
+               cargarlo duplicaría lo que ya está dentro.`
+            : `<b>${cuantos} renglón(es) traen un lote que el carril ya tiene</b>, con la misma
+               caducidad. Normalmente es lo esperado: más piezas del mismo lote que se quedó en la
+               sucursal. Solo es un problema si el archivo describe el stock en vez de una entrega.`)
+            + `<label><input type="checkbox" id="ab-repetidos-chk" ${excelApartar ? 'checked' : ''}>
+                Dejar fuera de la carga los renglones cuyo lote ya está en el carril</label>`;
         caja.hidden = false;
         document.getElementById('ab-repetidos-chk').addEventListener('change', e => {
             reanalizarExcel(e.target.checked);
@@ -1413,12 +1415,12 @@ Auth::requireAdmin();
     // pedirlo de nuevo. El servidor rehace la cuenta: el hueco de cada carril
     // cambia según se incluyan o no esos renglones, y eso no se puede ajustar
     // bien desde aquí sin repetir la aritmética.
-    async function reanalizarExcel(incluir) {
+    async function reanalizarExcel(apartar) {
         if (!excelToken) { return; }
         limpiarMensajeAb();
         const datos = new FormData();
         datos.append('token', excelToken);
-        datos.append('incluir_repetidos', incluir ? '1' : '0');
+        datos.append('apartar_repetidos', apartar ? '1' : '0');
         try {
             const res = await fetch('api/abasto_excel_analizar.php', { method: 'POST', body: datos });
             const json = await res.json();
@@ -1499,7 +1501,7 @@ Auth::requireAdmin();
             const res = await fetch('api/abasto_cambio_carril.php', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ token: excelToken, incluir_repetidos: excelRepetidos }),
+                body: JSON.stringify({ token: excelToken, apartar_repetidos: excelApartar }),
             });
             const json = await res.json();
             if (!json.ok) { throw new Error(json.error || 'No se pudieron aplicar los cambios.'); }
@@ -1527,7 +1529,7 @@ Auth::requireAdmin();
         excelLineas = null;
         excelCambios = [];
         excelToken = null;
-        excelRepetidos = false;
+        excelApartar = false;
         excelSinSucursal = [];
         actualizarBotonConfirmar();
 

@@ -30,7 +30,7 @@ final class AbastoExcelAnalisis
      *   resumen:array<string,int>
      * }
      */
-    public static function de(PDO $pdo, string $rutaExcel, int $idMaquina, bool $incluirRepetidos = false): array
+    public static function de(PDO $pdo, string $rutaExcel, int $idMaquina, bool $apartarRepetidos = false): array
     {
         $lector = new ExcelPlanimetriaReader();
         $filas  = $lector->leer($rutaExcel);
@@ -54,7 +54,7 @@ final class AbastoExcelAnalisis
         $upc        = self::upcMapeados($pdo, array_column($filas, 'codigo_barras'));
 
         $reparto = AbastoExcelReparto::repartir(
-            $filas, $porCabina, $cambio['estado'], $incluirRepetidos, $upc,
+            $filas, $porCabina, $cambio['estado'], $apartarRepetidos, $upc,
             $lector->encabezadoCantidad()
         );
 

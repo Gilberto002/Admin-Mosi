@@ -23,15 +23,16 @@ final class AbastoExcelReparto
      * @param array<int,int>            $porCabina  cabina (1..N) => id_maquina
      * @param array<string,array{stock:int,capacidad:int,codigo_barras:string,nombre:string,lotes?:list<array{numero_lote:string,fecha_caducidad:string,cantidad:int}>}> $hoy
      *        indexado por "id_maquina:numero_carril"
-     * @param bool $incluirRepetidos cargar tambien los renglones cuyo lote ya
-     *        esta en el carril (una segunda entrega real del mismo lote)
+     * @param bool $apartarRepetidos dejar FUERA de la carga los renglones cuyo
+     *        lote ya esta en el carril. Por defecto NO: recargar el mismo lote
+     *        es lo normal cuando el surtido se queda en la sucursal.
      * @return array{lineas:list<array<string,mixed>>, resumen:array<string,int>}
      */
     public static function repartir(
         array $filas,
         array $porCabina,
         array $hoy,
-        bool $incluirRepetidos = false,
+        bool $apartarRepetidos = false,
         ?array $upcMapeados = null,
         string $encabezadoCantidad = ''
     ): array
@@ -149,26 +150,26 @@ final class AbastoExcelReparto
             $linea['producto_carril'] = $estado['nombre'];
             $linea['codigo_carril']   = $estado['codigo_barras'];
 
-            // EL RESPALDO DISFRAZADO DE ENTREGA. Medido el 21/12/2026 con
-            // PLANIMETRIA TEPEAPULCO-R.xlsx, que es un respaldo del stock de
-            // esa maquina: cargarlo habria sumado 330 piezas que ya estaban
-            // dentro, y la vista previa no tenia nada que objetar -- 96
-            // renglones en verde, ningun cambio de carril, ningun codigo
-            // raro. Se veia como una entrega grande.
+            // QUE EL LOTE SE REPITA NO ES UN PROBLEMA, Y POR DEFECTO NO
+            // ESTORBA. Durante un rato lo trate como sospecha y lo deje fuera
+            // de la carga; estaba mal, y el caso que lo rompe es cotidiano:
+            // a la sucursal le dejan 50 piezas de un lote y en el carril caben
+            // 15. Se cargan 15 y las otras 35 se quedan en la sucursal para
+            // las vueltas siguientes -- todas con EL MISMO LOTE. Apartarlo por
+            // repetirse hacia imposible la segunda vuelta, que es justamente
+            // la que este modulo venia a facilitar.
             //
-            // Lo que si distingue una cosa de la otra es el LOTE: un
-            // respaldo repite los que ya estan en el carril, una entrega
-            // trae otros. De paso atrapa el doble clic y la subida repetida.
-            //
-            // No se bloquea, se excluye: una segunda entrega real del mismo
-            // lote existe, y para eso esta $incluirRepetidos.
+            // Se marca y se cuenta, para poder avisarlo; no se descuenta.
+            // Quien mira la vista previa decide, y para eso esta
+            // $apartarRepetidos, que por defecto viene en false.
             $linea['repetido'] = self::yaEstaEnElCarril($estado, $lote, $caducidad);
 
-            // El archivo entero se juzgo respaldo y este renglon NO coincide:
-            // es un lote que estaba en la maquina cuando se tomo el respaldo y
-            // ya se vendio. Cargarlo devuelve al inventario piezas que salieron
-            // por la puerta. Se aparta con la misma casilla que los repetidos.
-            if ($pareceRespaldo && !$linea['repetido'] && !$incluirRepetidos) {
+            // El archivo parece describir el contenido de la maquina y este
+            // renglon NO coincide con lo que hay: si el archivo se saco hace
+            // dias, es un lote que ya se vendio. Tambien se aparta solo si se
+            // pide, por la misma razon que los repetidos: el aviso informa, la
+            // decision es de quien surte.
+            if ($pareceRespaldo && !$linea['repetido'] && $apartarRepetidos) {
                 $linea['estado'] = 'respaldo';
                 $linea['motivo'] = ($diceContenido
                         ? 'La columna de cantidad de este archivo es "' . $encabezadoCantidad
@@ -176,23 +177,21 @@ final class AbastoExcelReparto
                         : 'Este archivo describe lo que la maquina ya tiene (' . $coincidencias
                           . ' de ' . $evaluables . ' renglones coinciden con su contenido actual). ')
                     . 'Este lote ya no esta en el carril: lo mas probable es que se haya vendido '
-                    . 'desde que se saco el archivo, y cargarlo lo reviviria. '
-                    . 'Marca la casilla solo si la maquina se vacio o si de verdad es una entrega.';
+                    . 'desde que se saco el archivo, y cargarlo lo reviviria.';
                 $lineas[] = $linea;
                 continue;          // no consume hueco: no se esta cargando
             }
 
             if ($linea['repetido']) {
                 $repetidos++;
-                if (!$incluirRepetidos) {
+                if ($apartarRepetidos) {
                     $linea['estado'] = 'repetido';
                     $linea['motivo'] = 'El carril ya tiene el lote ' . $lote . ' con esta caducidad. '
                         . ($diceContenido
                             ? 'Es lo esperable: la columna "' . $encabezadoCantidad . '" describe el '
                               . 'contenido de la maquina. Cargarlo lo duplicaria.'
                             : 'Si este Excel describe el stock y no una entrega, cargarlo duplicaria '
-                              . 'lo que ya hay.')
-                        . ' Marca la casilla si de verdad llego mas de ese mismo lote.';
+                              . 'lo que ya hay.');
                     $lineas[] = $linea;
                     continue;          // no consume hueco: no se esta cargando
                 }

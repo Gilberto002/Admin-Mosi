@@ -55,7 +55,7 @@ if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
     abastoError('Metodo no permitido.', 405);
 }
 
-$incluirRepetidos = !empty($_POST['incluir_repetidos']) && $_POST['incluir_repetidos'] !== '0';
+$apartarRepetidos = !empty($_POST['apartar_repetidos']) && $_POST['apartar_repetidos'] !== '0';
 $tokenPrevio      = trim((string) ($_POST['token'] ?? ''));
 
 $nuevoArchivo = isset($_FILES['archivo']) && $_FILES['archivo']['error'] === UPLOAD_ERR_OK;
@@ -109,7 +109,7 @@ try {
         abastoError('No tienes acceso a esta maquina.', 403);
     }
 
-    $analisis = AbastoExcelAnalisis::de($pdo, $ruta, $idMaquina, $incluirRepetidos);
+    $analisis = AbastoExcelAnalisis::de($pdo, $ruta, $idMaquina, $apartarRepetidos);
 
     if ($token === null) {
         // Se limpian analisis anteriores de esta misma sesion para no ir
@@ -145,7 +145,7 @@ try {
             )),
             'cabinas'           => count($analisis['porCabina']),
             'archivo'           => $nombre,
-            'incluir_repetidos' => $incluirRepetidos,
+            'apartar_repetidos' => $apartarRepetidos,
         ],
     ], JSON_UNESCAPED_UNICODE);
 } catch (\Throwable $e) {
