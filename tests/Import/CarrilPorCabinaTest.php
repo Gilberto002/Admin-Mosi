@@ -60,6 +60,24 @@ foreach ([['', 1], ['055/056', 1], ['A1', 1], ['  ', 2]] as [$raw, $cabina]) {
     comprobar("no numerico '{$raw}'", $convertir($raw, $cabina) === null, var_export($convertir($raw, $cabina), true));
 }
 
+// --- Los multiplos de 10 NO existen en la maquina: las charolas van
+// 001-009, 011-019, 021-029... Confirmado por el usuario con foto del
+// mueble el 21/12/2026. Antes el lector los dejaba pasar y el producto iba
+// a un carril inexistente sin que nada fallara.
+foreach ([['010', 1], ['020', 1], ['030', 1], ['040', 1], ['050', 1], ['060', 1]] as [$raw, $cabina]) {
+    comprobar("multiplo de 10 {$raw}", $convertir($raw, $cabina) === null, var_export($convertir($raw, $cabina), true));
+}
+// Y tambien cuando el multiplo aparece tras restar el desplazamiento:
+// el 110 de la cabina 2 es el carril local 10, que tampoco existe.
+foreach ([['110', 2], ['160', 2], ['210', 3], ['260', 3], ['310', 4]] as [$raw, $cabina]) {
+    comprobar("multiplo tras desplazar {$raw} cab{$cabina}", $convertir($raw, $cabina) === null, var_export($convertir($raw, $cabina), true));
+}
+// Los vecinos inmediatos SI existen: 009 y 011 son carriles reales.
+foreach ([['009', 1, 9], ['011', 1, 11], ['019', 1, 19], ['021', 1, 21],
+          ['109', 2, 9], ['111', 2, 11], ['209', 3, 9], ['211', 3, 11]] as [$raw, $cabina, $esperado]) {
+    comprobar("vecino {$raw} cab{$cabina}", $convertir($raw, $cabina) === $esperado, var_export($convertir($raw, $cabina), true));
+}
+
 echo $fallos === 0
     ? 'CarrilPorCabinaTest: todo bien.' . PHP_EOL
     : "CarrilPorCabinaTest: {$fallos} fallos." . PHP_EOL;

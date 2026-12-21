@@ -272,6 +272,21 @@ private function convertirCarril(string $ubicacionRaw, int $cabina): ?int
     if ($desplazamiento > 0 && $n > $desplazamiento) {
         $n -= $desplazamiento;
     }
+    // 2026-12-21: los carriles multiplos de 10 NO EXISTEN en la maquina.
+    // Confirmado por el usuario con una foto del mueble: las charolas van
+    // 001-009, 011-019, 021-029, 031-039... nunca 010, 020 ni 030.
+    // Lo constante es el ULTIMO DIGITO, que siempre va de 1 a 9; CUANTAS
+    // charolas hay varia por unidad (se han visto de seis, hasta el 059, y
+    // de siete, hasta el 069), asi que no se filtra por un tope de carril
+    // aqui -- ese tope lo pone cada maquina con su numero_carriles. Hasta
+    // hoy el lector los dejaba pasar y el producto se mandaba a un carril
+    // inexistente: no fallaba, simplemente no llegaba. Se descarta DESPUES
+    // de restar el desplazamiento, porque el que tiene que existir es el
+    // numero local (110 de la cabina 2 es el 10, que tampoco existe).
+    // Devolver null lo reporta como "sin carril", que es visible.
+    if ($n % 10 === 0) {
+        return null;
+    }
     return $n;
 }
 }
