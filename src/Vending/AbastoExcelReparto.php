@@ -27,7 +27,13 @@ final class AbastoExcelReparto
      *        esta en el carril (una segunda entrega real del mismo lote)
      * @return array{lineas:list<array<string,mixed>>, resumen:array<string,int>}
      */
-    public static function repartir(array $filas, array $porCabina, array $hoy, bool $incluirRepetidos = false): array
+    public static function repartir(
+        array $filas,
+        array $porCabina,
+        array $hoy,
+        bool $incluirRepetidos = false,
+        ?array $upcMapeados = null
+    ): array
     {
         // Hueco que le va quedando a cada carril conforme se reparten los
         // renglones. Un carril puede venir en varios renglones (un lote por
@@ -83,7 +89,9 @@ final class AbastoExcelReparto
                 'repetido'        => false,
             ];
 
-            $motivo = self::revisar($f, $porCabina, $hoy, $cabina, $carril, $cantidad, $lote, $caducidad);
+            $motivo = self::revisar(
+                $f, $porCabina, $hoy, $cabina, $carril, $cantidad, $lote, $caducidad, $upcMapeados
+            );
             if ($motivo !== null) {
                 $linea['estado'] = $motivo[0];
                 $linea['motivo'] = $motivo[1];
@@ -212,7 +220,8 @@ final class AbastoExcelReparto
         mixed $carril,
         int $cantidad,
         string $lote,
-        string $caducidad
+        string $caducidad,
+        ?array $upcMapeados
     ): ?array {
         if ($carril === null || (int) $carril <= 0) {
             return ['sin_carril', 'La columna Ubicacion no se pudo interpretar como carril.'];
@@ -242,6 +251,20 @@ final class AbastoExcelReparto
                 'otro_producto',
                 'Ese carril tiene hoy ' . $hoy[$llave]['nombre'] . ' (' . $enSitio . '). '
                 . 'Cambiar el producto de un carril es cosa del planograma, no del resurtido.',
+            ];
+        }
+
+        // El ultimo filtro, y el menos evidente: el traspaso real necesita el
+        // id_UPC del catalogo de almacen, que NO es el catalogo de la vending.
+        // Un codigo puede estar impecable en vendingm.productos y no tener
+        // mapeo de almacen; entonces LoteRegistrador no lo traspasa y la carga
+        // se detiene ahi. Vale mas saberlo ahora que a mitad del surtido.
+        if ($upcMapeados !== null && $codigo !== '' && !isset($upcMapeados[$codigo])) {
+            return [
+                'sin_upc',
+                'El codigo ' . $codigo . ' no esta mapeado al catalogo de almacen (UPC), '
+                . 'asi que no se le puede hacer el traspaso de inventario. Hay que darlo '
+                . 'de alta en cat_ProductosAlmacenMaster antes de surtir este carril.',
             ];
         }
 

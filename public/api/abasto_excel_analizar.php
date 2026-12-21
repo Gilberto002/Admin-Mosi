@@ -140,6 +140,9 @@ try {
             'lineas'            => $analisis['lineas'],
             'resumen'           => $analisis['resumen'],
             'cambios'           => $analisis['cambios'],
+            'sin_sucursal'      => array_keys(array_filter(
+                $analisis['sucursales'], static fn($s) => $s === null
+            )),
             'cabinas'           => count($analisis['porCabina']),
             'archivo'           => $nombre,
             'incluir_repetidos' => $incluirRepetidos,

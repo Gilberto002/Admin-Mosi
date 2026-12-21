@@ -121,6 +121,9 @@ try {
             'lineas'     => $despues['lineas'],
             'resumen'    => $despues['resumen'],
             'cambios'    => $despues['cambios'],
+            'sin_sucursal' => array_keys(array_filter(
+                $despues['sucursales'], static fn($s) => $s === null
+            )),
             'archivo'    => (string) ($guardado['nombre'] ?? ''),
             'incluir_repetidos' => $incluirRepetidos,
         ],

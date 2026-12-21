@@ -209,6 +209,9 @@ Auth::requireAdmin();
         .ab-excel-tabla tr.descartada { background: var(--critico-wash); }
         /* Repetido no es un error: es un renglón apartado. Gris, no rojo. */
         .ab-excel-tabla tr.repetida { background: var(--bg-hover); color: var(--texto-tenue); }
+        .ab-sin-sucursal { border: 1px solid var(--critico); background: var(--critico-wash);
+            border-radius: 10px; padding: 12px 14px; margin-bottom: 12px; font-size: 13px; line-height: 1.5; }
+        .ab-sin-sucursal .mono { display: block; margin-top: 6px; color: var(--texto-tenue); }
         .ab-repetidos { border: 1px solid var(--sel-azul-borde); background: var(--sel-azul); border-radius: 10px;
             padding: 10px 12px; margin-bottom: 10px; font-size: 12px; color: var(--sel-azul-texto); line-height: 1.5; }
         .ab-repetidos label { display: flex; align-items: flex-start; gap: 8px; cursor: pointer; margin-top: 8px; font-weight: 700; }
@@ -401,6 +404,7 @@ Auth::requireAdmin();
                     al que debe quedar el carril: se suman a lo que ya hay. De cada renglón se carga lo que quepa;
                     lo que no entre se te dice aquí para que regrese en la caja.</p>
             </div>
+            <div class="ab-sin-sucursal" id="ab-sin-sucursal" hidden></div>
             <div id="ab-cambios" hidden></div>
             <div class="ab-repetidos" id="ab-repetidos" hidden></div>
             <div class="ab-excel-resumen" id="ab-excel-resumen" hidden></div>
@@ -1070,7 +1074,10 @@ Auth::requireAdmin();
             // cargar antes de mover las piezas dejaría stock del medicamento
             // viejo contado dentro del carril del nuevo.
             const pendientes = excelCambios.some(c => c.tipo !== 'bloqueado');
-            btn.hidden = pendientes || !(excelLineas && excelLineas.some(l => l.cargar > 0));
+            // Sin sucursal vinculada el traspaso no se puede registrar y el
+            // servidor rechaza la primera llamada: mejor no ofrecer el botón.
+            btn.hidden = pendientes || excelSinSucursal.length > 0
+                || !(excelLineas && excelLineas.some(l => l.cargar > 0));
             return;
         }
         btn.hidden = modoAb === 'completo' && pasoActualAb < pasosAb.length;
@@ -1250,6 +1257,7 @@ Auth::requireAdmin();
     let excelCambios = [];    // carriles que cambian de medicamento
     let excelToken = null;    // token del archivo guardado en la sesión del servidor
     let excelRepetidos = false;  // casilla: cargar también los lotes que ya están dentro
+    let excelSinSucursal = [];   // máquinas sin sucursal vinculada: no se puede surtir
 
     // Cabina 1 es la maestra y 2 la esclava, como en el resto de la pantalla;
     // de la 3 en adelante se nombra por número, que es lo único que no miente
@@ -1261,6 +1269,7 @@ Auth::requireAdmin();
         excelCambios = [];
         excelToken = null;
         excelRepetidos = false;
+        excelSinSucursal = [];
         document.getElementById('ab-cambios').hidden = true;
         document.getElementById('ab-cambios').innerHTML = '';
         document.getElementById('ab-repetidos').hidden = true;
@@ -1277,6 +1286,8 @@ Auth::requireAdmin();
         excelCambios = d.cambios || [];
         if (d.token) { excelToken = d.token; }
         excelRepetidos = !!d.incluir_repetidos;
+        excelSinSucursal = d.sin_sucursal || [];
+        pintarSinSucursal();
         pintarCambios();
         pintarRepetidos(d.resumen.repetidos || 0);
         const r = d.resumen;
@@ -1324,6 +1335,26 @@ Auth::requireAdmin();
 
     // El aviso de lotes repetidos y su casilla. Solo aparece cuando los hay:
     // una casilla permanente para un caso que casi nunca se da es ruido.
+    // Surtir un carril es un traspaso real desde la sucursal vinculada a la
+    // máquina. Sin esa sucursal api/resurtir_vendingm.php contesta 422 y no
+    // entra ni una pieza. No es un renglón malo: es que no se puede surtir.
+    function pintarSinSucursal() {
+        const caja = document.getElementById('ab-sin-sucursal');
+        if (!excelSinSucursal.length) {
+            caja.hidden = true;
+            caja.innerHTML = '';
+            return;
+        }
+        const varias = excelSinSucursal.length > 1;
+        caja.innerHTML =
+            `<b>${varias ? 'Estas cabinas no tienen' : 'Esta cabina no tiene'} sucursal de farmacia vinculada.</b> ` +
+            'Cada pieza que entra a un carril se registra como un traspaso real de inventario desde ' +
+            'una sucursal, y sin ella el sistema no deja surtir: no entraría ninguna. ' +
+            'Vincúlala desde <b>Máquinas</b> y vuelve a intentarlo. ' +
+            `<span class="mono">id_maquina ${excelSinSucursal.join(', ')}</span>`;
+        caja.hidden = false;
+    }
+
     function pintarRepetidos(cuantos) {
         const caja = document.getElementById('ab-repetidos');
         if (!cuantos) {
@@ -1461,6 +1492,7 @@ Auth::requireAdmin();
         excelCambios = [];
         excelToken = null;
         excelRepetidos = false;
+        excelSinSucursal = [];
         actualizarBotonConfirmar();
 
         const datos = new FormData();

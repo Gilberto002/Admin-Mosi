@@ -47,7 +47,14 @@ final class AbastoExcelAnalisis
         // que se reparte. Si se repartiera sobre el estado de hoy, un carril
         // que va a cambiar de medicamento se descartaria siempre.
         $cambio  = AbastoCambioCarril::analizar($filas, $porCabina, $hoy);
-        $reparto = AbastoExcelReparto::repartir($filas, $porCabina, $cambio['estado'], $incluirRepetidos);
+
+        // Lo que el traspaso real va a exigir, comprobado ANTES de empezar.
+        $sucursales = self::sucursalesVinculadas($pdo, $porCabina);
+        $upc        = self::upcMapeados($pdo, array_column($filas, 'codigo_barras'));
+
+        $reparto = AbastoExcelReparto::repartir(
+            $filas, $porCabina, $cambio['estado'], $incluirRepetidos, $upc
+        );
 
         return [
             'filas'     => $filas,
@@ -55,8 +62,9 @@ final class AbastoExcelAnalisis
             'hoy'       => $hoy,
             'estado'    => $cambio['estado'],
             'cambios'   => $cambio['cambios'],
-            'lineas'    => $reparto['lineas'],
-            'resumen'   => $reparto['resumen'],
+            'lineas'     => $reparto['lineas'],
+            'resumen'    => $reparto['resumen'],
+            'sucursales' => $sucursales,
         ];
     }
 
@@ -92,6 +100,70 @@ final class AbastoExcelAnalisis
      * @param array<int,int> $porCabina
      * @return array<string,array{id_carril:int,id_producto:int,stock:int,capacidad:int,codigo_barras:string,nombre:string}>
      */
+    /**
+     * Sucursal real vinculada a cada maquina del conjunto.
+     *
+     * Surtir un carril es un traspaso real desde esa sucursal (ver
+     * App\Vending\TraspasoService). Si la maquina no tiene ninguna,
+     * api/resurtir_vendingm.php contesta 422 y NO se carga ni una pieza: no es
+     * un problema de un renglon, es que no se puede cargar nada.
+     *
+     * @param array<int|string, int> $porCabina
+     * @return array<int, int|null> id_maquina => id_sucursal_clinica (o null)
+     */
+    public static function sucursalesVinculadas(PDO $pdo, array $porCabina): array
+    {
+        $sucursales = [];
+        foreach (array_unique(array_values($porCabina)) as $idMaquina) {
+            $stmt = $pdo->prepare(
+                'SELECT id_sucursal_clinica FROM vendingm.maquinas WHERE id_maquina = :m'
+            );
+            $stmt->execute(['m' => $idMaquina]);
+            $fila = $stmt->fetch(PDO::FETCH_ASSOC);
+            $valor = $fila['id_sucursal_clinica'] ?? null;
+            $sucursales[(int) $idMaquina] = $valor === null ? null : (int) $valor;
+        }
+
+        return $sucursales;
+    }
+
+    /**
+     * Cuales de estos codigos de barras estan mapeados al catalogo de almacen.
+     *
+     * El traspaso necesita el id_UPC de cat_ProductosAlmacenMaster, que es OTRO
+     * catalogo distinto de vendingm.productos. Un codigo puede estar bien dado
+     * de alta en el catalogo de la vending y aun asi no tener mapeo de almacen;
+     * entonces LoteRegistrador lo devuelve sin traspasar y la carga se detiene
+     * en ese renglon. Comprobarlo aqui es la diferencia entre enterarse antes
+     * de empezar o en el lote 40 de 96.
+     *
+     * @param list<string> $codigos
+     * @return array<string, true> los codigos que SI tienen mapeo
+     */
+    public static function upcMapeados(PDO $pdo, array $codigos): array
+    {
+        $limpios = [];
+        foreach ($codigos as $codigo) {
+            $codigo = trim((string) $codigo);
+            if ($codigo !== '') { $limpios[$codigo] = true; }
+        }
+        if ($limpios === []) { return []; }
+
+        $mapeados = [];
+        foreach (array_chunk(array_keys($limpios), 500) as $tanda) {
+            $marcas = implode(',', array_fill(0, count($tanda), '?'));
+            $stmt = $pdo->prepare(
+                "SELECT id_UPC FROM cat_ProductosAlmacenMaster WHERE id_UPC IN ($marcas)"
+            );
+            $stmt->execute($tanda);
+            foreach ($stmt->fetchAll(PDO::FETCH_COLUMN) as $upc) {
+                $mapeados[trim((string) $upc)] = true;
+            }
+        }
+
+        return $mapeados;
+    }
+
     public static function estadoActual(PDO $pdo, array $porCabina): array
     {
         $marcas = implode(',', array_fill(0, count($porCabina), '?'));

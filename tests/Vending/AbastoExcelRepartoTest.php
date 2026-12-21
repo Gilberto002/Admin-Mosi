@@ -330,4 +330,85 @@ if ($fallos > 0) {
     fwrite(STDERR, PHP_EOL . $fallos . ' comprobacion(es) fallaron.' . PHP_EOL);
     exit(1);
 }
+
+// ---------------------------------------------------------------------------
+// Mapeo al catalogo de almacen (UPC).
+//
+// Cargar un carril es un traspaso real, y el traspaso necesita el id_UPC de
+// cat_ProductosAlmacenMaster -- otro catalogo, distinto de vendingm.productos.
+// Un codigo puede estar impecable en el catalogo de la vending y no tener
+// mapeo de almacen: entonces LoteRegistrador no lo traspasa, resurtir_vendingm
+// lanza, y el bucle de la pantalla se detiene en ese lote. Comprobarlo en la
+// vista previa es la diferencia entre saberlo antes de empezar o en el lote 40.
+
+$dosCodigos = [
+    fila(['numero_carril' => 1, 'codigo_barras' => 'AAA', 'cantidad' => 5]),
+    fila(['numero_carril' => 2, 'codigo_barras' => 'BBB', 'cantidad' => 5]),
+];
+$dosCarriles = [
+    '50:1' => carril(0, 20, 'AAA', 'PARACETAMOL'),
+    '50:2' => carril(0, 20, 'BBB', 'IBUPROFENO'),
+];
+
+// Sin mapa (null) no se comprueba: es lo que hace la clase pura por si sola, y
+// lo que mantiene en pie a quien la llame sin la consulta de almacen.
+$r = AbastoExcelReparto::repartir($dosCodigos, $porCabina, $dosCarriles, false, null);
+comprobar('sin mapa de UPC no se filtra nada', $r['resumen']['carriles'] === 2,
+    'carriles=' . $r['resumen']['carriles']);
+
+// Con mapa, solo pasa lo mapeado.
+$r = AbastoExcelReparto::repartir($dosCodigos, $porCabina, $dosCarriles, false, ['AAA' => true]);
+comprobar('con mapa: solo carga el mapeado', $r['resumen']['carriles'] === 1,
+    'carriles=' . $r['resumen']['carriles']);
+comprobar('con mapa: el mapeado va completo', $r['lineas'][0]['cargar'] === 5,
+    'cargar=' . $r['lineas'][0]['cargar']);
+comprobar('con mapa: el otro no carga', $r['lineas'][1]['cargar'] === 0,
+    'cargar=' . $r['lineas'][1]['cargar']);
+comprobar('con mapa: y dice por que', $r['lineas'][1]['estado'] === 'sin_upc',
+    'estado=' . $r['lineas'][1]['estado']);
+comprobar('el motivo nombra el codigo', str_contains($r['lineas'][1]['motivo'], 'BBB'));
+comprobar('el motivo nombra el catalogo', str_contains($r['lineas'][1]['motivo'], 'almacen'));
+
+// Mapa vacio: nada se puede traspasar.
+$r = AbastoExcelReparto::repartir($dosCodigos, $porCabina, $dosCarriles, false, []);
+comprobar('mapa vacio: no carga ninguna pieza', $r['resumen']['piezas'] === 0,
+    'piezas=' . $r['resumen']['piezas']);
+comprobar('mapa vacio: los dos con problema', $r['resumen']['con_problema'] === 2,
+    'con_problema=' . $r['resumen']['con_problema']);
+
+// Un renglon sin UPC NO consume hueco: si manana se da de alta el codigo y se
+// vuelve a subir el archivo, el carril debe tener su espacio intacto.
+$dosAlMismo = [
+    fila(['numero_carril' => 1, 'codigo_barras' => 'AAA', 'numero_lote' => 'L1', 'cantidad' => 5]),
+    fila(['numero_carril' => 1, 'codigo_barras' => 'AAA', 'numero_lote' => 'L2', 'cantidad' => 5]),
+];
+$r = AbastoExcelReparto::repartir($dosAlMismo, $porCabina, ['50:1' => carril(0, 8, 'AAA')], false, []);
+comprobar('sin UPC no gasta hueco (1)', $r['lineas'][0]['cargar'] === 0);
+comprobar('sin UPC no gasta hueco (2)', $r['lineas'][1]['cargar'] === 0);
+
+// Y con el mapa puesto, ese mismo par entra repartiendose el hueco de 8.
+$r = AbastoExcelReparto::repartir($dosAlMismo, $porCabina, ['50:1' => carril(0, 8, 'AAA')], false, ['AAA' => true]);
+comprobar('con UPC el par se reparte el hueco',
+    $r['lineas'][0]['cargar'] === 5 && $r['lineas'][1]['cargar'] === 3,
+    $r['lineas'][0]['cargar'] . '+' . $r['lineas'][1]['cargar']);
+
+// El orden importa: un renglon ya descartado por otra razon conserva SU motivo,
+// no el del UPC. Decirle "falta el UPC" a quien dejo la cantidad en blanco lo
+// manda a arreglar el catalogo de almacen en vez del Excel.
+$r = AbastoExcelReparto::repartir(
+    [fila(['numero_carril' => 1, 'codigo_barras' => 'AAA', 'cantidad' => 0])],
+    $porCabina, ['50:1' => carril(0, 20, 'AAA')], false, []
+);
+comprobar('el motivo mas util gana', $r['lineas'][0]['estado'] === 'sin_cantidad',
+    'estado=' . $r['lineas'][0]['estado']);
+
+// Y un carril que cambia de medicamento tambien conserva el suyo: el UPC del
+// codigo nuevo se comprueba, pero lo que hay que arreglar primero es otro.
+$r = AbastoExcelReparto::repartir(
+    [fila(['numero_carril' => 1, 'codigo_barras' => 'ZZZ'])],
+    $porCabina, ['50:1' => carril(0, 20, 'AAA')], false, []
+);
+comprobar('otro_producto gana al UPC', $r['lineas'][0]['estado'] === 'otro_producto',
+    'estado=' . $r['lineas'][0]['estado']);
+
 echo 'AbastoExcelRepartoTest: todo en orden.' . PHP_EOL;
