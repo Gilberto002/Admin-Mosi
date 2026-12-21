@@ -15,6 +15,10 @@
 // y se derivan desde AbastoExcelAnalisis, el mismo punto que usa el
 // endpoint que aplica: asi no pueden divergir.
 //
+// Acepta el archivo (primera vez) o un token (volver a analizar el mismo
+// archivo con otras opciones, como incluir los lotes repetidos). Asi la
+// casilla de la pantalla no obliga a subirlo de nuevo.
+//
 // El archivo se conserva en un temporal y su ruta queda en la sesion bajo
 // un token, igual que planograma_analizar.php. El paso que aplica vuelve a
 // leer DE ESE ARCHIVO y rederiva todo contra el estado del momento: el
@@ -51,30 +55,53 @@ if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
     abastoError('Metodo no permitido.', 405);
 }
 
-$idMaquina = filter_var($_POST['id_maquina'] ?? null, FILTER_VALIDATE_INT);
-if (!$idMaquina) {
-    abastoError('Falta la maquina.', 422);
-}
+$incluirRepetidos = !empty($_POST['incluir_repetidos']) && $_POST['incluir_repetidos'] !== '0';
+$tokenPrevio      = trim((string) ($_POST['token'] ?? ''));
 
-if (!isset($_FILES['archivo']) || $_FILES['archivo']['error'] !== UPLOAD_ERR_OK) {
-    abastoError('No se recibio el archivo (o hubo un error al subirlo).');
-}
+$nuevoArchivo = isset($_FILES['archivo']) && $_FILES['archivo']['error'] === UPLOAD_ERR_OK;
 
-$archivo   = $_FILES['archivo'];
-$extension = strtolower((string) pathinfo((string) $archivo['name'], PATHINFO_EXTENSION));
-if (!in_array($extension, ['xlsx', 'xls'], true)) {
-    abastoError('El archivo debe ser .xlsx o .xls.');
-}
-if ($archivo['size'] > 15 * 1024 * 1024) {
-    abastoError('El archivo es demasiado grande (max. 15 MB).');
-}
+if ($tokenPrevio !== '' && !$nuevoArchivo) {
+    // Volver a analizar el archivo que ya esta en la sesion. La maquina sale
+    // de ahi tambien: no se acepta del navegador, que podria apuntar a otra.
+    if (!preg_match('/^[a-f0-9]{32}$/', $tokenPrevio)) {
+        abastoError('Analisis invalido. Vuelve a subir el archivo.', 422);
+    }
+    $clavePrevia = 'abasto_excel_' . $tokenPrevio;
+    $guardado    = $_SESSION[$clavePrevia] ?? null;
+    if (!is_array($guardado) || (int) ($guardado['expira'] ?? 0) < time() || !is_file((string) $guardado['ruta'])) {
+        abastoError('El analisis caduco. Vuelve a subir el archivo.', 410);
+    }
+    $ruta       = (string) $guardado['ruta'];
+    $idMaquina  = (int) $guardado['id_maquina'];
+    $nombre     = (string) ($guardado['nombre'] ?? 'archivo.xlsx');
+    $token      = $tokenPrevio;
+    $conservar  = true;
+} else {
+    $idMaquina = filter_var($_POST['id_maquina'] ?? null, FILTER_VALIDATE_INT);
+    if (!$idMaquina) {
+        abastoError('Falta la maquina.', 422);
+    }
+    if (!$nuevoArchivo) {
+        abastoError('No se recibio el archivo (o hubo un error al subirlo).');
+    }
 
-$ruta = sys_get_temp_dir() . '/abasto_' . bin2hex(random_bytes(8)) . '.' . $extension;
-if (!move_uploaded_file($archivo['tmp_name'], $ruta)) {
-    abastoError('No se pudo guardar el archivo subido.', 500);
-}
+    $archivo   = $_FILES['archivo'];
+    $extension = strtolower((string) pathinfo((string) $archivo['name'], PATHINFO_EXTENSION));
+    if (!in_array($extension, ['xlsx', 'xls'], true)) {
+        abastoError('El archivo debe ser .xlsx o .xls.');
+    }
+    if ($archivo['size'] > 15 * 1024 * 1024) {
+        abastoError('El archivo es demasiado grande (max. 15 MB).');
+    }
 
-$conservar = false;
+    $ruta = sys_get_temp_dir() . '/abasto_' . bin2hex(random_bytes(8)) . '.' . $extension;
+    if (!move_uploaded_file($archivo['tmp_name'], $ruta)) {
+        abastoError('No se pudo guardar el archivo subido.', 500);
+    }
+    $nombre    = (string) $archivo['name'];
+    $token     = null;
+    $conservar = false;
+}
 try {
     $pdo = Connection::get();
 
@@ -82,37 +109,40 @@ try {
         abastoError('No tienes acceso a esta maquina.', 403);
     }
 
-    $analisis = AbastoExcelAnalisis::de($pdo, $ruta, $idMaquina);
+    $analisis = AbastoExcelAnalisis::de($pdo, $ruta, $idMaquina, $incluirRepetidos);
 
-    // Se limpian analisis anteriores de esta misma sesion para no ir dejando
-    // temporales sueltos si la persona sube varios archivos seguidos.
-    foreach ($_SESSION as $clave => $valor) {
-        if (str_starts_with((string) $clave, 'abasto_excel_') && is_array($valor)) {
-            if (isset($valor['ruta']) && is_file((string) $valor['ruta'])) {
-                @unlink((string) $valor['ruta']);
+    if ($token === null) {
+        // Se limpian analisis anteriores de esta misma sesion para no ir
+        // dejando temporales sueltos si se suben varios archivos seguidos.
+        foreach ($_SESSION as $clave => $valor) {
+            if (str_starts_with((string) $clave, 'abasto_excel_') && is_array($valor)) {
+                if (isset($valor['ruta']) && is_file((string) $valor['ruta'])) {
+                    @unlink((string) $valor['ruta']);
+                }
+                unset($_SESSION[$clave]);
             }
-            unset($_SESSION[$clave]);
         }
-    }
 
-    $token = bin2hex(random_bytes(16));
-    $_SESSION['abasto_excel_' . $token] = [
-        'ruta'       => $ruta,
-        'id_maquina' => $idMaquina,
-        'nombre'     => (string) $archivo['name'],
-        'expira'     => time() + ABASTO_VIGENCIA_MINUTOS * 60,
-    ];
-    $conservar = true;
+        $token = bin2hex(random_bytes(16));
+        $_SESSION['abasto_excel_' . $token] = [
+            'ruta'       => $ruta,
+            'id_maquina' => $idMaquina,
+            'nombre'     => $nombre,
+            'expira'     => time() + ABASTO_VIGENCIA_MINUTOS * 60,
+        ];
+        $conservar = true;
+    }
 
     echo json_encode([
         'ok'   => true,
         'data' => [
-            'token'   => $token,
-            'lineas'  => $analisis['lineas'],
-            'resumen' => $analisis['resumen'],
-            'cambios' => $analisis['cambios'],
-            'cabinas' => count($analisis['porCabina']),
-            'archivo' => (string) $archivo['name'],
+            'token'             => $token,
+            'lineas'            => $analisis['lineas'],
+            'resumen'           => $analisis['resumen'],
+            'cambios'           => $analisis['cambios'],
+            'cabinas'           => count($analisis['porCabina']),
+            'archivo'           => $nombre,
+            'incluir_repetidos' => $incluirRepetidos,
         ],
     ], JSON_UNESCAPED_UNICODE);
 } catch (\Throwable $e) {

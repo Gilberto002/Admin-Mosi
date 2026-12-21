@@ -206,6 +206,126 @@ comprobar('invariante: ningun carril se pasa',
     $r['lineas'][0]['queda'] <= 20 && $r['lineas'][1]['queda'] <= 20 && $r['lineas'][2]['queda'] <= 20,
     'algun carril quedo por encima de su capacidad');
 
+// ===================================================================
+// LOTES REPETIDOS: el carril ya tiene ese lote con esa caducidad.
+// Medido con un respaldo real (Tepeapulco, 21/12/2026): cargarlo habria
+// sumado 330 piezas que ya estaban dentro, sin que nada lo objetara.
+// Por defecto esos renglones NO se cargan; con la casilla, si.
+// ===================================================================
+
+/** Un carril con lotes vivos dentro. */
+function carrilConLotes(int $stock, int $capacidad, array $lotes): array
+{
+    return carril($stock, $capacidad) + ['lotes' => $lotes];
+}
+
+$loteAG = ['numero_lote' => 'AG25002', 'fecha_caducidad' => '2027-06-01', 'cantidad' => 12];
+
+// --- El lote ya esta: se excluye y se dice por que.
+$r = AbastoExcelReparto::repartir(
+    [fila(['numero_lote' => 'AG25002', 'fecha_caducidad' => '2027-06-01'])],
+    $porCabina,
+    ['50:1' => carrilConLotes(12, 30, [$loteAG])]
+);
+$l = $r['lineas'][0];
+comprobar('repetido: estado', $l['estado'] === 'repetido', $l['estado']);
+comprobar('repetido: marcado', $l['repetido'] === true, var_export($l['repetido'], true));
+comprobar('repetido: no carga', $l['cargar'] === 0, (string) $l['cargar']);
+comprobar('repetido: lo cuenta', $r['resumen']['repetidos'] === 1, (string) $r['resumen']['repetidos']);
+comprobar('repetido: no suma piezas', $r['resumen']['piezas'] === 0, (string) $r['resumen']['piezas']);
+comprobar('repetido: nombra el lote', str_contains($l['motivo'], 'AG25002'), $l['motivo']);
+
+// --- Con la casilla marcada, el mismo renglon si carga.
+$r = AbastoExcelReparto::repartir(
+    [fila(['numero_lote' => 'AG25002', 'fecha_caducidad' => '2027-06-01'])],
+    $porCabina,
+    ['50:1' => carrilConLotes(12, 30, [$loteAG])],
+    true
+);
+$l = $r['lineas'][0];
+comprobar('repetido incluido: carga', $l['cargar'] === 10, (string) $l['cargar']);
+comprobar('repetido incluido: sigue marcado', $l['repetido'] === true, var_export($l['repetido'], true));
+comprobar('repetido incluido: estado normal', $l['estado'] === 'ok', $l['estado']);
+comprobar('repetido incluido: se sigue contando', $r['resumen']['repetidos'] === 1, (string) $r['resumen']['repetidos']);
+
+// --- Mismo numero de lote pero OTRA caducidad: no es el mismo lote.
+$r = AbastoExcelReparto::repartir(
+    [fila(['numero_lote' => 'AG25002', 'fecha_caducidad' => '2028-01-01'])],
+    $porCabina,
+    ['50:1' => carrilConLotes(12, 30, [$loteAG])]
+);
+comprobar('otra caducidad: no es repetido', $r['lineas'][0]['repetido'] === false, 'lo marco');
+comprobar('otra caducidad: carga', $r['lineas'][0]['cargar'] === 10, (string) $r['lineas'][0]['cargar']);
+
+// --- Otro numero de lote, misma caducidad: tampoco.
+$r = AbastoExcelReparto::repartir(
+    [fila(['numero_lote' => 'XX999', 'fecha_caducidad' => '2027-06-01'])],
+    $porCabina,
+    ['50:1' => carrilConLotes(12, 30, [$loteAG])]
+);
+comprobar('otro lote: no es repetido', $r['lineas'][0]['repetido'] === false, 'lo marco');
+
+// --- Mayusculas y espacios no deberian decidir esto.
+foreach (['ag25002', '  AG25002  ', 'Ag25002'] as $variante) {
+    $r = AbastoExcelReparto::repartir(
+        [fila(['numero_lote' => $variante, 'fecha_caducidad' => '2027-06-01'])],
+        $porCabina,
+        ['50:1' => carrilConLotes(12, 30, [$loteAG])]
+    );
+    comprobar("repetido pese a '{$variante}'", $r['lineas'][0]['repetido'] === true, 'no lo marco');
+}
+
+// --- Lote agotado en el carril: es historia, no estorba una entrada nueva.
+$r = AbastoExcelReparto::repartir(
+    [fila(['numero_lote' => 'AG25002', 'fecha_caducidad' => '2027-06-01'])],
+    $porCabina,
+    ['50:1' => carrilConLotes(0, 30, [['numero_lote' => 'AG25002', 'fecha_caducidad' => '2027-06-01', 'cantidad' => 0]])]
+);
+comprobar('lote agotado: no es repetido', $r['lineas'][0]['repetido'] === false, 'lo marco');
+comprobar('lote agotado: carga', $r['lineas'][0]['cargar'] === 10, (string) $r['lineas'][0]['cargar']);
+
+// --- Un renglon repetido NO consume el hueco del carril: el que si es
+// nuevo tiene que poder entrar completo.
+$r = AbastoExcelReparto::repartir(
+    [
+        fila(['numero_lote' => 'AG25002', 'fecha_caducidad' => '2027-06-01', 'cantidad' => 10]),
+        fila(['numero_lote' => 'NUEVO-1', 'fecha_caducidad' => '2028-03-01', 'cantidad' => 10]),
+    ],
+    $porCabina,
+    ['50:1' => carrilConLotes(12, 30, [$loteAG])]   // 18 libres
+);
+comprobar('repetido no gasta hueco: el nuevo entra entero', $r['lineas'][1]['cargar'] === 10, (string) $r['lineas'][1]['cargar']);
+comprobar('repetido no gasta hueco: total 10', $r['resumen']['piezas'] === 10, (string) $r['resumen']['piezas']);
+comprobar('repetido no gasta hueco: un solo carril', $r['resumen']['carriles'] === 1, (string) $r['resumen']['carriles']);
+
+// --- Carril sin lotes conocidos: nada se marca como repetido.
+$r = AbastoExcelReparto::repartir([fila()], $porCabina, ['50:1' => carril(5, 30)]);
+comprobar('sin lotes: no es repetido', $r['lineas'][0]['repetido'] === false, 'lo marco');
+
+// --- Un renglon descartado antes (sin lote) no se marca como repetido.
+$r = AbastoExcelReparto::repartir(
+    [fila(['numero_lote' => ''])],
+    $porCabina,
+    ['50:1' => carrilConLotes(12, 30, [$loteAG])]
+);
+comprobar('sin lote: estado sin_lote', $r['lineas'][0]['estado'] === 'sin_lote', $r['lineas'][0]['estado']);
+comprobar('sin lote: no marcado como repetido', $r['lineas'][0]['repetido'] === false, 'lo marco');
+
+// --- El respaldo completo: todos los renglones repiten lo que hay.
+$r = AbastoExcelReparto::repartir(
+    [
+        fila(['numero_carril' => 1, 'numero_lote' => 'A1', 'fecha_caducidad' => '2027-06-01', 'cantidad' => 12]),
+        fila(['numero_carril' => 2, 'numero_lote' => 'B1', 'fecha_caducidad' => '2027-07-01', 'cantidad' => 5]),
+    ],
+    $porCabina,
+    [
+        '50:1' => carrilConLotes(12, 15, [['numero_lote' => 'A1', 'fecha_caducidad' => '2027-06-01', 'cantidad' => 12]]),
+        '50:2' => carrilConLotes(5, 15, [['numero_lote' => 'B1', 'fecha_caducidad' => '2027-07-01', 'cantidad' => 5]]),
+    ]
+);
+comprobar('respaldo: no carga nada', $r['resumen']['piezas'] === 0, (string) $r['resumen']['piezas']);
+comprobar('respaldo: los dos repetidos', $r['resumen']['repetidos'] === 2, (string) $r['resumen']['repetidos']);
+
 if ($fallos > 0) {
     fwrite(STDERR, PHP_EOL . $fallos . ' comprobacion(es) fallaron.' . PHP_EOL);
     exit(1);

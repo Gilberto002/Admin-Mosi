@@ -207,6 +207,12 @@ Auth::requireAdmin();
         .ab-excel-tabla tr:last-child td { border-bottom: none; }
         .ab-excel-tabla tr.parcial { background: var(--ambar-wash); }
         .ab-excel-tabla tr.descartada { background: var(--critico-wash); }
+        /* Repetido no es un error: es un renglón apartado. Gris, no rojo. */
+        .ab-excel-tabla tr.repetida { background: var(--bg-hover); color: var(--texto-tenue); }
+        .ab-repetidos { border: 1px solid var(--sel-azul-borde); background: var(--sel-azul); border-radius: 10px;
+            padding: 10px 12px; margin-bottom: 10px; font-size: 12px; color: var(--sel-azul-texto); line-height: 1.5; }
+        .ab-repetidos label { display: flex; align-items: flex-start; gap: 8px; cursor: pointer; margin-top: 8px; font-weight: 700; }
+        .ab-repetidos input { margin-top: 2px; }
         .ab-excel-tabla .ab-motivo { color: var(--texto-tenue); font-size: 11px; display: block; margin-top: 2px; }
         .ab-excel-tabla .ab-carga { font-weight: 700; color: var(--petroleo); }
         .ab-excel-tabla .ab-sobra { font-weight: 700; color: var(--critico); }
@@ -396,6 +402,7 @@ Auth::requireAdmin();
                     lo que no entre se te dice aquí para que regrese en la caja.</p>
             </div>
             <div id="ab-cambios" hidden></div>
+            <div class="ab-repetidos" id="ab-repetidos" hidden></div>
             <div class="ab-excel-resumen" id="ab-excel-resumen" hidden></div>
             <div class="ab-excel-tabla" id="ab-excel-tabla"></div>
         </div>
@@ -1242,6 +1249,7 @@ Auth::requireAdmin();
     let excelLineas = null;   // renglones analizados del último archivo subido
     let excelCambios = [];    // carriles que cambian de medicamento
     let excelToken = null;    // token del archivo guardado en la sesión del servidor
+    let excelRepetidos = false;  // casilla: cargar también los lotes que ya están dentro
 
     // Cabina 1 es la maestra y 2 la esclava, como en el resto de la pantalla;
     // de la 3 en adelante se nombra por número, que es lo único que no miente
@@ -1252,8 +1260,11 @@ Auth::requireAdmin();
         excelLineas = null;
         excelCambios = [];
         excelToken = null;
+        excelRepetidos = false;
         document.getElementById('ab-cambios').hidden = true;
         document.getElementById('ab-cambios').innerHTML = '';
+        document.getElementById('ab-repetidos').hidden = true;
+        document.getElementById('ab-repetidos').innerHTML = '';
         document.getElementById('ab-archivo').value = '';
         document.getElementById('ab-archivo-nombre').textContent = 'Ningún archivo elegido';
         document.getElementById('ab-excel-resumen').hidden = true;
@@ -1265,7 +1276,9 @@ Auth::requireAdmin();
         excelLineas = d.lineas;
         excelCambios = d.cambios || [];
         if (d.token) { excelToken = d.token; }
+        excelRepetidos = !!d.incluir_repetidos;
         pintarCambios();
+        pintarRepetidos(d.resumen.repetidos || 0);
         const r = d.resumen;
         const caja = document.getElementById('ab-excel-resumen');
         const sobran = r.sobran > 0
@@ -1274,12 +1287,16 @@ Auth::requireAdmin();
         const malas = r.con_problema > 0
             ? ` · <b>${r.con_problema}</b> renglón(es) no se pueden usar (en rojo)`
             : '';
+        const repes = (r.repetidos > 0 && !excelRepetidos)
+            ? ` · <b>${r.repetidos}</b> renglón(es) ya están en la máquina y quedan fuera`
+            : '';
         caja.innerHTML = `Se leyeron <b>${r.filas}</b> renglón(es) de <b>${escapeHtml(d.archivo)}</b>. ` +
-            `Se cargarían <b class="ab-carga">${r.piezas}</b> pieza(s) en <b>${r.carriles}</b> carril(es)${sobran}${malas}.`;
+            `Se cargarían <b class="ab-carga">${r.piezas}</b> pieza(s) en <b>${r.carriles}</b> carril(es)${sobran}${malas}${repes}.`;
         caja.hidden = false;
 
         const filas = d.lineas.map(l => {
-            const clase = l.cargar > 0 ? (l.sobra > 0 ? 'parcial' : '') : 'descartada';
+            const clase = l.estado === 'repetido' ? 'repetida'
+                : l.cargar > 0 ? (l.sobra > 0 ? 'parcial' : '') : 'descartada';
             const hoy = l.stock_hoy === null ? '—' : `${l.stock_hoy}/${l.capacidad || '?'}`;
             const queda = l.queda === null ? '—' : l.queda;
             return `<tr class="${clase}">
@@ -1303,6 +1320,46 @@ Auth::requireAdmin();
                 <th>Excel</th><th>Hoy</th><th>Carga</th><th>Sobra</th><th>Queda</th>
             </tr></thead><tbody>${filas}</tbody></table>`;
         actualizarBotonConfirmar();
+    }
+
+    // El aviso de lotes repetidos y su casilla. Solo aparece cuando los hay:
+    // una casilla permanente para un caso que casi nunca se da es ruido.
+    function pintarRepetidos(cuantos) {
+        const caja = document.getElementById('ab-repetidos');
+        if (!cuantos) {
+            caja.hidden = true;
+            caja.innerHTML = '';
+            return;
+        }
+        caja.innerHTML = `<b>${cuantos} renglón(es) traen un lote que el carril ya tiene</b>, con la misma caducidad.
+            Eso es lo que se ve cuando el archivo es un <b>respaldo del stock</b> en vez de una entrega: cargarlo
+            sumaría otra vez piezas que ya están dentro. Por eso quedan fuera.
+            <label><input type="checkbox" id="ab-repetidos-chk" ${excelRepetidos ? 'checked' : ''}>
+                Sí llegó más de esos mismos lotes: incluirlos en la carga</label>`;
+        caja.hidden = false;
+        document.getElementById('ab-repetidos-chk').addEventListener('change', e => {
+            reanalizarExcel(e.target.checked);
+        });
+    }
+
+    // Vuelve a analizar el archivo que ya está en la sesión del servidor, sin
+    // pedirlo de nuevo. El servidor rehace la cuenta: el hueco de cada carril
+    // cambia según se incluyan o no esos renglones, y eso no se puede ajustar
+    // bien desde aquí sin repetir la aritmética.
+    async function reanalizarExcel(incluir) {
+        if (!excelToken) { return; }
+        limpiarMensajeAb();
+        const datos = new FormData();
+        datos.append('token', excelToken);
+        datos.append('incluir_repetidos', incluir ? '1' : '0');
+        try {
+            const res = await fetch('api/abasto_excel_analizar.php', { method: 'POST', body: datos });
+            const json = await res.json();
+            if (!json.ok) { throw new Error(json.error || 'No se pudo volver a leer el Excel.'); }
+            pintarExcel(json.data);
+        } catch (e) {
+            errorAb(e.message || 'No se pudo volver a leer el Excel.');
+        }
     }
 
     // La sección de cambios de carril. Cada renglón dice el medicamento y
@@ -1375,7 +1432,7 @@ Auth::requireAdmin();
             const res = await fetch('api/abasto_cambio_carril.php', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ token: excelToken }),
+                body: JSON.stringify({ token: excelToken, incluir_repetidos: excelRepetidos }),
             });
             const json = await res.json();
             if (!json.ok) { throw new Error(json.error || 'No se pudieron aplicar los cambios.'); }
@@ -1399,9 +1456,11 @@ Auth::requireAdmin();
         document.getElementById('ab-excel-resumen').hidden = true;
         document.getElementById('ab-excel-tabla').innerHTML = '<div class="cargando">Leyendo el Excel…</div>';
         document.getElementById('ab-cambios').hidden = true;
+        document.getElementById('ab-repetidos').hidden = true;
         excelLineas = null;
         excelCambios = [];
         excelToken = null;
+        excelRepetidos = false;
         actualizarBotonConfirmar();
 
         const datos = new FormData();

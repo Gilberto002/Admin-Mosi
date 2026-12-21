@@ -30,7 +30,7 @@ final class AbastoExcelAnalisis
      *   resumen:array<string,int>
      * }
      */
-    public static function de(PDO $pdo, string $rutaExcel, int $idMaquina): array
+    public static function de(PDO $pdo, string $rutaExcel, int $idMaquina, bool $incluirRepetidos = false): array
     {
         $filas = (new ExcelPlanimetriaReader())->leer($rutaExcel);
         if ($filas === []) {
@@ -47,7 +47,7 @@ final class AbastoExcelAnalisis
         // que se reparte. Si se repartiera sobre el estado de hoy, un carril
         // que va a cambiar de medicamento se descartaria siempre.
         $cambio  = AbastoCambioCarril::analizar($filas, $porCabina, $hoy);
-        $reparto = AbastoExcelReparto::repartir($filas, $porCabina, $cambio['estado']);
+        $reparto = AbastoExcelReparto::repartir($filas, $porCabina, $cambio['estado'], $incluirRepetidos);
 
         return [
             'filas'     => $filas,
@@ -106,16 +106,45 @@ final class AbastoExcelAnalisis
         );
         $stmt->execute(array_values($porCabina));
 
-        $hoy = [];
+        $hoy    = [];
+        $porId  = [];
         foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $c) {
-            $hoy[(int) $c['id_maquina'] . ':' . (int) $c['numero_carril']] = [
+            $llave = (int) $c['id_maquina'] . ':' . (int) $c['numero_carril'];
+            $hoy[$llave] = [
                 'id_carril'     => (int) $c['id_carril'],
                 'id_producto'   => (int) $c['id_producto'],
                 'stock'         => (int) $c['cantidad_actual'],
                 'capacidad'     => (int) $c['capacidad'],
                 'codigo_barras' => trim((string) $c['codigo_barras']),
                 'nombre'        => trim((string) $c['nombre']),
+                'lotes'         => [],
             ];
+            $porId[(int) $c['id_carril']] = $llave;
+        }
+
+        // Lotes CON PIEZAS de cada carril. Sirven para reconocer un renglon
+        // que ya esta dentro: un respaldo del stock repite los lotes que la
+        // maquina tiene, una entrega trae otros. Los agotados no se traen:
+        // son historia y no deben estorbar una entrada nueva del mismo lote.
+        // Se lee por tandas como en AbastoMaquinas, que una unidad grande
+        // pasa del millar de lotes.
+        foreach (array_chunk(array_keys($porId), 1000) as $tanda) {
+            $stmtL = $pdo->query(
+                'SELECT id_carril, numero_lote, fecha_caducidad
+                   FROM vendingm.lotes
+                  WHERE id_carril IN (' . implode(',', $tanda) . ') AND cantidad_actual > 0'
+            );
+            foreach ($stmtL->fetchAll(PDO::FETCH_ASSOC) as $l) {
+                $llave = $porId[(int) $l['id_carril']] ?? null;
+                if ($llave === null) {
+                    continue;
+                }
+                $hoy[$llave]['lotes'][] = [
+                    'numero_lote'     => trim((string) $l['numero_lote']),
+                    'fecha_caducidad' => substr((string) $l['fecha_caducidad'], 0, 10),
+                    'cantidad'        => 1,   // solo interesa que exista con piezas
+                ];
+            }
         }
 
         return $hoy;

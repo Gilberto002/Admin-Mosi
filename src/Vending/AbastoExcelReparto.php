@@ -21,11 +21,13 @@ final class AbastoExcelReparto
     /**
      * @param list<array<string,mixed>> $filas      salida de ExcelPlanimetriaReader::leer()
      * @param array<int,int>            $porCabina  cabina (1..N) => id_maquina
-     * @param array<string,array{stock:int,capacidad:int,codigo_barras:string,nombre:string}> $hoy
+     * @param array<string,array{stock:int,capacidad:int,codigo_barras:string,nombre:string,lotes?:list<array{numero_lote:string,fecha_caducidad:string,cantidad:int}>}> $hoy
      *        indexado por "id_maquina:numero_carril"
+     * @param bool $incluirRepetidos cargar tambien los renglones cuyo lote ya
+     *        esta en el carril (una segunda entrega real del mismo lote)
      * @return array{lineas:list<array<string,mixed>>, resumen:array<string,int>}
      */
-    public static function repartir(array $filas, array $porCabina, array $hoy): array
+    public static function repartir(array $filas, array $porCabina, array $hoy, bool $incluirRepetidos = false): array
     {
         // Hueco que le va quedando a cada carril conforme se reparten los
         // renglones. Un carril puede venir en varios renglones (un lote por
@@ -38,6 +40,7 @@ final class AbastoExcelReparto
         $piezas   = 0;
         $sobran   = 0;
         $malas    = 0;
+        $repetidos = 0;
 
         foreach ($filas as $i => $f) {
             $cabina    = (int) (($f['cabina'] ?? 1) ?: 1);
@@ -74,6 +77,10 @@ final class AbastoExcelReparto
                 'codigo_carril'   => null,
                 'estado'          => 'ok',
                 'motivo'          => '',
+                // El carril ya tiene este lote con esta caducidad. Un
+                // respaldo del stock repite los lotes que estan dentro; una
+                // entrega trae lotes nuevos. Ver la nota de $repetidos.
+                'repetido'        => false,
             ];
 
             $motivo = self::revisar($f, $porCabina, $hoy, $cabina, $carril, $cantidad, $lote, $caducidad);
@@ -93,6 +100,32 @@ final class AbastoExcelReparto
             $linea['capacidad']       = $estado['capacidad'];
             $linea['producto_carril'] = $estado['nombre'];
             $linea['codigo_carril']   = $estado['codigo_barras'];
+
+            // EL RESPALDO DISFRAZADO DE ENTREGA. Medido el 21/12/2026 con
+            // PLANIMETRIA TEPEAPULCO-R.xlsx, que es un respaldo del stock de
+            // esa maquina: cargarlo habria sumado 330 piezas que ya estaban
+            // dentro, y la vista previa no tenia nada que objetar -- 96
+            // renglones en verde, ningun cambio de carril, ningun codigo
+            // raro. Se veia como una entrega grande.
+            //
+            // Lo que si distingue una cosa de la otra es el LOTE: un
+            // respaldo repite los que ya estan en el carril, una entrega
+            // trae otros. De paso atrapa el doble clic y la subida repetida.
+            //
+            // No se bloquea, se excluye: una segunda entrega real del mismo
+            // lote existe, y para eso esta $incluirRepetidos.
+            $linea['repetido'] = self::yaEstaEnElCarril($estado, $lote, $caducidad);
+            if ($linea['repetido']) {
+                $repetidos++;
+                if (!$incluirRepetidos) {
+                    $linea['estado'] = 'repetido';
+                    $linea['motivo'] = 'El carril ya tiene el lote ' . $lote . ' con esta caducidad. '
+                        . 'Si este Excel es un respaldo del stock y no una entrega, cargarlo duplicaria '
+                        . 'lo que ya hay. Marca la casilla si de verdad llego mas de ese mismo lote.';
+                    $lineas[] = $linea;
+                    continue;          // no consume hueco: no se esta cargando
+                }
+            }
 
             if (!array_key_exists($llave, $libre)) {
                 // Capacidad cero = carril sin calibrar. LoteRegistrador la
@@ -136,8 +169,34 @@ final class AbastoExcelReparto
                 'piezas'       => $piezas,
                 'sobran'       => $sobran,
                 'con_problema' => $malas,
+                'repetidos'    => $repetidos,
             ],
         ];
+    }
+
+    /**
+     * Si el carril ya trae ese lote con esa caducidad entre los que tienen
+     * piezas. Se comparan los dos: el numero de lote identifica el lote de
+     * fabricacion y su caducidad viene con el, asi que coincidir en ambos es
+     * el mismo lote. Comparar solo el numero daria falsos positivos entre
+     * fabricantes que reutilizan numeracion.
+     *
+     * @param array<string,mixed> $estado
+     */
+    private static function yaEstaEnElCarril(array $estado, string $lote, string $caducidad): bool
+    {
+        $clave = mb_strtolower(trim($lote));
+        foreach (($estado['lotes'] ?? []) as $l) {
+            if ((int) ($l['cantidad'] ?? 0) <= 0) {
+                continue;              // lote agotado: es historia, no estorba
+            }
+            if (mb_strtolower(trim((string) ($l['numero_lote'] ?? ''))) === $clave
+                && substr((string) ($l['fecha_caducidad'] ?? ''), 0, 10) === $caducidad) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**
