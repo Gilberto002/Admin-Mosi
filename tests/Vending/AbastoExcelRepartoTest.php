@@ -1,0 +1,213 @@
+<?php
+// tests/Vending/AbastoExcelRepartoTest.php
+// Comprueba la cuenta del resurtido por Excel de "Abasto por maquina":
+// cuanto de cada renglon cabe de verdad en el carril y cuanto sobra.
+//
+// Sin Excel ni base de datos: AbastoExcelReparto es pura a proposito, para
+// que esta aritmetica se pueda probar. Equivocarse aqui infla existencias
+// (si se carga de mas) o las pierde en silencio (si se carga de menos),
+// que es justo lo que nadie quiere al surtir sin vaciar la maquina.
+declare(strict_types=1);
+
+require dirname(__DIR__, 2) . '/config/autoload.php';
+
+use App\Vending\AbastoExcelReparto;
+
+$fallos = 0;
+function comprobar(string $caso, bool $ok, string $detalle = ''): void
+{
+    global $fallos;
+    if (!$ok) {
+        $fallos++;
+        fwrite(STDERR, 'FALLO ' . $caso . ($detalle !== '' ? ': ' . $detalle : '') . PHP_EOL);
+    }
+}
+
+/** Un renglon de Excel ya normalizado por ExcelPlanimetriaReader. */
+function fila(array $campos = []): array
+{
+    return $campos + [
+        'cabina'           => 1,
+        'numero_carril'    => 1,
+        'ubicacion_carril' => '001',
+        'codigo_barras'    => '7501111111111',
+        'nombre'           => 'PARACETAMOL 500MG',
+        'numero_lote'      => 'L-100',
+        'fecha_caducidad'  => '2027-06-01',
+        'cantidad'         => 10,
+    ];
+}
+
+/** Un carril como lo tiene la maquina hoy. */
+function carril(int $stock, int $capacidad, string $codigo = '7501111111111', string $nombre = 'PARACETAMOL 500MG'): array
+{
+    return ['stock' => $stock, 'capacidad' => $capacidad, 'codigo_barras' => $codigo, 'nombre' => $nombre];
+}
+
+$porCabina = [1 => 50, 2 => 51, 3 => 52];
+
+// --- El caso de todos los dias: el carril tiene hueco de sobra.
+$r = AbastoExcelReparto::repartir([fila()], $porCabina, ['50:1' => carril(2, 20)]);
+$l = $r['lineas'][0];
+comprobar('cabe todo: estado', $l['estado'] === 'ok', $l['estado']);
+comprobar('cabe todo: carga 10', $l['cargar'] === 10, (string) $l['cargar']);
+comprobar('cabe todo: no sobra', $l['sobra'] === 0, (string) $l['sobra']);
+comprobar('cabe todo: queda 12', $l['queda'] === 12, (string) $l['queda']);
+comprobar('cabe todo: resumen piezas', $r['resumen']['piezas'] === 10, (string) $r['resumen']['piezas']);
+comprobar('cabe todo: sin problemas', $r['resumen']['con_problema'] === 0, (string) $r['resumen']['con_problema']);
+
+// --- Cabe solo una parte: lo que no entra se reporta, no se inventa.
+$r = AbastoExcelReparto::repartir([fila()], $porCabina, ['50:1' => carril(15, 20)]);
+$l = $r['lineas'][0];
+comprobar('cabe parte: estado', $l['estado'] === 'parcial', $l['estado']);
+comprobar('cabe parte: carga 5', $l['cargar'] === 5, (string) $l['cargar']);
+comprobar('cabe parte: sobran 5', $l['sobra'] === 5, (string) $l['sobra']);
+comprobar('cabe parte: queda lleno', $l['queda'] === 20, (string) $l['queda']);
+comprobar('cabe parte: resumen sobran', $r['resumen']['sobran'] === 5, (string) $r['resumen']['sobran']);
+
+// --- Carril lleno: ni una pieza, y cuenta como problema para que se vea.
+$r = AbastoExcelReparto::repartir([fila()], $porCabina, ['50:1' => carril(20, 20)]);
+$l = $r['lineas'][0];
+comprobar('lleno: estado', $l['estado'] === 'lleno', $l['estado']);
+comprobar('lleno: no carga', $l['cargar'] === 0, (string) $l['cargar']);
+comprobar('lleno: sobran las 10', $l['sobra'] === 10, (string) $l['sobra']);
+comprobar('lleno: cuenta como problema', $r['resumen']['con_problema'] === 1, (string) $r['resumen']['con_problema']);
+comprobar('lleno: no suma carriles', $r['resumen']['carriles'] === 0, (string) $r['resumen']['carriles']);
+
+// --- Carril por encima de su capacidad (pasa tras recalibrar): no resta.
+$r = AbastoExcelReparto::repartir([fila()], $porCabina, ['50:1' => carril(25, 20)]);
+comprobar('sobrepasado: no carga', $r['lineas'][0]['cargar'] === 0, (string) $r['lineas'][0]['cargar']);
+comprobar('sobrepasado: no da negativo', $r['lineas'][0]['sobra'] === 10, (string) $r['lineas'][0]['sobra']);
+
+// --- EL CASO QUE MOTIVA ESTA CLASE: dos lotes al mismo carril.
+// El hueco se reparte entre los dos renglones, no se cuenta dos veces.
+$r = AbastoExcelReparto::repartir(
+    [fila(['numero_lote' => 'L-1', 'cantidad' => 10]), fila(['numero_lote' => 'L-2', 'cantidad' => 10])],
+    $porCabina,
+    ['50:1' => carril(8, 20)]   // 12 libres entre los dos renglones
+);
+comprobar('dos lotes: el primero toma 10', $r['lineas'][0]['cargar'] === 10, (string) $r['lineas'][0]['cargar']);
+comprobar('dos lotes: al segundo le quedan 2', $r['lineas'][1]['cargar'] === 2, (string) $r['lineas'][1]['cargar']);
+comprobar('dos lotes: sobran 8 del segundo', $r['lineas'][1]['sobra'] === 8, (string) $r['lineas'][1]['sobra']);
+comprobar('dos lotes: total = hueco', $r['resumen']['piezas'] === 12, (string) $r['resumen']['piezas']);
+comprobar('dos lotes: un solo carril', $r['resumen']['carriles'] === 1, (string) $r['resumen']['carriles']);
+
+// --- Tres lotes sobre un carril que solo admite el primero.
+$r = AbastoExcelReparto::repartir(
+    [fila(['cantidad' => 5]), fila(['cantidad' => 5]), fila(['cantidad' => 5])],
+    $porCabina,
+    ['50:1' => carril(15, 20)]
+);
+comprobar('tres lotes: 5 + 0 + 0', $r['resumen']['piezas'] === 5, (string) $r['resumen']['piezas']);
+comprobar('tres lotes: el segundo ya no entra', $r['lineas'][1]['estado'] === 'lleno', $r['lineas'][1]['estado']);
+comprobar('tres lotes: el tercero tampoco', $r['lineas'][2]['estado'] === 'lleno', $r['lineas'][2]['estado']);
+
+// --- Carriles distintos no se estorban entre si.
+$r = AbastoExcelReparto::repartir(
+    [fila(['numero_carril' => 1]), fila(['numero_carril' => 2])],
+    $porCabina,
+    ['50:1' => carril(0, 20), '50:2' => carril(0, 20)]
+);
+comprobar('dos carriles: cada uno sus 10', $r['resumen']['piezas'] === 20, (string) $r['resumen']['piezas']);
+comprobar('dos carriles: cuenta dos', $r['resumen']['carriles'] === 2, (string) $r['resumen']['carriles']);
+
+// --- N cabinas: la 3 va a su maquina, no a la principal ni al vacio.
+$r = AbastoExcelReparto::repartir(
+    [fila(['cabina' => 3, 'numero_carril' => 7])],
+    $porCabina,
+    ['52:7' => carril(0, 15)]
+);
+comprobar('cabina 3: resuelve maquina', $r['lineas'][0]['id_maquina'] === 52, var_export($r['lineas'][0]['id_maquina'], true));
+comprobar('cabina 3: carga', $r['lineas'][0]['cargar'] === 10, (string) $r['lineas'][0]['cargar']);
+
+// --- Cabina que esta unidad no tiene: se avisa, no se carga a ciegas.
+$r = AbastoExcelReparto::repartir([fila(['cabina' => 4])], $porCabina, ['50:1' => carril(0, 20)]);
+comprobar('cabina 4: avisa', $r['lineas'][0]['estado'] === 'cabina_inexistente', $r['lineas'][0]['estado']);
+comprobar('cabina 4: no carga', $r['resumen']['piezas'] === 0, (string) $r['resumen']['piezas']);
+
+// --- Capacidad sin calibrar (0): se acepta lo que traiga el Excel, que es
+// lo que hara LoteRegistrador al fijar la capacidad con lo que entra.
+$r = AbastoExcelReparto::repartir([fila(['cantidad' => 7])], $porCabina, ['50:1' => carril(0, 0)]);
+comprobar('sin calibrar: carga las 7', $r['lineas'][0]['cargar'] === 7, (string) $r['lineas'][0]['cargar']);
+comprobar('sin calibrar: no sobra', $r['lineas'][0]['sobra'] === 0, (string) $r['lineas'][0]['sobra']);
+
+// --- Renglones que no se pueden usar. Ninguno debe cargar nada.
+$malos = [
+    ['sin_carril',    fila(['numero_carril' => null])],
+    ['sin_carril',    fila(['numero_carril' => 0])],
+    ['sin_carril',    fila(['numero_carril' => 99])],          // la maquina no lo tiene
+    ['sin_cantidad',  fila(['cantidad' => 0])],
+    ['sin_cantidad',  fila(['cantidad' => -3])],
+    ['sin_lote',      fila(['numero_lote' => ''])],
+    ['sin_lote',      fila(['numero_lote' => '   '])],
+    ['sin_caducidad', fila(['fecha_caducidad' => ''])],
+    ['sin_caducidad', fila(['fecha_caducidad' => '06/2027'])],
+    ['sin_caducidad', fila(['fecha_caducidad' => '2027-06'])],
+];
+foreach ($malos as [$esperado, $f]) {
+    $r = AbastoExcelReparto::repartir([$f], $porCabina, ['50:1' => carril(0, 20)]);
+    comprobar("descarte {$esperado}", $r['lineas'][0]['estado'] === $esperado, $r['lineas'][0]['estado']);
+    comprobar("descarte {$esperado} no carga", $r['resumen']['piezas'] === 0, (string) $r['resumen']['piezas']);
+}
+
+// --- Otro producto en el carril: el resurtido no cambia planograma.
+$r = AbastoExcelReparto::repartir(
+    [fila(['codigo_barras' => '7502222222222'])],
+    $porCabina,
+    ['50:1' => carril(5, 20, '7501111111111', 'PARACETAMOL 500MG')]
+);
+comprobar('otro producto: avisa', $r['lineas'][0]['estado'] === 'otro_producto', $r['lineas'][0]['estado']);
+comprobar('otro producto: no carga', $r['resumen']['piezas'] === 0, (string) $r['resumen']['piezas']);
+comprobar('otro producto: nombra el que hay', str_contains($r['lineas'][0]['motivo'], 'PARACETAMOL'), $r['lineas'][0]['motivo']);
+
+// --- La carga se ejecuta con el codigo del CARRIL, no con el del Excel.
+$r = AbastoExcelReparto::repartir([fila(['codigo_barras' => ''])], $porCabina,
+    ['50:1' => carril(0, 20, '7509999999999', 'IBUPROFENO 400MG')]);
+comprobar('codigo: sale el del carril', $r['lineas'][0]['codigo_carril'] === '7509999999999',
+    var_export($r['lineas'][0]['codigo_carril'], true));
+comprobar('codigo: descartada no lo trae',
+    AbastoExcelReparto::repartir([fila(['numero_lote' => ''])], $porCabina, ['50:1' => carril(0, 20)])['lineas'][0]['codigo_carril'] === null,
+    'una linea descartada traia codigo_carril');
+
+// --- Excel sin codigo de barras: se acepta, el carril manda.
+$r = AbastoExcelReparto::repartir([fila(['codigo_barras' => ''])], $porCabina, ['50:1' => carril(0, 20)]);
+comprobar('sin codigo: carga igual', $r['lineas'][0]['cargar'] === 10, (string) $r['lineas'][0]['cargar']);
+
+// --- El numero de fila apunta al renglon real del Excel (hay encabezado).
+$r = AbastoExcelReparto::repartir([fila(), fila()], $porCabina, ['50:1' => carril(0, 40)]);
+comprobar('fila 1 es la 2 del Excel', $r['lineas'][0]['fila'] === 2, (string) $r['lineas'][0]['fila']);
+comprobar('fila 2 es la 3 del Excel', $r['lineas'][1]['fila'] === 3, (string) $r['lineas'][1]['fila']);
+
+// --- Un renglon bueno y uno malo: el malo no arrastra al bueno.
+$r = AbastoExcelReparto::repartir(
+    [fila(['numero_lote' => '']), fila(['numero_carril' => 2])],
+    $porCabina,
+    ['50:1' => carril(0, 20), '50:2' => carril(0, 20)]
+);
+comprobar('mezcla: el bueno carga', $r['resumen']['piezas'] === 10, (string) $r['resumen']['piezas']);
+comprobar('mezcla: un problema', $r['resumen']['con_problema'] === 1, (string) $r['resumen']['con_problema']);
+comprobar('mezcla: dos renglones', $r['resumen']['filas'] === 2, (string) $r['resumen']['filas']);
+
+// --- Excel vacio: no truena.
+$r = AbastoExcelReparto::repartir([], $porCabina, []);
+comprobar('vacio: sin lineas', $r['lineas'] === [], 'habia lineas');
+comprobar('vacio: resumen en cero', $r['resumen']['piezas'] === 0, (string) $r['resumen']['piezas']);
+
+// --- Lo cargado nunca pasa de lo que cabia: invariante sobre todo el lote.
+$r = AbastoExcelReparto::repartir(
+    [fila(['cantidad' => 100]), fila(['cantidad' => 100]), fila(['numero_carril' => 2, 'cantidad' => 100])],
+    $porCabina,
+    ['50:1' => carril(3, 20), '50:2' => carril(19, 20)]
+);
+comprobar('invariante: carril 1 recibe 17', $r['lineas'][0]['cargar'] + $r['lineas'][1]['cargar'] === 17,
+    (string) ($r['lineas'][0]['cargar'] + $r['lineas'][1]['cargar']));
+comprobar('invariante: carril 2 recibe 1', $r['lineas'][2]['cargar'] === 1, (string) $r['lineas'][2]['cargar']);
+comprobar('invariante: ningun carril se pasa',
+    $r['lineas'][0]['queda'] <= 20 && $r['lineas'][1]['queda'] <= 20 && $r['lineas'][2]['queda'] <= 20,
+    'algun carril quedo por encima de su capacidad');
+
+if ($fallos > 0) {
+    fwrite(STDERR, PHP_EOL . $fallos . ' comprobacion(es) fallaron.' . PHP_EOL);
+    exit(1);
+}
+echo 'AbastoExcelRepartoTest: todo en orden.' . PHP_EOL;

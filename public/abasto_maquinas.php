@@ -167,6 +167,31 @@ Auth::requireAdmin();
         .ab-modos { display: flex; gap: 4px; }
         .ab-modos button { border: 1px solid var(--linea); background: var(--bg); color: var(--texto-suave); font-family: inherit; font-weight: 700; font-size: 12px; padding: 9px 14px; border-radius: 8px; cursor: pointer; }
         .ab-modos button.activo { border-color: var(--petroleo); color: var(--petroleo); background: var(--petroleo-wash); }
+        /* --- Modo "Desde Excel": subir la plantilla de carga de stock y ver
+           cuanto cabe ANTES de confirmar. La tabla se colorea por renglon
+           para que de un vistazo se separe lo que entra completo, lo que
+           entra a medias y lo que no entra. --- */
+        .ab-excel-caja { border: 1px solid var(--linea-suave); border-radius: 10px; padding: 14px; margin-bottom: 10px; }
+        .ab-excel-pedir { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+        .ab-excel-boton { border: 1px solid var(--petroleo); color: var(--petroleo); background: var(--petroleo-wash);
+            font-weight: 700; font-size: 12px; padding: 9px 14px; border-radius: 8px; cursor: pointer; }
+        .ab-excel-boton:hover { background: var(--bg-hover); }
+        #ab-archivo-nombre { color: var(--texto-suave); font-size: 12px; }
+        .ab-excel-plantilla { margin-left: auto; color: var(--petroleo); font-size: 12px; text-decoration: none; border-bottom: 1px solid currentColor; }
+        .ab-excel-ayuda { color: var(--texto-tenue); font-size: 12px; line-height: 1.5; margin: 10px 0 0; }
+        .ab-excel-resumen { border: 1px solid var(--linea-suave); border-radius: 10px; padding: 10px 12px;
+            margin-bottom: 10px; font-size: 12px; color: var(--texto-suave); line-height: 1.6; }
+        .ab-excel-tabla { max-height: 44vh; overflow: auto; border: 1px solid var(--linea-suave); border-radius: 10px; }
+        .ab-excel-tabla table { width: 100%; border-collapse: collapse; font-size: 12px; }
+        .ab-excel-tabla th { position: sticky; top: 0; background: var(--bg-elevada); text-align: left;
+            padding: 8px 10px; border-bottom: 1px solid var(--linea); color: var(--texto-tenue); font-weight: 700; }
+        .ab-excel-tabla td { padding: 7px 10px; border-bottom: 1px solid var(--linea-suave); vertical-align: top; }
+        .ab-excel-tabla tr:last-child td { border-bottom: none; }
+        .ab-excel-tabla tr.parcial { background: var(--ambar-wash); }
+        .ab-excel-tabla tr.descartada { background: var(--critico-wash); }
+        .ab-excel-tabla .ab-motivo { color: var(--texto-tenue); font-size: 11px; display: block; margin-top: 2px; }
+        .ab-excel-tabla .ab-carga { font-weight: 700; color: var(--petroleo); }
+        .ab-excel-tabla .ab-sobra { font-weight: 700; color: var(--critico); }
         .ab-resumen { color: var(--texto-tenue); font-size: 12px; margin-bottom: 8px; }
         .ab-lista { max-height: 50vh; overflow: auto; border: 1px solid var(--linea-suave); border-radius: 10px; }
         .ab-fila { border-bottom: 1px solid var(--linea-suave); padding: 10px 12px; }
@@ -317,11 +342,12 @@ Auth::requireAdmin();
 <div class="modal-fondo" id="modal-abastecer">
     <div class="modal ancho">
         <h3 id="ab-titulo">Abastecer</h3>
-        <div class="sub"><b>Completo</b>: un asistente te pide los lotes y caducidades por clave de salud y reparte las piezas del carril más vacío al menos vacío. <b>Parcial</b>: marcas carriles y en cada uno repartes las piezas en uno o más lotes (por ejemplo 6 del lote 8 y 4 del lote 5). Los carriles se identifican como <b>M-</b> (maestra) y <b>E-</b> (esclava).</div>
+        <div class="sub"><b>Completo</b>: un asistente te pide los lotes y caducidades por clave de salud y reparte las piezas del carril más vacío al menos vacío. <b>Parcial</b>: marcas carriles y en cada uno repartes las piezas en uno o más lotes (por ejemplo 6 del lote 8 y 4 del lote 5). <b>Desde Excel</b>: subes la plantilla de carga de stock y antes de confirmar ves, renglón por renglón, cuánto cabe en cada carril y cuánto va a sobrar — no hace falta vaciar la máquina. Los carriles se identifican como <b>M-</b> (maestra) y <b>E-</b> (esclava).</div>
         <div class="ab-barra">
             <div class="ab-modos">
                 <button type="button" data-modo="completo">Completo</button>
                 <button type="button" data-modo="parcial" class="activo">Parcial</button>
+                <button type="button" data-modo="excel">Desde Excel</button>
             </div>
             <div class="campo"><label for="ab-lote-gen">Lote general (opcional)</label><input type="text" id="ab-lote-gen" autocomplete="off" placeholder="Se usa si una línea no trae lote"></div>
             <div class="campo"><label for="ab-cad-gen">Caducidad general (opcional)</label><input type="date" id="ab-cad-gen"></div>
@@ -338,6 +364,21 @@ Auth::requireAdmin();
                 <button type="button" class="cancelar" id="ab-ant">‹ Anterior</button>
                 <button type="button" class="confirmar" id="ab-sig">Siguiente ›</button>
             </div>
+        </div>
+        <div id="ab-excel" hidden>
+            <div class="ab-excel-caja">
+                <div class="ab-excel-pedir">
+                    <label class="ab-excel-boton" for="ab-archivo">Elegir archivo…</label>
+                    <input type="file" id="ab-archivo" accept=".xlsx,.xls" hidden>
+                    <span id="ab-archivo-nombre">Ningún archivo elegido</span>
+                    <a href="api/plantilla_stock.php" class="ab-excel-plantilla">Descargar plantilla vacía</a>
+                </div>
+                <p class="ab-excel-ayuda">La columna <b>Stock</b> son las piezas que llegan a la máquina, no el nivel
+                    al que debe quedar el carril: se suman a lo que ya hay. De cada renglón se carga lo que quepa;
+                    lo que no entre se te dice aquí para que regrese en la caja.</p>
+            </div>
+            <div class="ab-excel-resumen" id="ab-excel-resumen" hidden></div>
+            <div class="ab-excel-tabla" id="ab-excel-tabla"></div>
         </div>
         <div class="modal-mensaje" id="ab-mensaje" style="margin-top:10px;"></div>
         <div class="acciones">
@@ -881,6 +922,7 @@ Auth::requireAdmin();
         document.getElementById('ab-confirmar').disabled = false;
         lista.innerHTML = '<div class="cargando">Cargando carriles…</div>';
         document.getElementById('ab-stepper').hidden = true;
+        limpiarExcel();
         modal.classList.add('abierto');
         try {
             const json = await obtenerJSON(`api/abasto_maquinas.php?accion=detalle&id_maquina=${maquina.id_maquina}`);
@@ -983,16 +1025,24 @@ Auth::requireAdmin();
         modoAb = modo;
         limpiarMensajeAb();
         document.querySelectorAll('.ab-modos button').forEach(b => b.classList.toggle('activo', b.dataset.modo === modo));
-        const completo = modo === 'completo';
-        document.getElementById('ab-parcial').hidden = completo;
-        document.getElementById('ab-stepper').hidden = !completo;
+        document.getElementById('ab-parcial').hidden = modo !== 'parcial';
+        document.getElementById('ab-stepper').hidden = modo !== 'completo';
+        document.getElementById('ab-excel').hidden = modo !== 'excel';
+        // El lote y la caducidad generales, y el buscador, son del modo
+        // parcial: en Excel cada renglón trae los suyos.
+        document.querySelectorAll('.ab-barra .campo').forEach(c => { c.hidden = modo === 'excel'; });
         document.querySelectorAll('#ab-lista .ab-fila').forEach(f => marcarFila(f, false));
-        if (completo) { iniciarStepper(); } else { actualizarBotonConfirmar(); }
+        if (modo === 'completo') { iniciarStepper(); } else { actualizarBotonConfirmar(); }
     }
 
     function actualizarBotonConfirmar() {
         const btn = document.getElementById('ab-confirmar');
         // En completo solo se puede confirmar desde el resumen (último paso).
+        // En Excel, solo cuando hay un archivo leído con algo que cargar.
+        if (modoAb === 'excel') {
+            btn.hidden = !(excelLineas && excelLineas.some(l => l.cargar > 0));
+            return;
+        }
         btn.hidden = modoAb === 'completo' && pasoActualAb < pasosAb.length;
     }
 
@@ -1159,6 +1209,125 @@ Auth::requireAdmin();
     function cerrarAbastecer() {
         document.getElementById('modal-abastecer').classList.remove('abierto');
         abastecerMaquina = null;
+        limpiarExcel();
+    }
+
+    // ----- Modo Excel: subir la plantilla y ver qué cabe antes de cargar -----
+    // El servidor solo LEE: devuelve, por renglón, cuánto cabe en el carril
+    // según lo que la máquina tiene hoy. La carga la ejecuta después el mismo
+    // bucle que usan parcial y completo, contra api/resurtir_vendingm.php.
+    let excelLineas = null;   // renglones analizados del último archivo subido
+
+    // Cabina 1 es la maestra y 2 la esclava, como en el resto de la pantalla;
+    // de la 3 en adelante se nombra por número, que es lo único que no miente
+    // en una unidad de tres o más.
+    const etiquetaExcel = l => (l.cabina === 1 ? 'M-' : l.cabina === 2 ? 'E-' : `C${l.cabina}-`) + (l.numero_carril ?? '?');
+
+    function limpiarExcel() {
+        excelLineas = null;
+        document.getElementById('ab-archivo').value = '';
+        document.getElementById('ab-archivo-nombre').textContent = 'Ningún archivo elegido';
+        document.getElementById('ab-excel-resumen').hidden = true;
+        document.getElementById('ab-excel-tabla').innerHTML = '';
+        actualizarBotonConfirmar();
+    }
+
+    function pintarExcel(d) {
+        excelLineas = d.lineas;
+        const r = d.resumen;
+        const caja = document.getElementById('ab-excel-resumen');
+        const sobran = r.sobran > 0
+            ? ` · <b class="ab-sobra">${r.sobran}</b> pieza(s) no caben y regresan en la caja`
+            : '';
+        const malas = r.con_problema > 0
+            ? ` · <b>${r.con_problema}</b> renglón(es) no se pueden usar (en rojo)`
+            : '';
+        caja.innerHTML = `Se leyeron <b>${r.filas}</b> renglón(es) de <b>${escapeHtml(d.archivo)}</b>. ` +
+            `Se cargarían <b class="ab-carga">${r.piezas}</b> pieza(s) en <b>${r.carriles}</b> carril(es)${sobran}${malas}.`;
+        caja.hidden = false;
+
+        const filas = d.lineas.map(l => {
+            const clase = l.cargar > 0 ? (l.sobra > 0 ? 'parcial' : '') : 'descartada';
+            const hoy = l.stock_hoy === null ? '—' : `${l.stock_hoy}/${l.capacidad || '?'}`;
+            const queda = l.queda === null ? '—' : l.queda;
+            return `<tr class="${clase}">
+                <td class="mono">${l.fila}</td>
+                <td class="mono">${escapeHtml(etiquetaExcel(l))}</td>
+                <td>${escapeHtml(l.producto_carril || l.nombre || '—')}
+                    ${l.motivo ? `<span class="ab-motivo">${escapeHtml(l.motivo)}</span>` : ''}</td>
+                <td class="mono">${escapeHtml(l.numero_lote || '—')}</td>
+                <td class="mono">${escapeHtml(l.fecha_caducidad || '—')}</td>
+                <td class="mono">${l.cantidad_excel}</td>
+                <td class="mono">${hoy}</td>
+                <td class="mono ${l.cargar > 0 ? 'ab-carga' : ''}">${l.cargar > 0 ? '+' + l.cargar : '0'}</td>
+                <td class="mono ${l.sobra > 0 ? 'ab-sobra' : ''}">${l.sobra || ''}</td>
+                <td class="mono">${queda}</td>
+            </tr>`;
+        }).join('');
+
+        document.getElementById('ab-excel-tabla').innerHTML = `<table>
+            <thead><tr>
+                <th>Fila</th><th>Carril</th><th>Medicamento</th><th>Lote</th><th>Caducidad</th>
+                <th>Excel</th><th>Hoy</th><th>Carga</th><th>Sobra</th><th>Queda</th>
+            </tr></thead><tbody>${filas}</tbody></table>`;
+        actualizarBotonConfirmar();
+    }
+
+    async function subirExcelAbasto(archivo) {
+        limpiarMensajeAb();
+        document.getElementById('ab-archivo-nombre').textContent = archivo.name;
+        document.getElementById('ab-excel-resumen').hidden = true;
+        document.getElementById('ab-excel-tabla').innerHTML = '<div class="cargando">Leyendo el Excel…</div>';
+        excelLineas = null;
+        actualizarBotonConfirmar();
+
+        const datos = new FormData();
+        datos.append('id_maquina', abastecerMaquina.id_maquina);
+        datos.append('archivo', archivo);
+        try {
+            const res = await fetch('api/abasto_excel_analizar.php', { method: 'POST', body: datos });
+            const json = await res.json();
+            if (!json.ok) { throw new Error(json.error || 'No se pudo leer el Excel.'); }
+            pintarExcel(json.data);
+        } catch (e) {
+            document.getElementById('ab-excel-tabla').innerHTML = '';
+            errorAb(e.message || 'No se pudo leer el Excel.');
+        }
+    }
+
+    document.getElementById('ab-archivo').addEventListener('change', e => {
+        const archivo = e.target.files && e.target.files[0];
+        if (archivo) { subirExcelAbasto(archivo); }
+    });
+
+    // Las líneas del Excel se agrupan por carril: el bucle de ejecución sube
+    // la cantidad acumulada carril por carril, así que dos lotes del mismo
+    // carril tienen que ir juntos y en orden.
+    function planExcel() {
+        if (!excelLineas) { return { error: 'Sube primero el Excel de carga de stock.' }; }
+        const utiles = excelLineas.filter(l => l.cargar > 0);
+        if (!utiles.length) { return { error: 'Ningún renglón del Excel se puede cargar; revisa los motivos en rojo.' }; }
+        const porCarril = new Map();
+        for (const l of utiles) {
+            const llave = `${l.id_maquina}:${l.numero_carril}`;
+            if (!porCarril.has(llave)) {
+                porCarril.set(llave, {
+                    carril: {
+                        id_maquina: l.id_maquina,
+                        numero_carril: l.numero_carril,
+                        // etiquetaCarril() de esta página lee 'cabina' como
+                        // texto; se traduce aquí para que los mensajes de
+                        // error del bucle digan M-12 / E-12 como siempre.
+                        cabina: l.cabina === 2 ? 'esclava' : 'maestra',
+                        codigo_barras: l.codigo_carril,
+                        stock: l.stock_hoy,
+                    },
+                    lineas: [],
+                });
+            }
+            porCarril.get(llave).lineas.push({ lote: l.numero_lote, cad: l.fecha_caducidad, cant: l.cargar });
+        }
+        return { plan: [...porCarril.values()] };
     }
 
     // ----- Armado del plan y ejecución (común a parcial y completo) -----
@@ -1203,7 +1372,9 @@ Auth::requireAdmin();
     async function confirmarAbastecer() {
         const btn = document.getElementById('ab-confirmar');
         if (modoAb === 'completo') { guardarPasoDesdeDom(); }
-        const r = modoAb === 'completo' ? planCompleto() : planParcial();
+        const r = modoAb === 'completo' ? planCompleto()
+            : modoAb === 'excel' ? planExcel()
+            : planParcial();
         if (r.error) {
             if (r.paso !== undefined) { pasoActualAb = r.paso; renderPaso(); }
             return errorAb(r.error);
