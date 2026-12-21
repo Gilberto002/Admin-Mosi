@@ -21,14 +21,37 @@
     const CARRILES_POR_CHAROLA = 9;
 
     // La caducidad de un medicamento viene impresa como MES/ANIO, sin dia
-    // (lo dice la caja: "CAD 06/2027"). El campo es <input type="month">,
-    // que entrega "2027-06"; aqui se le pone el dia 1 porque la base guarda
-    // una fecha completa. Criterio del usuario (2026-12-21): expiran el 1.
-    // Si llega algo que ya trae dia, se respeta tal cual.
-    function diaPrimero(valor) {
-        const v = (valor || '').trim();
-        if (/^\d{4}-\d{2}$/.test(v)) return v + '-01';
-        return v;
+    // (lo dice la caja: "CAD 06/2027"), y la base guarda fecha completa:
+    // el dia 1 lo ponemos nosotros. Criterio del usuario (2026-12-21).
+    //
+    // Son DOS <select> y no un <input type="month"> porque Firefox no
+    // soporta ese tipo: lo degrada a una caja de texto vacia, sin
+    // marcador ni calendario, y la pantalla queda inservible justo en el
+    // navegador desde el que se carga. Dos listas funcionan en todos y,
+    // ademas, no se puede teclear una fecha imposible.
+    const MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio',
+                   'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
+
+    const OPCIONES_MES = MESES.map((nombre, i) => {
+        const mm = String(i + 1).padStart(2, '0');
+        return `<option value="${mm}">${mm} · ${nombre}</option>`;
+    }).join('');
+
+    // Desde el año pasado (puede entrar algo ya caducado, y conviene verlo)
+    // hasta doce por delante.
+    const OPCIONES_ANIO = (() => {
+        const hoy = new Date().getFullYear();
+        let salida = '';
+        for (let a = hoy - 1; a <= hoy + 12; a++) salida += `<option value="${a}">${a}</option>`;
+        return salida;
+    })();
+
+    /** Las dos listas de una fila -> "AAAA-MM-01", o '' si falta alguna. */
+    function componerCaducidad(codigo) {
+        const mes = el('tabla-productos').querySelector(`[data-cad-mes="${CSS.escape(codigo)}"]`);
+        const anio = el('tabla-productos').querySelector(`[data-cad-anio="${CSS.escape(codigo)}"]`);
+        if (!mes || !anio || !mes.value || !anio.value) return '';
+        return `${anio.value}-${mes.value}-01`;
     }
 
     const el = (id) => document.getElementById(id);
@@ -247,8 +270,14 @@
                     <td style="text-align:right">${p.capacidad_total}</td>
                     <td><input type="text" data-lote="${escapeHtml(p.codigo_barras)}" maxlength="50"
                                placeholder="obligatorio" ${bloqueada ? 'disabled' : ''}></td>
-                    <td><input type="month" data-cad="${escapeHtml(p.codigo_barras)}"
-                               ${bloqueada ? 'disabled' : ''}></td>
+                    <td class="cad-celda">
+                        <select data-cad-mes="${escapeHtml(p.codigo_barras)}" ${bloqueada ? 'disabled' : ''}>
+                            <option value="">Mes</option>${OPCIONES_MES}
+                        </select>
+                        <select data-cad-anio="${escapeHtml(p.codigo_barras)}" ${bloqueada ? 'disabled' : ''}>
+                            <option value="">Año</option>${OPCIONES_ANIO}
+                        </select>
+                    </td>
                 </tr>`;
         }).join('');
 
@@ -265,9 +294,10 @@
                 recalcular();
             });
         });
-        el('tabla-productos').querySelectorAll('[data-cad]').forEach((inp) => {
-            inp.addEventListener('input', () => {
-                estado.lotes[inp.dataset.cad].fecha_caducidad = diaPrimero(inp.value);
+        el('tabla-productos').querySelectorAll('[data-cad-mes], [data-cad-anio]').forEach((sel) => {
+            sel.addEventListener('change', () => {
+                const codigo = sel.dataset.cadMes || sel.dataset.cadAnio;
+                estado.lotes[codigo].fecha_caducidad = componerCaducidad(codigo);
                 recalcular();
             });
         });
@@ -319,12 +349,13 @@
             if (p.estado !== 'ok') return;            // ese ya esta contado como bloqueo
             const dato = estado.lotes[p.codigo_barras];
             const inpLote = el('tabla-productos').querySelector(`[data-lote="${CSS.escape(p.codigo_barras)}"]`);
-            const inpCad = el('tabla-productos').querySelector(`[data-cad="${CSS.escape(p.codigo_barras)}"]`);
+            const inpsCad = el('tabla-productos').querySelectorAll(
+                `[data-cad-mes="${CSS.escape(p.codigo_barras)}"], [data-cad-anio="${CSS.escape(p.codigo_barras)}"]`);
 
             const faltaLote = !dato.numero_lote;
             const faltaCad = !dato.fecha_caducidad;
             if (inpLote) inpLote.classList.toggle('falta', faltaLote);
-            if (inpCad) inpCad.classList.toggle('falta', faltaCad);
+            inpsCad.forEach((s) => s.classList.toggle('falta', faltaCad));
             faltan += (faltaLote ? 1 : 0) + (faltaCad ? 1 : 0);
         });
 

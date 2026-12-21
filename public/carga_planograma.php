@@ -80,6 +80,12 @@ Auth::requireAdmin();
         table.datos tr.bloqueada { background:var(--critico-wash); }
         .scroll-tabla { max-height:420px; overflow:auto; border:1px solid var(--linea); border-radius:var(--radius-sm); }
 
+        /* Caducidad: mes y anio, uno al lado del otro. Dos listas en vez de
+           <input type="month"> porque Firefox no soporta ese tipo. */
+        td.cad-celda { display:flex; gap:6px; align-items:center; }
+        td.cad-celda select { flex:1 1 auto; min-width:0; }
+        td.cad-celda select[data-cad-anio] { max-width:92px; }
+
         /* Un campo que falta: rojo, grueso y latiendo. */
         input.falta, select.falta { border:2px solid var(--critico) !important; background:var(--critico-wash) !important;
                                     animation:latido 1.25s ease-in-out infinite; }
