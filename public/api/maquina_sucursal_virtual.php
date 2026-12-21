@@ -118,12 +118,36 @@ try {
         );
     }
 
-    // 4. Nombre de la sucursal real, solo para que el aviso sea legible.
-    $stmtReal = $pdo->prepare(
-        'SELECT st_Nombre FROM cat_SucursalClinica WHERE id_SucursalClinica = :id'
+    // 4. Nombre y cliente de las dos sucursales, para que la pantalla pueda
+    //    pintar de donde sale el stock y a donde entra. El cliente se resuelve
+    //    igual que en ActivacionMaquina::clientes(): si la ficha no tiene
+    //    nombre, se cae a "Cliente <id>" en vez de dejar el hueco vacio.
+    $idVirtual = (int) $virtual['id_SucursalClinica'];
+    $stmtFichas = $pdo->prepare(
+        'SELECT s.id_SucursalClinica,
+                s.st_Nombre,
+                CONVERT(NVARCHAR(100), s.id_cliente) AS id_cliente,
+                COALESCE(NULLIF(LTRIM(RTRIM(c.st_Nombre)), \'\'),
+                         CONCAT(\'Cliente \', CONVERT(NVARCHAR(100), s.id_cliente))) AS cliente_nombre
+           FROM cat_SucursalClinica s
+           LEFT JOIN dbo.cat_Clientes c ON c.id_Cliente = s.id_cliente
+          WHERE s.id_SucursalClinica IN (:real, :virtual)'
     );
-    $stmtReal->execute(['id' => $idSucursalReal]);
-    $nombreReal = (string) ($stmtReal->fetchColumn() ?: '');
+    $stmtFichas->execute(['real' => $idSucursalReal, 'virtual' => $idVirtual]);
+
+    $fichas = [];
+    foreach ($stmtFichas->fetchAll(PDO::FETCH_ASSOC) as $fila) {
+        $fichas[(int) $fila['id_SucursalClinica']] = [
+            'id' => (int) $fila['id_SucursalClinica'],
+            'nombre' => trim((string) $fila['st_Nombre']),
+            'id_cliente' => trim((string) ($fila['id_cliente'] ?? '')),
+            'cliente' => trim((string) ($fila['cliente_nombre'] ?? '')),
+        ];
+    }
+
+    $vacia = static fn(int $id): array => [
+        'id' => $id, 'nombre' => '', 'id_cliente' => '', 'cliente' => '',
+    ];
 
     echo json_encode([
         'ok' => true,
@@ -131,10 +155,14 @@ try {
             'estado' => 'lista',
             'id_maquina' => (int) $maquina['id_maquina'],
             'numero_serie' => (string) $maquina['numero_serie'],
+            // Planas: las lee la pantalla vieja y el mensaje de una linea.
             'id_sucursal_real' => $idSucursalReal,
-            'sucursal_real_nombre' => $nombreReal,
-            'id_sucursal_virtual' => (int) $virtual['id_SucursalClinica'],
-            'sucursal_virtual_nombre' => (string) $virtual['st_Nombre'],
+            'sucursal_real_nombre' => $fichas[$idSucursalReal]['nombre'] ?? '',
+            'id_sucursal_virtual' => $idVirtual,
+            'sucursal_virtual_nombre' => $fichas[$idVirtual]['nombre'] ?? '',
+            // Agrupadas: de aqui sale el stock y aqui entra.
+            'origen' => $fichas[$idSucursalReal] ?? $vacia($idSucursalReal),
+            'destino' => $fichas[$idVirtual] ?? $vacia($idVirtual),
         ],
     ], JSON_UNESCAPED_UNICODE);
 } catch (\Throwable $e) {

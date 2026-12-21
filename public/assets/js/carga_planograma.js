@@ -46,6 +46,48 @@
         return salida;
     })();
 
+    // ------------------------------------------------------------------
+    // La ruta del stock, dibujada: de que sucursal sale y a cual entra.
+    // La "virtual" no es una sucursal de negocio -- es como el ERP
+    // representa a esta maquina -- asi que se dibujan las dos como
+    // maquinas y no como dos textos, para que se lea de un vistazo.
+    // ------------------------------------------------------------------
+    function fichaSucursal(ficha, papel) {
+        const f = ficha || {};
+        const nombre = f.nombre || '(sin nombre)';
+        const cliente = f.cliente || (f.id_cliente ? 'Cliente ' + f.id_cliente : 'sin cliente');
+        return `
+            <figure class="vend vend-${papel}">
+                <span class="vend-papel">${papel === 'origen' ? 'Sale de' : 'Entra en'}</span>
+                <div class="vend-cuerpo">
+                    <div class="vend-cristal"><i></i><i></i><i></i></div>
+                    <div class="vend-base"></div>
+                </div>
+                <figcaption>
+                    <b class="vend-id">Sucursal ${escapeHtml(String(f.id ?? '—'))}</b>
+                    <span class="vend-nombre" title="${escapeHtml(nombre)}">${escapeHtml(nombre)}</span>
+                    <span class="vend-cliente" title="${escapeHtml(cliente)}">${escapeHtml(cliente)}</span>
+                </figcaption>
+            </figure>`;
+    }
+
+    function pintarRuta(d) {
+        const origen = d.origen || { id: d.id_sucursal_real, nombre: d.sucursal_real_nombre };
+        const destino = d.destino || { id: d.id_sucursal_virtual, nombre: d.sucursal_virtual_nombre };
+        return `
+            <div class="ruta-mapa">
+                ${fichaSucursal(origen, 'origen')}
+                <div class="ruta-flecha" aria-label="el stock va de la primera a la segunda">
+                    <svg viewBox="0 0 48 16" width="48" height="16" aria-hidden="true">
+                        <path d="M0 8 H38 M32 2 L40 8 L32 14" fill="none"
+                              stroke="currentColor" stroke-width="2"
+                              stroke-linecap="round" stroke-linejoin="round"/>
+                    </svg>
+                </div>
+                ${fichaSucursal(destino, 'destino')}
+            </div>`;
+    }
+
     /** Las dos listas de una fila -> "AAAA-MM-01", o '' si falta alguna. */
     function componerCaducidad(codigo) {
         const mes = el('tabla-productos').querySelector(`[data-cad-mes="${CSS.escape(codigo)}"]`);
@@ -120,7 +162,7 @@
             const d = json.data || {};
             if (d.estado === 'lista') {
                 nodo.className = 'ruta-estado ok';
-                nodo.textContent = `Ruta lista: sucursal real ${d.id_sucursal_real} → virtual ${d.id_sucursal_virtual}.`;
+                nodo.innerHTML = pintarRuta(d);
                 return true;
             }
             nodo.className = 'ruta-estado mal';

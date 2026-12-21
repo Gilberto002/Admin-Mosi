@@ -52,6 +52,42 @@ Auth::requireAdmin();
         .ruta-estado.ok { color:var(--petroleo); }
         .ruta-estado.mal { color:var(--critico); }
 
+        /* La ruta del stock: de que sucursal sale y a cual entra. Las dos se
+           dibujan como una maquina porque la "virtual" no es una sucursal de
+           negocio, es como el ERP representa a esta maquina. */
+        .ruta-mapa { display:flex; align-items:stretch; gap:14px; margin-top:10px; flex-wrap:wrap; }
+        .vend { display:flex; gap:10px; align-items:center; margin:0;
+                border:1px solid var(--linea); border-radius:var(--radius-sm);
+                background:var(--bg-elevada); padding:10px 12px; min-width:230px;
+                flex:1 1 230px; position:relative; }
+        .vend-origen  { border-left:3px solid var(--petroleo); }
+        .vend-destino { border-left:3px solid var(--petroleo-fuerte); }
+        .vend-papel { position:absolute; top:-8px; left:10px; font-size:9.5px;
+                      text-transform:uppercase; letter-spacing:.06em; font-weight:700;
+                      color:var(--texto-tenue); background:var(--bg-panel); padding:0 5px; }
+
+        /* El dibujo: cristal con tres charolas y la base de entrega. */
+        .vend-cuerpo { flex:0 0 auto; width:30px; }
+        .vend-cristal { height:34px; border:1.5px solid var(--linea);
+                        border-radius:3px 3px 0 0; background:var(--petroleo-wash);
+                        display:flex; flex-direction:column; justify-content:space-evenly;
+                        padding:3px 3px 0; }
+        .vend-cristal i { display:block; height:2px; background:var(--linea); border-radius:1px; }
+        .vend-base { height:8px; border:1.5px solid var(--linea); border-top:none;
+                     border-radius:0 0 3px 3px; background:var(--bg-panel); }
+
+        .vend figcaption { display:flex; flex-direction:column; gap:1px; min-width:0; }
+        .vend-id { font-size:12px; color:var(--texto); }
+        .vend-nombre { font-size:11.5px; color:var(--texto-suave);
+                       overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+        .vend-cliente { font-size:10.5px; color:var(--texto-tenue);
+                        overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+
+        .ruta-flecha { display:flex; align-items:center; color:var(--petroleo); flex:0 0 auto; }
+        @media (max-width: 720px) {
+            .ruta-flecha svg { transform:rotate(90deg); }
+        }
+
         .zona { border:2px dashed var(--linea); border-radius:var(--radius); padding:26px; text-align:center;
                 cursor:pointer; color:var(--texto-tenue); font-size:13px; transition:.15s; }
         .zona:hover, .zona.encima { border-color:var(--petroleo); color:var(--petroleo); }
