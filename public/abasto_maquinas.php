@@ -179,6 +179,24 @@ Auth::requireAdmin();
         #ab-archivo-nombre { color: var(--texto-suave); font-size: 12px; }
         .ab-excel-plantilla { margin-left: auto; color: var(--petroleo); font-size: 12px; text-decoration: none; border-bottom: 1px solid currentColor; }
         .ab-excel-ayuda { color: var(--texto-tenue); font-size: 12px; line-height: 1.5; margin: 10px 0 0; }
+        /* --- Cambios de carril: el Excel pone otro medicamento donde hoy
+           hay uno distinto. Si el medicamento se muda a otro carril del
+           mismo Excel, sus piezas viajan con el y no se merma nada; si se
+           va de la maquina con piezas dentro, se pide vaciar el carril. --- */
+        .ab-cambios { border: 1px solid var(--ambar); border-radius: 10px; padding: 12px 14px; margin-bottom: 10px; background: var(--ambar-wash); }
+        .ab-cambios-titulo { font-weight: 700; font-size: 13px; color: var(--texto); margin-bottom: 8px; }
+        .ab-cambio { display: grid; grid-template-columns: 58px 1fr; gap: 10px; padding: 7px 0; border-top: 1px solid var(--linea-suave); font-size: 12px; }
+        .ab-cambio:first-of-type { border-top: none; }
+        .ab-cambio-carril { font-weight: 700; color: var(--texto); }
+        .ab-cambio-texto { color: var(--texto-suave); line-height: 1.5; }
+        .ab-cambio-texto b { color: var(--texto); }
+        .ab-cambio.bloqueado .ab-cambio-carril,
+        .ab-cambio.bloqueado .ab-cambio-texto b { color: var(--critico); }
+        .ab-cambios-pie { margin-top: 10px; display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+        .ab-cambios-btn { border: 1px solid var(--petroleo); background: var(--petroleo); color: #06272B; font-family: inherit;
+            font-weight: 700; font-size: 12px; padding: 9px 14px; border-radius: 8px; cursor: pointer; }
+        .ab-cambios-btn:disabled { opacity: .5; cursor: default; }
+        .ab-cambios-nota { color: var(--texto-tenue); font-size: 11px; }
         .ab-excel-resumen { border: 1px solid var(--linea-suave); border-radius: 10px; padding: 10px 12px;
             margin-bottom: 10px; font-size: 12px; color: var(--texto-suave); line-height: 1.6; }
         .ab-excel-tabla { max-height: 44vh; overflow: auto; border: 1px solid var(--linea-suave); border-radius: 10px; }
@@ -377,6 +395,7 @@ Auth::requireAdmin();
                     al que debe quedar el carril: se suman a lo que ya hay. De cada renglón se carga lo que quepa;
                     lo que no entre se te dice aquí para que regrese en la caja.</p>
             </div>
+            <div id="ab-cambios" hidden></div>
             <div class="ab-excel-resumen" id="ab-excel-resumen" hidden></div>
             <div class="ab-excel-tabla" id="ab-excel-tabla"></div>
         </div>
@@ -1040,7 +1059,11 @@ Auth::requireAdmin();
         // En completo solo se puede confirmar desde el resumen (último paso).
         // En Excel, solo cuando hay un archivo leído con algo que cargar.
         if (modoAb === 'excel') {
-            btn.hidden = !(excelLineas && excelLineas.some(l => l.cargar > 0));
+            // Mientras haya cambios de carril por confirmar no se carga nada:
+            // cargar antes de mover las piezas dejaría stock del medicamento
+            // viejo contado dentro del carril del nuevo.
+            const pendientes = excelCambios.some(c => c.tipo !== 'bloqueado');
+            btn.hidden = pendientes || !(excelLineas && excelLineas.some(l => l.cargar > 0));
             return;
         }
         btn.hidden = modoAb === 'completo' && pasoActualAb < pasosAb.length;
@@ -1217,6 +1240,8 @@ Auth::requireAdmin();
     // según lo que la máquina tiene hoy. La carga la ejecuta después el mismo
     // bucle que usan parcial y completo, contra api/resurtir_vendingm.php.
     let excelLineas = null;   // renglones analizados del último archivo subido
+    let excelCambios = [];    // carriles que cambian de medicamento
+    let excelToken = null;    // token del archivo guardado en la sesión del servidor
 
     // Cabina 1 es la maestra y 2 la esclava, como en el resto de la pantalla;
     // de la 3 en adelante se nombra por número, que es lo único que no miente
@@ -1225,6 +1250,10 @@ Auth::requireAdmin();
 
     function limpiarExcel() {
         excelLineas = null;
+        excelCambios = [];
+        excelToken = null;
+        document.getElementById('ab-cambios').hidden = true;
+        document.getElementById('ab-cambios').innerHTML = '';
         document.getElementById('ab-archivo').value = '';
         document.getElementById('ab-archivo-nombre').textContent = 'Ningún archivo elegido';
         document.getElementById('ab-excel-resumen').hidden = true;
@@ -1234,6 +1263,9 @@ Auth::requireAdmin();
 
     function pintarExcel(d) {
         excelLineas = d.lineas;
+        excelCambios = d.cambios || [];
+        if (d.token) { excelToken = d.token; }
+        pintarCambios();
         const r = d.resumen;
         const caja = document.getElementById('ab-excel-resumen');
         const sobran = r.sobran > 0
@@ -1273,12 +1305,103 @@ Auth::requireAdmin();
         actualizarBotonConfirmar();
     }
 
+    // La sección de cambios de carril. Cada renglón dice el medicamento y
+    // sus piezas, que es lo que hay que reconocer antes de mover nada.
+    function pintarCambios() {
+        const caja = document.getElementById('ab-cambios');
+        if (!excelCambios.length) {
+            caja.hidden = true;
+            caja.innerHTML = '';
+            return;
+        }
+
+        const aplicables = excelCambios.filter(c => c.tipo !== 'bloqueado');
+        const mudanzas = aplicables.filter(c => c.tipo === 'reubicacion');
+        const piezas = mudanzas.reduce((a, c) => a + c.sale.piezas, 0);
+
+        const filas = excelCambios.map(c => {
+            const etiqueta = (c.cabina === 1 ? 'M-' : c.cabina === 2 ? 'E-' : `C${c.cabina}-`) + c.numero_carril;
+            let texto;
+            if (c.tipo === 'reubicacion') {
+                texto = `<b>${escapeHtml(c.sale.nombre)}</b> (${c.sale.piezas} pieza(s)) se muda al carril ` +
+                    `<b>${escapeHtml(c.destino.etiqueta)}</b>; aquí entra <b>${escapeHtml(c.entra.nombre || c.entra.codigo)}</b>.`;
+            } else if (c.tipo === 'vacio') {
+                texto = `El carril está vacío: pasa de <b>${escapeHtml(c.sale.nombre)}</b> a ` +
+                    `<b>${escapeHtml(c.entra.nombre || c.entra.codigo)}</b> sin mover piezas.`;
+            } else {
+                texto = escapeHtml(c.motivo);
+            }
+            return `<div class="ab-cambio ${c.tipo === 'bloqueado' ? 'bloqueado' : ''}">
+                <span class="ab-cambio-carril mono">${escapeHtml(etiqueta)}</span>
+                <span class="ab-cambio-texto">${texto}</span>
+            </div>`;
+        }).join('');
+
+        const pie = aplicables.length
+            ? `<div class="ab-cambios-pie">
+                   <button type="button" class="ab-cambios-btn" id="ab-cambios-confirmar">
+                       Confirmar ${aplicables.length} cambio(s)${piezas ? ` y mover ${piezas} pieza(s)` : ''}
+                   </button>
+                   <span class="ab-cambios-nota">Ninguna pieza se da de baja: solo cambian de carril. La carga se habilita al terminar.</span>
+               </div>`
+            : `<div class="ab-cambios-pie"><span class="ab-cambios-nota">Estos carriles no se van a cargar hasta que queden vacíos. El resto del Excel sí se puede cargar.</span></div>`;
+
+        caja.innerHTML = `<div class="ab-cambios-titulo">${excelCambios.length} carril(es) cambian de medicamento</div>${filas}${pie}`;
+        caja.hidden = false;
+
+        const btn = document.getElementById('ab-cambios-confirmar');
+        if (btn) { btn.addEventListener('click', confirmarCambiosCarril); }
+    }
+
+    async function confirmarCambiosCarril() {
+        const btn = document.getElementById('ab-cambios-confirmar');
+        const aplicables = excelCambios.filter(c => c.tipo !== 'bloqueado');
+        const mudanzas = aplicables.filter(c => c.tipo === 'reubicacion');
+        const lista = mudanzas.map(c => `${c.sale.nombre}: ${c.sale.piezas} pieza(s) al carril ${c.destino.etiqueta}`).join('\n');
+
+        const seguir = await mlConfirm(
+            `Se van a reasignar ${aplicables.length} carril(es).` +
+            (mudanzas.length ? `\n\nLas piezas se mueven de carril, no se dan de baja:\n${lista}` : ''),
+            'Confirmar cambios de carril', 'Aplicar cambios'
+        );
+        if (!seguir) { return; }
+
+        limpiarMensajeAb();
+        if (btn) { btn.disabled = true; }
+        const msg = document.getElementById('ab-mensaje');
+        msg.className = 'modal-mensaje';
+        msg.textContent = 'Moviendo las piezas\u2026';
+        try {
+            const res = await fetch('api/abasto_cambio_carril.php', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ token: excelToken }),
+            });
+            const json = await res.json();
+            if (!json.ok) { throw new Error(json.error || 'No se pudieron aplicar los cambios.'); }
+
+            // El servidor ya rederivó el análisis sobre el estado nuevo.
+            pintarExcel(json.data);
+            msg.className = 'modal-mensaje ok';
+            msg.textContent = `Listo: ${json.data.aplicados} carril(es) reasignado(s)` +
+                (json.data.piezas ? `, ${json.data.piezas} pieza(s) movida(s) sin dar de baja ninguna.` : '.');
+            await cargarMaquinas();
+            await cargarDetalle();
+        } catch (e) {
+            if (btn) { btn.disabled = false; }
+            errorAb(e.message || 'No se pudieron aplicar los cambios.');
+        }
+    }
+
     async function subirExcelAbasto(archivo) {
         limpiarMensajeAb();
         document.getElementById('ab-archivo-nombre').textContent = archivo.name;
         document.getElementById('ab-excel-resumen').hidden = true;
         document.getElementById('ab-excel-tabla').innerHTML = '<div class="cargando">Leyendo el Excel…</div>';
+        document.getElementById('ab-cambios').hidden = true;
         excelLineas = null;
+        excelCambios = [];
+        excelToken = null;
         actualizarBotonConfirmar();
 
         const datos = new FormData();
