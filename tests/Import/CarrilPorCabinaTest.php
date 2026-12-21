@@ -1,7 +1,17 @@
 <?php
 // tests/Import/CarrilPorCabinaTest.php
 // Comprueba que el desplazamiento de carril por cabina funciona para N
-// cabinas y no solo para dos. Sin Excel ni base de datos: se llama al metodo
+// cabinas y no solo para dos.
+//
+// OJO AL FUSIONAR CON api-mdm-salud: alli existio un archivo con este mismo
+// nombre, que NO es este (lo renombraron a CarrilPorCabinaMdmTest.php el
+// 21/12/2026 precisamente por esto). Son dos tests distintos del mismo
+// concepto: este llama por reflexion al convertirCarril() privado de
+// ExcelPlanimetriaReader de Admin-Mosi, que alla no existe igual, y cubre
+// ademas el filtro de los multiplos de 10 de este linaje. Si algun dia se
+// unifican los linajes, LOS DOS SE QUEDAN; no se elige uno. Un merge que
+// los trate como el mismo archivo se come un test entero sin que nada
+// falle: el que sobreviva pasa igual. Sin Excel ni base de datos: se llama al metodo
 // privado por reflexion, que es lo unico que decide a que carril fisico va
 // cada fila del planograma.
 declare(strict_types=1);
