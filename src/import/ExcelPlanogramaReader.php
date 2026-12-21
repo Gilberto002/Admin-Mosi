@@ -80,6 +80,22 @@ final class ExcelPlanogramaReader
                 continue;
             }
 
+            // Una celda de la fila de carriles que NO se reconoce como numero
+            // (p. ej. "055/056", que algunos planogramas usan para un producto
+            // ancho que ocupa dos carriles) no entra en $columnas y, hasta
+            // 2026-12-21, desaparecia SIN AVISO: no es un carril invalido, es un
+            // carril que ni siquiera se intento leer. Se detectan por tener un
+            // codigo de barras encima, que es lo que delata que ahi habia algo.
+            foreach (self::columnasIlegibles($rejilla, $y, $columnas) as $x => $texto) {
+                $avisos[] = sprintf(
+                    'La celda "%s" (fila %d, columna %d) tiene un codigo de barras encima '
+                    . 'pero no es un numero de carril que se pueda interpretar; se omitio.',
+                    $texto,
+                    $y + 1,
+                    $x + 1
+                );
+            }
+
             foreach ($columnas as $x => $numeroCarril) {
                 $capacidad    = self::celda($rejilla, $y - self::OFFSET_CAPACIDAD, $x);
                 $sustancia    = self::celda($rejilla, $y - self::OFFSET_SUSTANCIA, $x);
@@ -267,6 +283,36 @@ final class ExcelPlanogramaReader
         }
 
         return false;
+    }
+
+    /**
+     * Columnas de la fila $y que llevan algo escrito, tienen un codigo de barras
+     * dos filas arriba, y aun asi no dieron un numero de carril. Son carriles
+     * que se habrian perdido en silencio.
+     *
+     * @param array<int, array<int, mixed>> $rejilla
+     * @param array<int, int> $reconocidas columna => numero ya interpretado
+     * @return array<int, string> columna => texto de la celda
+     */
+    private static function columnasIlegibles(array $rejilla, int $y, array $reconocidas): array
+    {
+        $fuera = [];
+        foreach ((array) ($rejilla[$y] ?? []) as $x => $valor) {
+            $x = (int) $x;
+            if (isset($reconocidas[$x])) {
+                continue;
+            }
+            $texto = self::limpiar((string) $valor);
+            if ($texto === '') {
+                continue;
+            }
+            if (!preg_match('/^\d{8,14}$/', self::celda($rejilla, $y - self::OFFSET_BARRAS, $x))) {
+                continue;
+            }
+            $fuera[$x] = $texto;
+        }
+
+        return $fuera;
     }
 
     /** @param array<int, array<int, mixed>> $rejilla */

@@ -145,6 +145,27 @@ $esperado = $orden;
 sort($esperado);
 comprobar('la salida va ordenada', $orden === $esperado, implode(',', $orden));
 
+// --- 8. Celda de carril ilegible: se avisa, no se pierde en silencio ------
+// "055/056" es la notacion de algunos planogramas para un producto ancho que
+// ocupa dos carriles. No es un numero interpretable, pero tiene codigo de
+// barras encima: antes desaparecia sin dejar rastro.
+$rejilla = array_merge(
+    [['', '', '', '', '', '', '', 'CABINA 1']],
+    bloqueCharola([[15, 'FUROSEMIDA', '7501563380187'],
+                   [15, 'IBUPROFENO', '7501842900099'],
+                   [15, 'ENALAPRIL',  '7501563380217'],
+                   [15, 'PARACETAMOL','7506494600168']], 7, 1)
+);
+// se rompe el cuarto numero de carril a proposito
+$rejilla[5][10] = '055/056';
+$r = ExcelPlanogramaReader::aplanar($rejilla);
+comprobar('la celda ilegible no se cuenta como carril', count($r['carriles']) === 3,
+    'leyo ' . count($r['carriles']));
+comprobar('la celda ilegible deja aviso', count($r['avisos']) === 1, implode(' | ', $r['avisos']));
+comprobar('el aviso nombra la celda',
+    isset($r['avisos'][0]) && str_contains($r['avisos'][0], '055/056'),
+    $r['avisos'][0] ?? '(sin aviso)');
+
 if ($fallos > 0) {
     fwrite(STDERR, PHP_EOL . $fallos . ' comprobacion(es) fallaron.' . PHP_EOL);
     exit(1);
