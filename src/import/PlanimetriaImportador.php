@@ -84,12 +84,37 @@ final class PlanimetriaImportador
         // una sucursal virtual configurada.
         $idOperador = $idOperador ?: TraspasoService::ID_OPERADOR_VENDING;
 
+        // 2026-12-21: antes esto era un fetchColumn(), o sea UNA sola
+        // secundaria, y el mapa cabina->maquina era el literal
+        // [1 => principal, 2 => esclava]. El parque ya tiene una unidad de
+        // tres cabinas y el diseno de la base la soporta (varias filas con
+        // el mismo id_maquina_padre), asi que las filas de la cabina 3 no
+        // tenian maquina a donde ir: se perdian sin error.
+        //
+        // La cabina N es la N-1 esima secundaria POR ORDEN DE ALTA
+        // (id_maquina ascendente), que es el unico criterio estable que hay
+        // en vendingm.maquinas -- no existe una columna que declare la
+        // posicion. El Excel sigue mandando: su columna Cabina dice 1, 2,
+        // 3..., y aqui solo se traduce ese numero a una maquina.
+        // Si alguna vez el orden fisico no coincide con el de alta, hace
+        // falta esa columna; mientras tanto el alta es el orden.
         $stmt = $this->pdo->prepare(
-            'SELECT id_maquina FROM vendingm.maquinas WHERE id_maquina_padre = :padre AND rol_maquina = 2'
+            'SELECT id_maquina FROM vendingm.maquinas
+              WHERE id_maquina_padre = :padre AND rol_maquina = 2
+              ORDER BY id_maquina'
         );
         $stmt->execute(['padre' => $idMaquinaPrincipal]);
-        $idMaquinaEsclava = $stmt->fetchColumn();
-        $idMaquinaEsclava = $idMaquinaEsclava ? (int) $idMaquinaEsclava : null;
+        $secundarias = array_map('intval', $stmt->fetchAll(\PDO::FETCH_COLUMN));
+
+        // cabina 1 = principal, cabina 2 = primera secundaria, y asi.
+        $maquinasPorCabina = [1 => $idMaquinaPrincipal];
+        foreach ($secundarias as $i => $idSecundaria) {
+            $maquinasPorCabina[$i + 2] = $idSecundaria;
+        }
+
+        // Se conserva para el valor de retorno y para la cabecera del
+        // historial, que siguen hablando de "la esclava" en singular.
+        $idMaquinaEsclava = $secundarias[0] ?? null;
 
         // 1.5 Verificar POR ADELANTADO que no haya un inventario cíclico
         // abierto. Antes esto solo se comprobaba dentro del primer traspaso
@@ -154,7 +179,7 @@ final class PlanimetriaImportador
             // reportada como "no asignado" en la misma carga que la creó.
             $reconciliacion = (new ReconciliadorCarriles($this->pdo))->reconciliar(
                 $filas,
-                [1 => $idMaquinaPrincipal, 2 => $idMaquinaEsclava]
+                $maquinasPorCabina
             );
 
             // 5. Asignar carriles (vendingm.carriles.id_producto) desde staging.
@@ -162,11 +187,11 @@ final class PlanimetriaImportador
             // para la esclava (si existe). AsignadorCarriles::asignar() aplica
             // internamente el -100 al numero_carril cuando cabina=2.
             $asignador = new AsignadorCarriles($this->pdo);
-            $noAsignados = $asignador->asignar($idReabastecimiento, $idMaquinaPrincipal, 1);
-            if ($idMaquinaEsclava !== null) {
+            $noAsignados = [];
+            foreach ($maquinasPorCabina as $cabina => $idMaquina) {
                 $noAsignados = array_merge(
                     $noAsignados,
-                    $asignador->asignar($idReabastecimiento, $idMaquinaEsclava, 2)
+                    $asignador->asignar($idReabastecimiento, $idMaquina, (int) $cabina)
                 );
             }
 
@@ -183,7 +208,7 @@ final class PlanimetriaImportador
             $carrilLleno = [];
             $foliosTraspaso = [];
 
-            foreach ([1 => $idMaquinaPrincipal, 2 => $idMaquinaEsclava] as $cabina => $idMaquina) {
+            foreach ($maquinasPorCabina as $cabina => $idMaquina) {
                 if ($idMaquina === null) {
                     continue;
                 }
@@ -211,8 +236,8 @@ final class PlanimetriaImportador
                 $sinCarril = array_merge($sinCarril, $sinCarrilC);
             }
 
-            // 6.5 Actualizar fecha de último mantenimiento/carga (maestra + esclava)
-            $idsAActualizar = array_filter([$idMaquinaPrincipal, $idMaquinaEsclava]);
+            // 6.5 Actualizar fecha de último mantenimiento/carga (todas las cabinas)
+            $idsAActualizar = array_filter($maquinasPorCabina);
             $stmtFecha = $this->pdo->prepare(
                 'UPDATE vendingm.maquinas SET fecha_ultimo_mantenimiento = SYSDATETIME() WHERE id_maquina = :id'
             );
@@ -237,7 +262,8 @@ final class PlanimetriaImportador
                 $idMaquinaEsclava,
                 $nombreArchivoOriginal,
                 $usuario,
-                $idUsuario
+                $idUsuario,
+                $maquinasPorCabina
             );
 
             $this->pdo->commit();

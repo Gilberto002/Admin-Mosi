@@ -61,7 +61,10 @@ final class PlanimetriaHistorial
         ?int $idMaquinaEsclava,
         string $nombreArchivo,
         string $usuario,
-        ?int $idUsuario
+        ?int $idUsuario,
+        // 2026-12-21: mapa cabina -> id_maquina, para unidades de mas de dos
+        // cabinas. Vacio = comportamiento de antes (1 principal, 2 esclava).
+        array $maquinasPorCabina = []
     ): int {
         $stmt = $this->pdo->prepare(
             'SELECT codigo_barras, clave, nombre, ubicacion_carril, cabina, numero_lote,
@@ -100,7 +103,9 @@ final class PlanimetriaHistorial
         );
         foreach ($filas as $fila) {
             $cabina = (int) ($fila['cabina'] ?? 1);
-            $idMaquina = $cabina === 2 ? $idMaquinaEsclava : $idMaquinaPrincipal;
+            $idMaquina = $maquinasPorCabina !== []
+                ? ($maquinasPorCabina[$cabina] ?? null)
+                : ($cabina === 2 ? $idMaquinaEsclava : $idMaquinaPrincipal);
             $textoCarril = trim((string) ($fila['ubicacion_carril'] ?? ''));
             if ($idMaquina === null || $textoCarril === '' || !ctype_digit($textoCarril)) continue;
             $numeroCarril = (int) $textoCarril;
