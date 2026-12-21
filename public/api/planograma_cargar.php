@@ -20,7 +20,7 @@ use App\Import\ExcelPlanogramaReader;
 use App\Import\PlanimetriaImportador;
 use App\Import\PlanogramaAnalizador;
 use App\Import\PlanogramaExcelBuilder;
-use App\Maquinas\PlanimetriaHistorial;
+use App\Import\PlanimetriaHistorial;
 
 // Igual que maquina_importar_stock.php: una carga completa dispara cientos
 // de traspasos y se pasa del limite por defecto de PHP.
@@ -179,19 +179,37 @@ try {
     $idOperador = Auth::id();
 
     try {
-        $resultado = (new PlanimetriaImportador($pdo))
-            ->importar($rutaExcel, $numeroSerie, $usuario, $idOperador);
+        // 2026-12-21 -- AJUSTE DE PORT (quitar al devolver el modulo a MDM).
+        // En api-mdm-salud el historial es App\Maquinas\PlanimetriaHistorial:
+        // estatico, recibe el PDO y escribe en
+        // vendingm.planimetrias_historial(_detalle). En Admin-Mosi la clase es
+        // App\Import\PlanimetriaHistorial: se instancia con el PDO y escribe
+        // en vendingm.planimetria_cargas / planimetria_carga_detalle, y el id
+        // que la indexa es 'id_carga_planimetria', no 'id_planimetria'. Traer
+        // la clase de MDM habria escrito en dos tablas que esta base de datos
+        // no tiene. Esto es el mismo idioma que ya usa api/subir_stock.php.
+        $nombreOriginal = (string) ($guardado['nombre'] ?? 'planograma.xlsx');
+
+        $resultado = (new PlanimetriaImportador($pdo))->importar(
+            $rutaExcel,
+            $numeroSerie,
+            $usuario,
+            $idOperador,
+            $nombreOriginal,
+            Auth::id()
+        );
 
         try {
-            $resultado['archivo_original'] = PlanimetriaHistorial::guardarArchivo(
-                $pdo,
-                (int) $resultado['id_planimetria'],
-                $ruta,                                   // el planograma, no el Excel derivado
-                (string) ($guardado['nombre'] ?? 'planograma.xlsx')
+            // $ruta es el planograma que subio el usuario, no el Excel
+            // derivado que se le genera al importador: se conserva el original.
+            $resultado['archivo_original'] = (new PlanimetriaHistorial($pdo))->guardarArchivo(
+                (int) $resultado['id_carga_planimetria'],
+                $ruta,
+                $nombreOriginal
             );
         } catch (\Throwable $archivoError) {
             error_log('No se pudo conservar el planograma '
-                . (int) $resultado['id_planimetria'] . ': ' . $archivoError->getMessage());
+                . (int) $resultado['id_carga_planimetria'] . ': ' . $archivoError->getMessage());
             $resultado['advertencia_archivo'] =
                 'La carga terminó, pero no se pudo conservar el planograma original.';
         }

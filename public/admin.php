@@ -76,6 +76,8 @@ Auth::requireLogin();
             transition: background .15s ease, border-color .15s ease, transform .1s ease;
         }
         .btn-nueva-maquina:active, .btn-cargar-stock:active, .btn-importar-maquinas:active { transform: scale(.97); }
+        /* 2026-12-21: la entrada al planograma es un <a>, no un <button>. */
+        a.btn-importar-maquinas { text-decoration: none; }
         .btn-nueva-maquina { background: var(--petroleo); color: #06201F; }
         .btn-nueva-maquina:hover { background: #45E6CD; }
         .btn-cargar-stock, .btn-importar-maquinas { background: var(--bg-elevada); border: 1px solid var(--linea); color: var(--texto); }
@@ -386,6 +388,11 @@ Auth::requireLogin();
             </div>
             <?php if (Auth::isAdmin() && !Auth::isUsuarioMaquinasDashboard()): ?>
             <div class="acciones-encabezado">
+                <a class="btn-importar-maquinas" href="carga_planograma.php"
+                   title="Cargar stock desde el planograma, paso a paso">
+                    <i data-lucide="list-checks" aria-hidden="true"></i>
+                    Carga guiada
+                </a>
                 <button class="btn-importar-maquinas" id="btn-importar-maquinas">
                     <i data-lucide="file-up" aria-hidden="true"></i>
                     Importar CSV
