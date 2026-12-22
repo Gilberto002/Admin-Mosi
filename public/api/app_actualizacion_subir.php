@@ -19,6 +19,10 @@ $versionCodeManual = filter_var($_POST['version_code'] ?? null, FILTER_VALIDATE_
 $versionNameManual = trim((string) ($_POST['version_name'] ?? ''));
 $obligatoria = isset($_POST['obligatoria']) && in_array((string) $_POST['obligatoria'], ['1', 'true', 'on'], true);
 $activa = !isset($_POST['activa']) || in_array((string) $_POST['activa'], ['1', 'true', 'on'], true);
+// Dirigida: la version NO se ofrece al canal entero. Solo llega a las cabinas a
+// las que alguien se la lance desde el directorio de modulos. Es lo que permite
+// probar una version en una MOSI sin empujarsela a las demas.
+$dirigida = isset($_POST['dirigida']) && in_array((string) $_POST['dirigida'], ['1', 'true', 'on'], true);
 $canalApp = AppActualizaciones::canalServidor($_POST['canal_app'] ?? null);
 $fechaPublicacion = normalizarFechaPublicacion($_POST['fecha_publicacion'] ?? null);
 $notas = trim((string) ($_POST['notas'] ?? '')) ?: null;
@@ -98,9 +102,9 @@ try {
 
     $stmt = $pdo->prepare(
         "INSERT INTO vendingm.app_actualizaciones
-         (canal_app, version_code, version_name, apk_url, apk_archivo, sha256, obligatoria, activa, fecha_publicacion, notas)
+         (canal_app, version_code, version_name, apk_url, apk_archivo, sha256, obligatoria, activa, dirigida, fecha_publicacion, notas)
          OUTPUT INSERTED.id_actualizacion
-         VALUES (:canal_app, :version_code, :version_name, :apk_url, :apk_archivo, :sha256, :obligatoria, :activa, :fecha_publicacion, :notas)"
+         VALUES (:canal_app, :version_code, :version_name, :apk_url, :apk_archivo, :sha256, :obligatoria, :activa, :dirigida, :fecha_publicacion, :notas)"
     );
     $stmt->execute([
         'canal_app' => $canalApp,
@@ -111,6 +115,7 @@ try {
         'sha256' => $sha256,
         'obligatoria' => $obligatoria ? 1 : 0,
         'activa' => $activa ? 1 : 0,
+        'dirigida' => $dirigida ? 1 : 0,
         'fecha_publicacion' => $fechaPublicacion,
         'notas' => $notas,
     ]);

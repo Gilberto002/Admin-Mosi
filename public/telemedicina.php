@@ -588,6 +588,33 @@ $esAdmin = Auth::isAdmin() && !Auth::isUsuarioMaquinasDashboard();
                     padding-top:8px; border-top:1px solid var(--linea-suave); color:var(--texto-tenue); font-size:9.5px; }
         .nodo-pie b { color:var(--texto-suave); font-weight:700; }
         .nodo-ver { color:var(--texto-suave); font-size:9.5px; white-space:nowrap; }
+        /* Boton de actualizar: solo existe cuando el servidor tiene una version
+           mas alta que la que reporta esta cabina. Va al pie y ocupa el ancho
+           entero para que se lea como una accion sobre la tarjeta y no como un
+           dato mas del pie. */
+        .nodo-upd {
+            margin-top:7px; width:100%; display:flex; align-items:center; justify-content:center; gap:5px;
+            padding:5px 6px; border-radius:7px; cursor:pointer;
+            background:color-mix(in srgb, var(--azul, #5B8DEF) 12%, transparent);
+            border:1px solid color-mix(in srgb, var(--azul, #5B8DEF) 34%, transparent);
+            color:var(--azul, #5B8DEF); font:800 9.5px 'Space Grotesk',sans-serif; letter-spacing:.03em;
+            transition:background .15s ease, border-color .15s ease, color .15s ease;
+        }
+        .nodo-upd i, .nodo-upd svg { width:11px; height:11px; }
+        .nodo-upd:hover:not(:disabled) { background:color-mix(in srgb, var(--azul, #5B8DEF) 22%, transparent);
+                                         border-color:var(--azul, #5B8DEF); }
+        .nodo-upd:focus-visible { outline:2px solid var(--azul, #5B8DEF); outline-offset:1px; }
+        .nodo-upd:disabled { cursor:default; opacity:.85; }
+        /* En camino: ya se lanzo y la cabina aun no ha reportado la instalacion. */
+        .nodo-upd.en-camino { background:color-mix(in srgb, var(--ambar) 12%, transparent);
+                              border-color:color-mix(in srgb, var(--ambar) 34%, transparent);
+                              color:var(--ambar); }
+        .nodo-upd.malo { background:color-mix(in srgb, var(--critico) 12%, transparent);
+                         border-color:color-mix(in srgb, var(--critico) 34%, transparent);
+                         color:var(--critico); }
+        .nodo-upd.bien { background:color-mix(in srgb, var(--petroleo) 12%, transparent);
+                         border-color:color-mix(in srgb, var(--petroleo) 34%, transparent);
+                         color:var(--petroleo); }
         /* En la esquina solo quedan los errores recientes. Los pendientes de
            sincronizar se quitaron: estaban casi siempre, y un numero que se ve
            siempre deja de leerse. Siguen en la ficha. */
@@ -830,6 +857,12 @@ function tiempoConexion(m) {
     return `Hace ${Math.floor(s/86400)} d`;
 }
 let servidorApp = null;
+/**
+ * La version mas alta publicada en el canal MOSI que se puede lanzar a mano,
+ * dirigidas incluidas. No es lo mismo que servidorApp, que solo cuenta las
+ * abiertas porque es la que decide el semaforo.
+ */
+let appDisponible = null;
 
 /**
  * Dos pastillas: version instalada en el modulo y version publicada en el servidor.
@@ -953,6 +986,41 @@ function fechaCortaMosi(valor) {
  * Lo que si sube a la esquina son los numeros de pendientes y errores: en una
  * rejilla densa esos dos son el motivo por el que alguien se para en un nodo.
  */
+/**
+ * El boton de actualizar de una tarjeta, o cadena vacia si no toca.
+ *
+ * Solo aparece cuando el servidor tiene una version MAS ALTA que la que reporta
+ * la cabina. Una cabina que nunca ha reportado version (version_code null) se
+ * trata como candidata: no se sabe que lleva, y lanzarle la actualizacion es
+ * inofensivo porque la propia cabina compara su versionCode antes de instalar
+ * nada.
+ *
+ * Si ya se le lanzo una y sigue sin instalar, el boton lo dice en vez de invitar
+ * a pulsarlo otra vez: volver a lanzar la misma version no adelanta nada.
+ */
+function botonActualizarNodo(m) {
+    if (!appDisponible) return '';
+    const disponible = Number(appDisponible.version_code) || 0;
+    if (disponible <= 0) return '';
+    const suyo = (m.version_code === null || m.version_code === undefined || m.version_code === '')
+        ? null
+        : Number(m.version_code);
+    if (suyo !== null && !(disponible > suyo)) return '';
+
+    const enCamino = Number(m.version_lanzada) || 0;
+    const nombre = appDisponible.version_name ? String(appDisponible.version_name) : ('v' + disponible);
+    if (enCamino > 0) {
+        return `<button type="button" class="nodo-upd en-camino" disabled
+                    title="Ya se le lanzó la versión ${escapeHtml(String(enCamino))}. Sigue sin reportar la instalación."
+                    aria-label="Actualización en camino para ${escapeHtml(m.nombre)}">
+                    <i data-lucide="loader"></i>En camino</button>`;
+    }
+    return `<button type="button" class="nodo-upd" data-upd="${escapeHtml(String(appDisponible.id_actualizacion))}"
+                title="Lanzar ${escapeHtml(nombre)} a esta MOSI. La cabina la recoge en su siguiente consulta."
+                aria-label="Lanzar la actualización ${escapeHtml(nombre)} a ${escapeHtml(m.nombre)}">
+                <i data-lucide="download"></i>Actualizar ${escapeHtml(nombre)}</button>`;
+}
+
 function nodo(m, indice = 0) {
     const sem = semaforoMosi(m);
     const retraso = ((indice % 7) * 0.22).toFixed(2);
@@ -1007,6 +1075,7 @@ function nodo(m, indice = 0) {
         <div class="nodo-serie mono">${escapeHtml(m.numero_serie)}</div>
         ${contadores}
         <div class="nodo-pie"><b>${tiempoConexion(m)}</b><span class="nodo-ver mono">${escapeHtml(version)}</span></div>
+        ${botonActualizarNodo(m)}
         ${datos}
         ${listado}
     </article>`;
@@ -1109,6 +1178,87 @@ function renderMaquinas(q, elegidas = null) {
  * corta la propagacion del clic y del teclado; sin eso, pulsarlos haria las dos
  * cosas a la vez.
  */
+/**
+ * Lanza la actualizacion a UNA cabina y sigue el encargo hasta saber si lo
+ * acepto.
+ *
+ * Lo que se espera aqui NO es la instalacion: eso puede tardar minutos y la
+ * cabina lo reporta por el carril de eventos de actualizacion. Lo que se espera
+ * es la respuesta de la cabina a la pregunta - puedes ahora? -, que es lo unico
+ * que quien pulso el boton necesita saber en el momento.
+ *
+ * Tres finales posibles, y los tres se dicen con palabras en el propio boton:
+ * aceptada, aplazada porque el quiosco esta ocupado, o sin respuesta.
+ */
+async function lanzarActualizacionNodo(nodoEl, boton) {
+    const idMosi = nodoEl.dataset.id;
+    const idAct = boton.dataset.upd;
+    const original = boton.innerHTML;
+    const pintar = (clase, texto, titulo) => {
+        boton.className = 'nodo-upd' + (clase ? ' ' + clase : '');
+        boton.innerHTML = escapeHtml(texto);
+        if (titulo) boton.title = titulo;
+    };
+
+    boton.disabled = true;
+    pintar('', 'Lanzando…');
+
+    let serie = null, nonce = null;
+    try {
+        const r = await fetch('api/mosi_actualizacion_lanzar.php', {
+            method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ id_mosi: Number(idMosi), id_actualizacion: Number(idAct) }),
+        });
+        const j = await r.json();
+        if (!j.ok) throw new Error(j.error || 'No se pudo lanzar.');
+        serie = j.data.serie;
+        nonce = j.data.nonce;
+    } catch (err) {
+        pintar('malo', 'No se pudo', err.message || 'No se pudo lanzar.');
+        boton.disabled = false;
+        // Se devuelve el boton a su sitio para que se pueda reintentar: el fallo
+        // puede ser de red del panel, no de la cabina.
+        setTimeout(() => { if (boton.isConnected) { boton.className = 'nodo-upd'; boton.innerHTML = original; } }, 6000);
+        return;
+    }
+
+    // La asignacion ya quedo escrita en el servidor aunque la cabina no conteste,
+    // asi que a partir de aqui el boton no vuelve: la actualizacion esta en
+    // camino pase lo que pase.
+    pintar('en-camino', 'Esperando…', 'Lanzada. La MOSI consulta cada 30 segundos.');
+    if (!nonce || !serie) return;
+
+    const limite = Date.now() + 180000;
+    const timer = setInterval(async () => {
+        if (!boton.isConnected) { clearInterval(timer); return; }
+        if (Date.now() > limite) {
+            clearInterval(timer);
+            pintar('en-camino', 'En camino', 'Quedó lanzada. La cabina se la llevará cuando vuelva a consultar.');
+            return;
+        }
+        try {
+            const r = await fetch(`api/mosi_tarea_estado.php?numero_serie=${encodeURIComponent(serie)}`
+                + `&tipo=actualizar_app&nonce=${encodeURIComponent(nonce)}`);
+            const j = await r.json();
+            if (!j.ok) return;
+            const d = j.data || {};
+            if (d.estado === 'pendiente' || d.estado === 'tomada') return;
+            clearInterval(timer);
+            if (d.estado === 'lista' && d.datos && d.datos.aplazada) {
+                pintar('en-camino', 'Aplazada', 'La cabina está ocupada (' + (d.datos.motivo || 'en uso') + '). Se aplicará al quedar libre.');
+            } else if (d.estado === 'lista') {
+                pintar('bien', 'Aceptada', 'La cabina la está descargando.');
+            } else if (d.estado === 'error') {
+                pintar('malo', 'La cabina no pudo', d.error || 'La cabina no pudo.');
+            } else {
+                pintar('en-camino', 'En camino', 'La cabina no respondió todavía. Quedó lanzada.');
+            }
+        } catch (err) {
+            // Una vuelta fallida no cambia nada: se reintenta en la siguiente.
+        }
+    }, 2500);
+}
+
 function cablearNodo(nodoEl) {
     const panelLista = nodoEl.querySelector('.nodo-lista');
     const panelInfo = nodoEl.querySelector('.nodo-info');
@@ -1166,6 +1316,12 @@ function cablearNodo(nodoEl) {
         btn.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') e.stopPropagation(); };
     });
 
+    const botonUpd = nodoEl.querySelector('.nodo-upd[data-upd]');
+    if (botonUpd) {
+        botonUpd.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') e.stopPropagation(); };
+        botonUpd.onclick = e => { e.stopPropagation(); lanzarActualizacionNodo(nodoEl, botonUpd); };
+    }
+
     // Escape cierra el panel abierto sin salir del nodo.
     nodoEl.addEventListener('keydown', e => {
         if (e.key === 'Escape' && (nodoEl.classList.contains('info-abierta') || nodoEl.classList.contains('lista-abierta'))) {
@@ -1183,7 +1339,7 @@ async function cargar() {
     if (filtroSemaforo !== 'todas') params.set('semaforo', filtroSemaforo);
     try {
         const j = await obtenerJSON(`api/mosi.php?${params}`);
-        catalogos=j.catalogos; total=Number(j.meta.total)||0; servidorApp=j.servidor_app||null;
+        catalogos=j.catalogos; total=Number(j.meta.total)||0; servidorApp=j.servidor_app||null; appDisponible=j.app_disponible||null;
         llenarCatalogos();
         $('contador').textContent=`${total} módulo${total===1?'':'s'} MOSI`;
         $('s-total').textContent=j.stats.total||0; $('s-online').textContent=j.stats.online||0; $('s-offline').textContent=j.stats.offline||0; $('s-nunca').textContent=j.stats.nunca||0; $('s-rechazadas').textContent=j.stats.rechazadas||0; $('s-mant').textContent=j.stats.mantenimiento||0; $('s-pendientes').textContent=j.stats.pendientes_sync||0; $('s-errores').textContent=j.stats.errores||0; $('s-actualizaciones').textContent=j.stats.actualizaciones||0;

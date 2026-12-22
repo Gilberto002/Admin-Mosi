@@ -32,6 +32,18 @@ try {
         $stmt=$pdo->prepare('UPDATE vendingm.telemedicina_mosi SET version_code=COALESCE(:code,version_code),version_software=COALESCE(:name,version_software),actualizacion_disponible=0,version_disponible=NULL,fecha_actualizacion=SYSDATETIME() WHERE id_mosi=:id');
         $stmt->execute(['code'=>$versionCode,'name'=>$versionName,'id'=>(int)$mosi['id_mosi']]);
     }
+    // Cierra el destino si esta actualizacion se le habia lanzado a esta cabina.
+    // Se hace aqui y no al entregarla porque hasta que no se instala -- o falla --
+    // el encargo sigue vivo: una cabina que se apaga a mitad de la descarga tiene
+    // que volver a encontrarselo al arrancar.
+    $idAct=filter_var($body['id_actualizacion']??null,FILTER_VALIDATE_INT);
+    if($idAct && in_array($tipo,[AppActualizaciones::EVENTO_INSTALACION,AppActualizaciones::EVENTO_ERROR],true)){
+        AppActualizaciones::cerrarDestino(
+            $pdo,(int)$idAct,(int)$mosi['id_mosi'],
+            $tipo===AppActualizaciones::EVENTO_INSTALACION?'instalada':'error',
+            substr(trim((string)($body['mensaje']??$body['codigo_error']??'')),0,500)?:null
+        );
+    }
     $pdo->commit(); responderEvento(['ok'=>true,'data'=>['id_evento'=>$idEvento,'server_time'=>date(DATE_ATOM)]]);
 } catch(RuntimeException $e){if(isset($pdo)&&$pdo->inTransaction())$pdo->rollBack();responderEvento(['ok'=>false,'error'=>$e->getMessage()],401);}
 catch(Throwable $e){if(isset($pdo)&&$pdo->inTransaction())$pdo->rollBack();responderEvento(['ok'=>false,'error'=>Security::publicError($e,'mosi_actualizacion_evento')],500);}

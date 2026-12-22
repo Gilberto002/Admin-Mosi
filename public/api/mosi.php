@@ -35,9 +35,14 @@ try {
     // mirar la version: el listado sigue funcionando, que es lo que importa.
     $publicadas = [];
     try {
+        // Solo las ABIERTAS. Una dirigida no cuenta para el semaforo: no se le
+        // ofrece a nadie que no este en sus destinos, asi que marcar en ambar a
+        // todo el parque por una version que la mayoria nunca va a recibir seria
+        // mentir. Para el boton de actualizar se consulta aparte, mas abajo.
         $publicadas = $pdo->query(
             "SELECT version_code, version_name FROM vendingm.app_actualizaciones
              WHERE canal_app = 'mosi' AND activa = 1
+               AND COALESCE(dirigida, 0) = 0
                AND (fecha_publicacion IS NULL OR fecha_publicacion <= SYSDATETIME())
              ORDER BY version_code DESC"
         )->fetchAll(PDO::FETCH_ASSOC);
@@ -45,6 +50,22 @@ try {
         $publicadas = [];
     }
     $versionServidor = $publicadas ? (int) $publicadas[0]['version_code'] : null;
+
+    // La mas alta que se PUEDE lanzar a mano, dirigidas incluidas. Es la que
+    // decide si en la tarjeta aparece el boton de actualizar, y por eso es una
+    // consulta distinta de la de arriba.
+    $disponible = null;
+    try {
+        $disponible = $pdo->query(
+            "SELECT TOP 1 id_actualizacion, version_code, version_name, COALESCE(dirigida, 0) AS dirigida
+               FROM vendingm.app_actualizaciones
+              WHERE canal_app = 'mosi' AND activa = 1
+                AND (fecha_publicacion IS NULL OR fecha_publicacion <= SYSDATETIME())
+              ORDER BY version_code DESC, fecha DESC"
+        )->fetch(PDO::FETCH_ASSOC) ?: null;
+    } catch (Throwable $e) {
+        $disponible = null;
+    }
 
     $params = [];
     $condiciones = ["t.estatus <> 'baja'"];
@@ -173,6 +194,13 @@ try {
                      WHERE ev.id_mosi = t.id_mosi
                        AND ev.codigo = 'TELEMEDICINA_INICIO'
                        AND ev.fecha_evento >= CAST(SYSDATETIME() AS DATE)) AS teleconsultas_hoy,
+                   -- Version que ya se le lanzo a esta cabina y sigue sin instalar.
+                   -- Con esto el boton de la tarjeta puede avisar de que ya esta en camino,
+                   -- en vez de invitar a pulsarlo otra vez mientras la anterior viaja.
+                   (SELECT TOP 1 a.version_code FROM vendingm.app_actualizaciones_destinos d
+                      JOIN vendingm.app_actualizaciones a ON a.id_actualizacion = d.id_actualizacion
+                     WHERE d.id_mosi = t.id_mosi AND d.estado = 'pendiente'
+                     ORDER BY a.version_code DESC) AS version_lanzada,
                    (SELECT COUNT(*) FROM vendingm.telemedicina_mosi_eventos ev
                      WHERE ev.id_mosi = t.id_mosi
                        AND ev.codigo = 'RED_INTERMITENCIA'
@@ -337,10 +365,21 @@ try {
         $servidorMosi = null;
     }
 
+    // Lo que el boton de actualizar necesita saber, para todo el listado de una
+    // vez: cual es la version mas alta que se puede lanzar. Si la tabla no
+    // existe queda null y el boton simplemente no aparece.
+    $appDisponible = $disponible ? [
+        'id_actualizacion' => (int) $disponible['id_actualizacion'],
+        'version_code' => (int) $disponible['version_code'],
+        'version_name' => (string) $disponible['version_name'],
+        'dirigida' => (bool) $disponible['dirigida'],
+    ] : null;
+
     echo json_encode([
         'ok' => true,
         'data' => $idMosi ? $data[0] : $data,
         'servidor_app' => $servidorMosi,
+        'app_disponible' => $appDisponible,
         'meta' => ['total' => $total, 'page' => $page, 'page_size' => $pageSize],
         'catalogos' => ['grupos' => $grupos, 'maquinas' => $maquinas],
         'stats' => $stats,
