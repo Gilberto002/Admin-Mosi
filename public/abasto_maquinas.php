@@ -231,19 +231,39 @@ Auth::requireAdmin();
         /* Donde ya esta el medicamento que se senala en el listado. El latido
            es la unica senal que se ve sin mirar: la rejilla ya usa el color
            para el abasto y el recuadro ambar para lo que cambiaria. */
-        .pl-carril.sugerido { animation: pl-latido 1.15s ease-in-out infinite; z-index: 1; }
+        /* El latido alterna DOS colores: el azul de "aqui esta" y el color
+           de abasto del propio carril. Asi no hay que buscar el circulo
+           debajo del anillo para saber como anda ese carril. El cambio es
+           seco (49.99% -> 50%), no un degradado: lo que se reconoce rapido
+           es la alternancia, y un morph suave se lee como un solo color
+           sucio. --pl-eco es ese segundo color. */
+        .pl-carril.sugerido { --pl-eco: #6CB4EE;
+                animation: pl-latido 1.6s linear infinite; z-index: 1; }
+        .pl-carril.optimo.sugerido { --pl-eco: var(--petroleo); }
+        .pl-carril.bueno.sugerido  { --pl-eco: #6CB4EE; }
+        .pl-carril.bajo.sugerido   { --pl-eco: var(--ambar); }
+        .pl-carril.alerta.sugerido { --pl-eco: var(--critico); }
         @keyframes pl-latido {
-            0%   { box-shadow: 0 0 0 0 var(--sel-azul-borde), 0 0 0 0 rgba(126, 174, 220, .55); }
-            70%  { box-shadow: 0 0 0 3px var(--sel-azul-borde), 0 0 0 11px rgba(126, 174, 220, 0); }
-            100% { box-shadow: 0 0 0 0 var(--sel-azul-borde), 0 0 0 0 rgba(126, 174, 220, 0); }
+            0%     { box-shadow: 0 0 0 3px var(--sel-azul-borde), 0 0 0 0 var(--sel-azul-borde); }
+            40%    { box-shadow: 0 0 0 3px var(--sel-azul-borde), 0 0 0 12px transparent; }
+            49.99% { box-shadow: 0 0 0 3px var(--sel-azul-borde), 0 0 0 0 transparent; }
+            50%    { box-shadow: 0 0 0 3px var(--pl-eco), 0 0 0 0 var(--pl-eco); }
+            90%    { box-shadow: 0 0 0 3px var(--pl-eco), 0 0 0 12px transparent; }
+            99.99% { box-shadow: 0 0 0 3px var(--pl-eco), 0 0 0 0 transparent; }
+            100%   { box-shadow: 0 0 0 3px var(--sel-azul-borde), 0 0 0 0 var(--sel-azul-borde); }
         }
-        /* Un carril que ademas cambiaria conserva el ambar: el latido se le
-           suma, no lo tapa. */
-        .pl-carril.cambiado.sugerido { animation: pl-latido-cambiado 1.15s ease-in-out infinite; }
+        /* Un carril que ademas cambiaria conserva su recuadro ambar: eso dice
+           otra cosa (va a cambiar de medicamento) y no se puede perder. Ahi
+           el anillo fijo es el ambar y lo que alterna son las ondas. */
+        .pl-carril.cambiado.sugerido { animation: pl-latido-cambiado 1.6s linear infinite; }
         @keyframes pl-latido-cambiado {
-            0%   { box-shadow: 0 0 0 3px var(--ambar), 0 0 0 3px rgba(126, 174, 220, .55); }
-            70%  { box-shadow: 0 0 0 3px var(--ambar), 0 0 0 12px rgba(126, 174, 220, 0); }
-            100% { box-shadow: 0 0 0 3px var(--ambar), 0 0 0 3px rgba(126, 174, 220, 0); }
+            0%     { box-shadow: 0 0 0 3px var(--ambar), 0 0 0 0 var(--sel-azul-borde); }
+            40%    { box-shadow: 0 0 0 3px var(--ambar), 0 0 0 12px transparent; }
+            49.99% { box-shadow: 0 0 0 3px var(--ambar), 0 0 0 0 transparent; }
+            50%    { box-shadow: 0 0 0 3px var(--ambar), 0 0 0 0 var(--pl-eco); }
+            90%    { box-shadow: 0 0 0 3px var(--ambar), 0 0 0 12px transparent; }
+            99.99% { box-shadow: 0 0 0 3px var(--ambar), 0 0 0 0 transparent; }
+            100%   { box-shadow: 0 0 0 3px var(--ambar), 0 0 0 0 var(--sel-azul-borde); }
         }
         @media (prefers-reduced-motion: reduce) {
             .pl-carril.sugerido, .pl-carril.cambiado.sugerido { animation: none;
