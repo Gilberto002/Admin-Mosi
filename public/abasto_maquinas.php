@@ -238,6 +238,15 @@ Auth::requireAdmin();
         .ab-faltantes ul { margin: 6px 0 8px; padding-left: 18px; }
         .ab-faltantes li { margin-bottom: 2px; }
         .ab-faltantes-nota { color: var(--texto-tenue); font-size: 12px; }
+        .ab-faltantes-titulo { font-weight: 700; margin-top: 10px; }
+        .ab-faltantes details { margin: 8px 0; }
+        .ab-faltantes summary { cursor: pointer; color: var(--texto-tenue); font-size: 12px; }
+        .ab-faltantes table { width: 100%; border-collapse: collapse; margin-top: 8px; font-size: 12px; }
+        .ab-faltantes th { text-align: left; padding: 5px 8px; color: var(--texto-tenue);
+            border-bottom: 1px solid var(--linea-suave); font-weight: 700; }
+        .ab-faltantes td { padding: 5px 8px; border-bottom: 1px solid var(--linea-suave); }
+        .ab-faltantes tr:last-child td { border-bottom: none; }
+        .ab-faltantes .mono { color: var(--texto-tenue); }
         .ab-excel-tabla tr.sigue td { border-top: none; }
         .ab-excel-tabla .ab-sigue { color: var(--texto-tenue); padding-left: 4px; }
         .ab-excel-tabla .ab-motivo { color: var(--texto-tenue); font-size: 11px; display: block; margin-top: 2px; }
@@ -1430,14 +1439,51 @@ Auth::requireAdmin();
     // maquina a mano para saber cuales fueron.
     function pintarSinExistencia(lista) {
         const caja = document.getElementById('ab-faltantes');
+
+        // Lo primero es el resumen POR MEDICAMENTO, no por lote: esta lista
+        // se lleva a almacén, y allí lo que se surte es el producto. Dos
+        // lotes del mismo medicamento en dos carriles son una sola línea de
+        // pedido, no dos.
+        const porMed = new Map();
+        for (const x of lista) {
+            const k = x.codigo || x.nombre || x.lote;
+            if (!porMed.has(k)) {
+                porMed.set(k, { nombre: x.nombre, codigo: x.codigo, piezas: 0, carriles: new Set() });
+            }
+            const g = porMed.get(k);
+            g.piezas += x.piezas;
+            g.carriles.add(x.carril);
+        }
+        const pedido = [...porMed.values()]
+            .sort((a, b) => b.piezas - a.piezas)
+            .map(g => `<li><b>${escapeHtml(g.nombre || '(sin nombre en el catálogo)')}</b>
+                ${g.codigo ? `<span class="mono">${escapeHtml(g.codigo)}</span>` : ''}
+                — <b>${g.piezas}</b> pieza(s) en ${g.carriles.size} carril(es)</li>`)
+            .join('');
+
+        const detalle = lista.map(x => `<tr>
+                <td class="mono">${escapeHtml(x.carril)}</td>
+                <td>${escapeHtml(x.nombre || '—')}</td>
+                <td class="mono">${escapeHtml(x.codigo || '—')}</td>
+                <td class="mono">${escapeHtml(x.lote)}</td>
+                <td class="mono">${x.piezas}</td>
+            </tr>`).join('');
+
+        const total = lista.reduce((a, x) => a + x.piezas, 0);
         caja.innerHTML = `<b>${lista.length} lote(s) no se surtieron</b>: la sucursal no tiene existencia
-            de ese producto para traspasar. El resto sí entró.
-            <ul>${lista.map(x => `<li>${escapeHtml(x)}</li>`).join('')}</ul>
+            de esos productos para traspasar. El resto sí entró.
+            <div class="ab-faltantes-titulo">Falta surtir a la sucursal — ${porMed.size} medicamento(s), ${total} pieza(s):</div>
+            <ul>${pedido}</ul>
+            <details><summary>Ver los ${lista.length} lote(s), carril por carril</summary>
+                <table>
+                    <thead><tr><th>Carril</th><th>Medicamento</th><th>Código</th><th>Lote</th><th>Piezas</th></tr></thead>
+                    <tbody>${detalle}</tbody>
+                </table>
+            </details>
             <span class="ab-faltantes-nota">Surte la sucursal y vuelve a subir el mismo Excel:
             lo que ya entró se detecta como lote repetido y no se duplica.</span>`;
         caja.hidden = false;
     }
-
     function pintarFolios(folios) {
         const porFolio = new Map();
         for (const f of folios) {
@@ -1708,7 +1754,11 @@ Auth::requireAdmin();
                         // texto; se traduce aquí para que los mensajes de
                         // error del bucle digan M-12 / E-12 como siempre.
                         cabina: l.cabina === 2 ? 'esclava' : 'maestra',
-                        codigo_barras: l.codigo_carril,
+                        codigo_barras: l.codigo_carril || l.codigo_barras,
+                        // Sin esto la lista de lotes no surtidos no tenia de
+                        // donde sacar el medicamento, y caia al numero de
+                        // lote: ilegible para quien va a surtir la sucursal.
+                        nombre: l.producto_carril || l.nombre || '',
                         stock: l.stock_hoy,
                     },
                     lineas: [],
@@ -1813,7 +1863,13 @@ Auth::requireAdmin();
                     // de datos van a repetirse en todos los renglones, y
                     // seguir solo alargaría la lista de errores.
                     if (!json.ok && json.motivo === 'sin_existencia') {
-                        sinExistencia.push(`${etiquetaCarril(carril)} · ${carril.nombre || l.lote}: ${l.cant} pieza(s)`);
+                        sinExistencia.push({
+                            carril: etiquetaCarril(carril),
+                            nombre: carril.nombre || '',
+                            codigo: carril.codigo_barras || '',
+                            lote: l.lote,
+                            piezas: l.cant,
+                        });
                         continue;
                     }
                     if (!json.ok) {
