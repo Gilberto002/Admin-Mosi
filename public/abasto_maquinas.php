@@ -228,6 +228,31 @@ Auth::requireAdmin();
         .pl-carril.sobre.veta { outline-color: var(--critico); }
         .pl-carril.cambiado { box-shadow: 0 0 0 3px var(--ambar); }
         .pl-carril[draggable="true"] { cursor: grab; }
+        /* Donde ya esta el medicamento que se senala en el listado. El latido
+           es la unica senal que se ve sin mirar: la rejilla ya usa el color
+           para el abasto y el recuadro ambar para lo que cambiaria. */
+        .pl-carril.sugerido { animation: pl-latido 1.15s ease-in-out infinite; z-index: 1; }
+        @keyframes pl-latido {
+            0%   { box-shadow: 0 0 0 0 var(--sel-azul-borde), 0 0 0 0 rgba(126, 174, 220, .55); }
+            70%  { box-shadow: 0 0 0 3px var(--sel-azul-borde), 0 0 0 11px rgba(126, 174, 220, 0); }
+            100% { box-shadow: 0 0 0 0 var(--sel-azul-borde), 0 0 0 0 rgba(126, 174, 220, 0); }
+        }
+        /* Un carril que ademas cambiaria conserva el ambar: el latido se le
+           suma, no lo tapa. */
+        .pl-carril.cambiado.sugerido { animation: pl-latido-cambiado 1.15s ease-in-out infinite; }
+        @keyframes pl-latido-cambiado {
+            0%   { box-shadow: 0 0 0 3px var(--ambar), 0 0 0 3px rgba(126, 174, 220, .55); }
+            70%  { box-shadow: 0 0 0 3px var(--ambar), 0 0 0 12px rgba(126, 174, 220, 0); }
+            100% { box-shadow: 0 0 0 3px var(--ambar), 0 0 0 3px rgba(126, 174, 220, 0); }
+        }
+        @media (prefers-reduced-motion: reduce) {
+            .pl-carril.sugerido, .pl-carril.cambiado.sugerido { animation: none;
+                box-shadow: 0 0 0 3px var(--sel-azul-borde); }
+        }
+        /* En el listado, el que ya tiene carril. */
+        .pl-med.sugiere { border-left: 3px solid var(--sel-azul-borde); }
+        .pl-med .ya { font-size: 11px; color: var(--sel-azul-texto); margin-top: 2px; }
+        .pl-med.sugiere:hover { border-color: var(--sel-azul); background: var(--sel-azul); }
 
         .pl-previa { margin-top: 12px; border: 1px solid var(--linea-suave); border-radius: 10px;
                      padding: 10px 12px; font-size: 12.5px; }
@@ -556,6 +581,9 @@ Auth::requireAdmin();
     let plPrevia = null;
     let plCabina = 'maestra';
     let plFiltro = '';
+    // El codigo que se esta senalando en el listado: sus carriles laten en
+    // azul mientras dure. Latir siempre seria un mar de circulos azules.
+    let plSugerido = null;
     let plTemporizador = null;
     let cabinaActual = 'maestra';  // pestaña activa de la vista Gráfica: 'maestra' | 'esclava'
     // Vista de la tabla de medicamentos: 'bajo' (al umbral o por debajo) o 'todos'.
@@ -898,11 +926,11 @@ Auth::requireAdmin();
             </div>`;
 
         pintarRejillaPlanograma(m);
-        cargarCatalogoSucursal(m.id_maquina);
+        cargarCatalogoSucursal(m);
 
         document.getElementById('pl-buscar').addEventListener('input', e => {
             plFiltro = e.target.value;
-            pintarListaSucursal();
+            pintarListaSucursal(m);
         });
         document.getElementById('pl-deshacer').addEventListener('click', () => {
             plMovimientos.pop();
@@ -923,10 +951,10 @@ Auth::requireAdmin();
         }
     }
 
-    async function cargarCatalogoSucursal(idMaquina) {
+    async function cargarCatalogoSucursal(m) {
         const lista = document.getElementById('pl-lista');
         try {
-            const res = await fetch(`api/sucursal_catalogo.php?id_maquina=${idMaquina}`, { headers: csrfHeader() });
+            const res = await fetch(`api/sucursal_catalogo.php?id_maquina=${m.id_maquina}`, { headers: csrfHeader() });
             const json = await res.json();
             if (!json.ok) { throw new Error(json.error || 'No se pudo leer el catálogo.'); }
             plCatalogo = json.data.medicamentos || [];
@@ -935,13 +963,39 @@ Auth::requireAdmin();
                     así que no hay de dónde tomar medicamentos ni a dónde devolverlos.</div>`;
                 return;
             }
-            pintarListaSucursal();
+            pintarListaSucursal(m);
         } catch (e) {
             lista.innerHTML = `<div class="pl-vacia">${escapeHtml(e.message)}</div>`;
         }
     }
 
-    function pintarListaSucursal() {
+    // Donde esta cada medicamento en la maquina, contando ya los arrastres
+    // pendientes: si acabo de poner ASA en M-5, ASA esta en M-5 aunque la
+    // base de datos todavia no lo sepa, y el que salio de ahi ya no esta.
+    function carrilesPorCodigo(m) {
+        const cambia = new Map();
+        for (const c of (plPrevia && plPrevia.carriles || [])) { cambia.set(c.llave, c.entra.codigo); }
+        const mapa = new Map();
+        for (const c of m.carriles) {
+            const cod = cambia.has(llaveServidor(c)) ? cambia.get(llaveServidor(c)) : c.codigo_barras;
+            if (!cod) { continue; }
+            if (!mapa.has(cod)) { mapa.set(cod, []); }
+            mapa.get(cod).push(c);
+        }
+        return mapa;
+    }
+
+    // Pinta de azul los carriles donde ya esta el medicamento senalado. Se
+    // tocan las clases a mano en vez de repintar la rejilla: repintarla con
+    // el raton encima cancelaria el propio arrastre.
+    function marcarSugeridos(m) {
+        const donde = plSugerido ? (carrilesPorCodigo(m).get(plSugerido) || []) : [];
+        const llaves = new Set(donde.map(c => llaveServidor(c)));
+        document.querySelectorAll('#pl-rejilla .pl-carril').forEach(el =>
+            el.classList.toggle('sugerido', llaves.has(el.dataset.llave)));
+    }
+
+    function pintarListaSucursal(m) {
         const lista = document.getElementById('pl-lista');
         if (!lista) { return; }
 
@@ -950,34 +1004,61 @@ Auth::requireAdmin();
         // duda de si el cambio se registro.
         const devueltos = new Set((plPrevia && plPrevia.devueltos || []).map(d => d.codigo));
 
+        // Lo que ya se coloco en un carril sale del listado: dejarlo invita a
+        // arrastrarlo otra vez, y el segundo arrastre no anade nada.
+        //
+        // Solo lo que vino DE LA SUCURSAL (desde_carril null). Un intercambio
+        // entre carriles tambien "coloca" un medicamento, pero ese ya estaba
+        // dentro de la maquina: esconderlo del listado no vendria de ningun
+        // arrastre del usuario y le quitaria la opcion de llevarlo a otro
+        // carril.
+        const colocados = new Set((plPrevia && plPrevia.carriles || [])
+            .filter(c => !c.desde_carril).map(c => c.entra.codigo));
+        const donde = carrilesPorCodigo(m);
+
         const q = plFiltro.trim().toLowerCase();
-        const vis = plCatalogo.filter(x => !q
+        const quedan = plCatalogo.filter(x => !colocados.has(x.codigo_barras));
+        const vis = quedan.filter(x => !q
             || (x.nombre || '').toLowerCase().includes(q)
             || (x.codigo_barras || '').includes(q)
             || (x.clave || '').toLowerCase().includes(q));
 
         if (!vis.length) {
-            lista.innerHTML = `<div class="pl-vacia">${plCatalogo.length
-                ? 'Ningún medicamento coincide con la búsqueda.'
-                : 'La sucursal no tiene existencia de ningún medicamento.'}</div>`;
+            lista.innerHTML = `<div class="pl-vacia">${!plCatalogo.length
+                ? 'La sucursal no tiene existencia de ningún medicamento.'
+                : (!quedan.length
+                    ? 'Todo lo de la sucursal ya está colocado en un carril.'
+                    : 'Ningún medicamento coincide con la búsqueda.')}</div>`;
             return;
         }
 
-        lista.innerHTML = vis.map(x => `
-            <div class="pl-med${devueltos.has(x.codigo_barras) ? ' devuelto' : ''}"
+        lista.innerHTML = vis.map(x => {
+            // Si el medicamento YA esta en la maquina, el sitio natural para
+            // reponerlo es ese mismo carril: se dice cual, y al senalarlo el
+            // carril late en azul.
+            const ya = donde.get(x.codigo_barras) || [];
+            return `
+            <div class="pl-med${devueltos.has(x.codigo_barras) ? ' devuelto' : ''}${ya.length ? ' sugiere' : ''}"
                  draggable="true" data-codigo="${escapeHtml(x.codigo_barras)}">
                 <b>${escapeHtml(x.nombre || '(sin nombre)')}</b>
                 <div class="det">${escapeHtml(x.codigo_barras)}${x.clave ? ' · ' + escapeHtml(x.clave) : ''}</div>
                 <div class="pz"><b>${x.movibles}</b> pieza(s) por mover · cad. ${escapeHtml(x.caducidad || '—')}</div>
-            </div>`).join('');
+                ${ya.length ? `<div class="ya">Ya en ${ya.map(c => escapeHtml(etiquetaCarril(c))).join(' · ')}</div>` : ''}
+            </div>`;
+        }).join('');
+
+        const senalar = (cod) => { plSugerido = cod; marcarSugeridos(m); };
 
         lista.querySelectorAll('.pl-med').forEach(el => {
+            el.addEventListener('mouseenter', () => senalar(el.dataset.codigo));
+            el.addEventListener('mouseleave', () => senalar(null));
             el.addEventListener('dragstart', ev => {
                 el.classList.add('arrastrando');
+                senalar(el.dataset.codigo);
                 ev.dataTransfer.effectAllowed = 'copy';
                 ev.dataTransfer.setData('text/plain', JSON.stringify({ tipo: 'sucursal', codigo: el.dataset.codigo }));
             });
-            el.addEventListener('dragend', () => el.classList.remove('arrastrando'));
+            el.addEventListener('dragend', () => { el.classList.remove('arrastrando'); senalar(null); });
         });
     }
 
@@ -1027,6 +1108,7 @@ Auth::requireAdmin();
             html += '</div>';
         }
         rejilla.innerHTML = html;
+        marcarSugeridos(m);
 
         if (document.getElementById('pl-tabs')) {
             document.querySelectorAll('#pl-tabs button').forEach(b =>
@@ -1082,7 +1164,7 @@ Auth::requireAdmin();
             caja.hidden = true;
             if (btn) { btn.disabled = true; }
             pintarRejillaPlanograma(m);
-            pintarListaSucursal();
+            pintarListaSucursal(m);
             return;
         }
 
@@ -1104,7 +1186,7 @@ Auth::requireAdmin();
 
         pintarPreviaPlanograma();
         pintarRejillaPlanograma(m);
-        pintarListaSucursal();
+        pintarListaSucursal(m);
     }
 
     function pintarPreviaPlanograma() {
