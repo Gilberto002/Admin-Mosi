@@ -231,14 +231,30 @@ Auth::requireAdmin();
         /* Donde ya esta el medicamento que se senala en el listado. El latido
            es la unica senal que se ve sin mirar: la rejilla ya usa el color
            para el abasto y el recuadro ambar para lo que cambiaria. */
-        /* El latido alterna DOS colores: el azul de "aqui esta" y el color
-           de abasto del propio carril. Asi no hay que buscar el circulo
-           debajo del anillo para saber como anda ese carril. El cambio es
-           seco (49.99% -> 50%), no un degradado: lo que se reconoce rapido
-           es la alternancia, y un morph suave se lee como un solo color
-           sucio. --pl-eco es ese segundo color. */
-        .pl-carril.sugerido { --pl-eco: #6CB4EE;
-                animation: pl-latido 1.6s linear infinite; z-index: 1; }
+        /* El carril sugerido se senala por DOS vias a la vez:
+             - el RELLENO va y viene entre su color de abasto y un azul
+               (--pl-eco <-> --pl-azul-lleno). Es lo que de verdad se ve
+               entre 54 circulos pegados, y de paso no esconde como anda ese
+               carril: el color propio sigue apareciendo en cada ciclo.
+             - las ONDAS de fuera, que alternan los mismos dos colores.
+           --pl-eco es el color de abasto del carril. */
+        .pl-carril.sugerido { --pl-eco: #6CB4EE; --pl-azul-lleno: #2F6FD0;
+                animation: pl-latido 1.6s linear infinite,
+                           pl-relleno 1.6s ease-in-out infinite;
+                z-index: 1;
+                /* El numero tiene que leerse sobre los cinco colores por los
+                   que pasa el relleno. Blanco con reborde oscuro se lee en
+                   todos; animar el texto con el fondo lo dejaria gris justo
+                   a mitad de la transicion, que es donde peor se ve. */
+                color: #fff; text-shadow: 0 0 3px rgba(0, 0, 0, .7), 0 1px 1px rgba(0, 0, 0, .55); }
+        /* El anillo de fuera se discierne poco entre 54 circulos pegados: lo
+           que se ve de verdad es el RELLENO cambiando. Aqui la transicion si
+           es suave -- dentro del circulo hay sitio para que el ojo la siga,
+           y un parpadeo seco en 54 posiciones cansaria. */
+        @keyframes pl-relleno {
+            0%, 100% { background-color: var(--pl-eco); }
+            50%      { background-color: var(--pl-azul-lleno); }
+        }
         .pl-carril.optimo.sugerido { --pl-eco: var(--petroleo); }
         .pl-carril.bueno.sugerido  { --pl-eco: #6CB4EE; }
         .pl-carril.bajo.sugerido   { --pl-eco: var(--ambar); }
@@ -255,7 +271,8 @@ Auth::requireAdmin();
         /* Un carril que ademas cambiaria conserva su recuadro ambar: eso dice
            otra cosa (va a cambiar de medicamento) y no se puede perder. Ahi
            el anillo fijo es el ambar y lo que alterna son las ondas. */
-        .pl-carril.cambiado.sugerido { animation: pl-latido-cambiado 1.6s linear infinite; }
+        .pl-carril.cambiado.sugerido { animation: pl-latido-cambiado 1.6s linear infinite,
+                           pl-relleno 1.6s ease-in-out infinite; }
         @keyframes pl-latido-cambiado {
             0%     { box-shadow: 0 0 0 3px var(--ambar), 0 0 0 0 var(--sel-azul-borde); }
             40%    { box-shadow: 0 0 0 3px var(--ambar), 0 0 0 12px transparent; }
@@ -267,6 +284,7 @@ Auth::requireAdmin();
         }
         @media (prefers-reduced-motion: reduce) {
             .pl-carril.sugerido, .pl-carril.cambiado.sugerido { animation: none;
+                background-color: var(--pl-azul-lleno);
                 box-shadow: 0 0 0 3px var(--sel-azul-borde); }
         }
         /* En el listado, el que ya tiene carril. */
