@@ -52,7 +52,8 @@ final class AbastoCambioCarrilAplicador
     /**
      * @param list<array<string,mixed>> $cambios salida de AbastoCambioCarril::analizar()
      * @param array<string,array<string,mixed>> $hoy estado real, con id_carril
-     * @return array{aplicados:int, reubicados:int, piezas:int, detalle:list<string>}
+     * @return array{aplicados:int, reubicados:int, piezas:int, detalle:list<string>,
+     *               altas:list<array{codigo:string,nombre:string}>}
      */
     public static function aplicar(
         PDO $pdo,
@@ -67,13 +68,16 @@ final class AbastoCambioCarrilAplicador
             static fn(array $c): bool => $c['tipo'] !== 'bloqueado'
         ));
         if ($utiles === []) {
-            return ['aplicados' => 0, 'reubicados' => 0, 'piezas' => 0, 'detalle' => []];
+            return ['aplicados' => 0, 'reubicados' => 0, 'piezas' => 0, 'detalle' => [], 'altas' => []];
         }
 
         self::asegurarTablas($pdo);
 
         // --- 1. Producto nuevo de cada carril, por codigo de barras.
-        $productos = self::productosPorCodigo($pdo, $utiles);
+        $productos = CatalogoVending::porCodigo(
+            $pdo,
+            array_map(static fn(array $c): string => (string) $c['entra']['codigo'], $utiles)
+        );
 
         // --- 2. Lotes que viajan. Se capturan los id ANTES de mover nada:
         // en un intercambio mutuo, mover el primer carril y luego consultar
@@ -99,6 +103,7 @@ final class AbastoCambioCarrilAplicador
         $detalle = [];
         $piezas  = 0;
         $reubicados = 0;
+        $altas   = [];
 
         $transaccionPropia = !$pdo->inTransaction();
         if ($transaccionPropia) {
@@ -106,6 +111,34 @@ final class AbastoCambioCarrilAplicador
         }
 
         try {
+            // --- 2b. Alta de los medicamentos que el catalogo todavia no
+            // tiene. Va DENTRO de la transaccion a proposito: si algo falla
+            // mas abajo, el alta se revierte con lo demas y no queda un
+            // producto creado por un cambio que no llego a aplicarse.
+            foreach ($utiles as $c) {
+                $codigo = trim((string) $c['entra']['codigo']);
+                if ($codigo === '' || isset($productos[$codigo])) {
+                    continue;
+                }
+                $idNuevo = CatalogoVending::darDeAlta($pdo, [
+                    'codigo'    => $codigo,
+                    'nombre'    => (string) ($c['entra']['nombre'] ?? ''),
+                    'comercial' => (string) ($c['entra']['comercial'] ?? ''),
+                    'clave'     => (string) ($c['entra']['clave'] ?? ''),
+                    'sustancia' => (string) ($c['entra']['sustancia'] ?? ''),
+                ]);
+                $productos[$codigo] = $idNuevo;
+
+                $etiqueta = trim((string) ($c['entra']['comercial'] ?? ''));
+                if ($etiqueta === '') {
+                    $etiqueta = trim((string) ($c['entra']['nombre'] ?? ''));
+                }
+                $altas[$codigo] = [
+                    'codigo' => $codigo,
+                    'nombre' => $etiqueta !== '' ? $etiqueta : $codigo,
+                ];
+            }
+
             // --- 3. Los lotes cambian de carril. El producto del lote NO se
             // toca: sigue siendo el mismo medicamento, solo que en otro sitio.
             $mover = $pdo->prepare(
@@ -137,9 +170,12 @@ final class AbastoCambioCarrilAplicador
                 // producto equivocado justo cuando mas importa saberlo.
                 $idSale     = (int) $hoy[$c['llave']]['id_producto'];
                 if ($idEntra === null) {
+                    // Con el alta de 2b esto solo puede pasar si la fila no
+                    // trajo codigo de barras: sin el no hay con que dar de
+                    // alta ni a que apuntar el carril.
                     throw new \RuntimeException(
-                        'No hay un producto activo con el codigo ' . $c['entra']['codigo']
-                        . ' (carril ' . $c['numero_carril'] . '). Da de alta el medicamento antes de cambiar el carril.'
+                        'El carril ' . $c['numero_carril'] . ' cambia a un medicamento sin codigo '
+                        . 'de barras en el Excel. Sin ese dato no se puede saber de cual se trata.'
                     );
                 }
 
@@ -209,36 +245,7 @@ final class AbastoCambioCarrilAplicador
             'reubicados' => $reubicados,
             'piezas'     => $piezas,
             'detalle'    => $detalle,
+            'altas'      => array_values($altas),
         ];
-    }
-
-    /**
-     * @param list<array<string,mixed>> $cambios
-     * @return array<string,int> codigo_barras => id_producto
-     */
-    private static function productosPorCodigo(PDO $pdo, array $cambios): array
-    {
-        $codigos = [];
-        foreach ($cambios as $c) {
-            $codigos[$c['entra']['codigo']] = true;
-        }
-        $codigos = array_values(array_filter(array_keys($codigos), static fn(string $c): bool => $c !== ''));
-        if ($codigos === []) {
-            return [];
-        }
-
-        $marcas = implode(',', array_fill(0, count($codigos), '?'));
-        $stmt   = $pdo->prepare(
-            "SELECT codigo_barras, id_producto FROM vendingm.productos
-              WHERE activo = 1 AND codigo_barras IN ({$marcas})"
-        );
-        $stmt->execute($codigos);
-
-        $mapa = [];
-        foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $p) {
-            $mapa[trim((string) $p['codigo_barras'])] = (int) $p['id_producto'];
-        }
-
-        return $mapa;
     }
 }

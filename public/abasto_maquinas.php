@@ -227,6 +227,12 @@ Auth::requireAdmin();
         .ab-repetidos.grave { border-color: var(--ambar); background: var(--ambar-wash); }
         .ab-repetidos label { display: flex; align-items: flex-start; gap: 8px; cursor: pointer; margin-top: 8px; font-weight: 700; }
         .ab-repetidos input { margin-top: 2px; }
+        .ab-altas { border: 1px solid var(--sel-azul-borde); background: var(--sel-azul);
+            border-radius: 10px; padding: 10px 12px; margin-top: 10px; font-size: 12px;
+            color: var(--sel-azul-texto); line-height: 1.5; }
+        .ab-altas ul { margin: 6px 0 0; padding-left: 18px; }
+        .ab-altas li { margin-bottom: 2px; }
+        .ab-altas .mono { color: var(--texto-tenue); }
         .ab-excel-tabla .ab-motivo { color: var(--texto-tenue); font-size: 11px; display: block; margin-top: 2px; }
         .ab-excel-tabla .ab-carga { font-weight: 700; color: var(--petroleo); }
         .ab-excel-tabla .ab-sobra { font-weight: 700; color: var(--critico); }
@@ -1309,6 +1315,7 @@ Auth::requireAdmin();
     // la sucursal le dejan más piezas de las que caben en el carril.
     let excelApartar = false;
     let excelSinSucursal = [];   // máquinas sin sucursal vinculada: no se puede surtir
+    let excelAltas = [];         // medicamentos que el catálogo no tiene y se darán de alta
 
     // Cabina 1 es la maestra y 2 la esclava, como en el resto de la pantalla;
     // de la 3 en adelante se nombra por número, que es lo único que no miente
@@ -1321,6 +1328,7 @@ Auth::requireAdmin();
         excelToken = null;
         excelApartar = false;
         excelSinSucursal = [];
+        excelAltas = [];
         document.getElementById('ab-cambios').hidden = true;
         document.getElementById('ab-cambios').innerHTML = '';
         document.getElementById('ab-repetidos').hidden = true;
@@ -1338,6 +1346,7 @@ Auth::requireAdmin();
         if (d.token) { excelToken = d.token; }
         excelApartar = !!d.apartar_repetidos;
         excelSinSucursal = d.sin_sucursal || [];
+        excelAltas = d.altas_pendientes || [];
         pintarSinSucursal();
         pintarCambios();
         pintarRepetidos(d.resumen.repetidos || 0, d.resumen);
@@ -1534,6 +1543,20 @@ Auth::requireAdmin();
             </div>`;
         }).join('');
 
+        // Lo que no esta en el catalogo de la vending se da de alta solo al
+        // aplicar el cambio. Se enumera antes para que nadie se entere
+        // despues de que se creo un medicamento.
+        const altas = excelAltas.length
+            ? `<div class="ab-altas">
+                   <b>${excelAltas.length} medicamento(s)</b> no están en el catálogo y se darán de alta
+                   al confirmar, con el nombre y el código que trae el Excel:
+                   <ul>${excelAltas.map(a =>
+                       `<li><b>${escapeHtml(a.nombre)}</b> <span class="mono">${escapeHtml(a.codigo)}</span>
+                        · carril ${(a.cabina === 1 ? 'M-' : a.cabina === 2 ? 'E-' : `C${a.cabina}-`)}${a.carril}</li>`
+                   ).join('')}</ul>
+               </div>`
+            : '';
+
         const pie = aplicables.length
             ? `<div class="ab-cambios-pie">
                    <button type="button" class="ab-cambios-btn" id="ab-cambios-confirmar">
@@ -1543,7 +1566,7 @@ Auth::requireAdmin();
                </div>`
             : `<div class="ab-cambios-pie"><span class="ab-cambios-nota">Estos carriles no se van a cargar hasta que queden vacíos. El resto del Excel sí se puede cargar.</span></div>`;
 
-        caja.innerHTML = `<div class="ab-cambios-titulo">${excelCambios.length} carril(es) cambian de medicamento</div>${filas}${pie}`;
+        caja.innerHTML = `<div class="ab-cambios-titulo">${excelCambios.length} carril(es) cambian de medicamento</div>${filas}${altas}${pie}`;
         caja.hidden = false;
 
         const btn = document.getElementById('ab-cambios-confirmar');
@@ -1556,9 +1579,12 @@ Auth::requireAdmin();
         const mudanzas = aplicables.filter(c => c.tipo === 'reubicacion');
         const lista = mudanzas.map(c => `${c.sale.nombre}: ${c.sale.piezas} pieza(s) al carril ${c.destino.etiqueta}`).join('\n');
 
+        const nuevos = excelAltas.map(a => `${a.nombre} (${a.codigo})`).join('\n');
+
         const seguir = await mlConfirm(
             `Se van a reasignar ${aplicables.length} carril(es).` +
-            (mudanzas.length ? `\n\nLas piezas se mueven de carril, no se dan de baja:\n${lista}` : ''),
+            (mudanzas.length ? `\n\nLas piezas se mueven de carril, no se dan de baja:\n${lista}` : '') +
+            (excelAltas.length ? `\n\nSe darán de alta en el catálogo ${excelAltas.length} medicamento(s):\n${nuevos}` : ''),
             'Confirmar cambios de carril', 'Aplicar cambios'
         );
         if (!seguir) { return; }
@@ -1579,9 +1605,13 @@ Auth::requireAdmin();
 
             // El servidor ya rederivó el análisis sobre el estado nuevo.
             pintarExcel(json.data);
+            const dadosDeAlta = json.data.altas || [];
             msg.className = 'modal-mensaje ok';
             msg.textContent = `Listo: ${json.data.aplicados} carril(es) reasignado(s)` +
-                (json.data.piezas ? `, ${json.data.piezas} pieza(s) movida(s) sin dar de baja ninguna.` : '.');
+                (json.data.piezas ? `, ${json.data.piezas} pieza(s) movida(s) sin dar de baja ninguna.` : '.') +
+                (dadosDeAlta.length
+                    ? ` Se dio de alta en el catálogo: ${dadosDeAlta.map(a => `${a.nombre} (${a.codigo})`).join(', ')}.`
+                    : '');
             await cargarMaquinas();
             await cargarDetalle();
         } catch (e) {
@@ -1602,6 +1632,7 @@ Auth::requireAdmin();
         excelToken = null;
         excelApartar = false;
         excelSinSucursal = [];
+        excelAltas = [];
         actualizarBotonConfirmar();
 
         const datos = new FormData();

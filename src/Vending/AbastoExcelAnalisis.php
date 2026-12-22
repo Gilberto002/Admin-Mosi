@@ -49,6 +49,12 @@ final class AbastoExcelAnalisis
         // que va a cambiar de medicamento se descartaria siempre.
         $cambio  = AbastoCambioCarril::analizar($filas, $porCabina, $hoy);
 
+        // Un carril puede cambiar a un medicamento que todavia no esta en el
+        // catalogo de la vending. Antes eso tronaba al confirmar, a mitad de
+        // la transaccion. Ahora se sabe desde la vista previa cuales son, y
+        // el alta se hace sola al aplicar el cambio.
+        $cambio['cambios'] = self::marcarAltas($pdo, $cambio['cambios']);
+
         // Lo que el traspaso real va a exigir, comprobado ANTES de empezar.
         $sucursales = self::sucursalesVinculadas($pdo, $porCabina);
         $upc        = self::upcMapeados($pdo, array_column($filas, 'codigo_barras'));
@@ -64,6 +70,7 @@ final class AbastoExcelAnalisis
             'hoy'       => $hoy,
             'estado'    => $cambio['estado'],
             'cambios'   => $cambio['cambios'],
+            'altas'     => self::altasPendientes($cambio['cambios']),
             'lineas'     => $reparto['lineas'],
             'resumen'    => $reparto['resumen'],
             'sucursales' => $sucursales,
@@ -222,5 +229,69 @@ final class AbastoExcelAnalisis
         }
 
         return $hoy;
+    }
+
+    /**
+     * Marca cada cambio con si su medicamento ya esta en el catalogo de la
+     * vending. El que no lo este se dara de alta al aplicar el cambio, no
+     * antes: si la persona cancela, no queda un producto suelto creado por
+     * una vista previa que nadie confirmo.
+     *
+     * @param list<array<string,mixed>> $cambios
+     * @return list<array<string,mixed>>
+     */
+    private static function marcarAltas(PDO $pdo, array $cambios): array
+    {
+        $codigos = [];
+        foreach ($cambios as $c) {
+            if ($c['tipo'] !== 'bloqueado') {
+                $codigos[] = (string) ($c['entra']['codigo'] ?? '');
+            }
+        }
+        $enCatalogo = CatalogoVending::porCodigo($pdo, $codigos);
+
+        foreach ($cambios as $i => $c) {
+            $codigo = trim((string) ($c['entra']['codigo'] ?? ''));
+            // Un cambio bloqueado no se va a aplicar, asi que no da de alta
+            // nada: anunciarlo seria prometer un alta que no va a ocurrir.
+            $cambios[$i]['alta'] = $c['tipo'] !== 'bloqueado'
+                && $codigo !== ''
+                && !isset($enCatalogo[$codigo]);
+        }
+
+        return $cambios;
+    }
+
+    /**
+     * Los medicamentos que se van a dar de alta, uno por codigo, para
+     * avisarlo en la vista previa.
+     *
+     * @param list<array<string,mixed>> $cambios
+     * @return list<array{codigo:string,nombre:string,carril:int,cabina:int}>
+     */
+    private static function altasPendientes(array $cambios): array
+    {
+        $altas = [];
+        foreach ($cambios as $c) {
+            if (empty($c['alta'])) {
+                continue;
+            }
+            $codigo = trim((string) $c['entra']['codigo']);
+            if (isset($altas[$codigo])) {
+                continue;                    // el mismo medicamento en dos carriles
+            }
+            $nombre = trim((string) ($c['entra']['comercial'] ?? ''));
+            if ($nombre === '') {
+                $nombre = trim((string) ($c['entra']['nombre'] ?? ''));
+            }
+            $altas[$codigo] = [
+                'codigo' => $codigo,
+                'nombre' => $nombre !== '' ? $nombre : $codigo,
+                'carril' => (int) $c['numero_carril'],
+                'cabina' => (int) $c['cabina'],
+            ];
+        }
+
+        return array_values($altas);
     }
 }

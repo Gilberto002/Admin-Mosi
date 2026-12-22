@@ -117,6 +117,8 @@ try {
             'reubicados' => $hecho['reubicados'],
             'piezas'     => $hecho['piezas'],
             'detalle'    => $hecho['detalle'],
+            'altas'      => $hecho['altas'],
+            'altas_pendientes' => $despues['altas'],
             'token'      => $token,
             'lineas'     => $despues['lineas'],
             'resumen'    => $despues['resumen'],

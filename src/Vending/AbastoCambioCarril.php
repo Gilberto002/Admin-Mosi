@@ -69,8 +69,11 @@ final class AbastoCambioCarril
                     'piezas' => (int) $estado['stock'],
                 ],
                 'entra'         => [
-                    'codigo' => $codigoExcel,
-                    'nombre' => $excel[$llave]['nombre'],
+                    'codigo'    => $codigoExcel,
+                    'nombre'    => $excel[$llave]['nombre'],
+                    'comercial' => $excel[$llave]['comercial'],
+                    'clave'     => $excel[$llave]['clave'],
+                    'sustancia' => $excel[$llave]['sustancia'],
                 ],
                 'tipo'          => 'vacio',
                 'destino'       => null,
@@ -190,7 +193,17 @@ final class AbastoCambioCarril
             if (!isset($hoy[$llave]) || isset($excel[$llave])) {
                 continue;
             }
-            $excel[$llave] = ['codigo' => $codigo, 'nombre' => trim((string) ($f['nombre'] ?? ''))];
+            // Se guardan tambien los datos de catalogo de la fila: si ese
+            // codigo no existe en vendingm.productos, el alta se hace con
+            // esto y no hay que pedirselos a nadie. Son los mismos campos
+            // que usa CatalogoUpserter al cargar un planograma.
+            $excel[$llave] = [
+                'codigo'       => $codigo,
+                'nombre'       => trim((string) ($f['nombre'] ?? '')),
+                'comercial'    => trim((string) ($f['nombre_comercial'] ?? '')),
+                'clave'        => trim((string) ($f['clave'] ?? '')),
+                'sustancia'    => trim((string) ($f['sustancia_activa'] ?? '')),
+            ];
         }
 
         return $excel;

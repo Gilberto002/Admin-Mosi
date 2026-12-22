@@ -140,6 +140,7 @@ try {
             'lineas'            => $analisis['lineas'],
             'resumen'           => $analisis['resumen'],
             'cambios'           => $analisis['cambios'],
+            'altas_pendientes'  => $analisis['altas'],
             'sin_sucursal'      => array_keys(array_filter(
                 $analisis['sucursales'], static fn($s) => $s === null
             )),

@@ -347,6 +347,37 @@ comprobar('rotacion + carga: entran las 6', $r['resumen']['piezas'] === 6, (stri
 $total = $r['lineas'][0]['queda'] + $r['lineas'][1]['queda'] + $r['lineas'][2]['queda'];
 comprobar('rotacion + carga: 16 que habia + 6 que llegan', $total === 22, (string) $total);
 
+// --- Los datos de catalogo viajan con el cambio.
+//
+// Si un carril cambia a un medicamento que el catalogo no tiene, el alta se
+// hace con lo que trae ESTA fila. Que falten aqui no rompe nada visible: el
+// producto se crea igual, pero sin nombre ni clave, y aparece en la pantalla
+// de catalogo como un codigo suelto que nadie reconoce.
+$filas = [[
+    'cabina' => 1, 'numero_carril' => 1, 'ubicacion_carril' => '1',
+    'codigo_barras' => '999', 'nombre' => 'METAMIZOL SODICO 500MG',
+    'nombre_comercial' => 'NEOMELUBRINA', 'clave' => '010.000.0104',
+    'sustancia_activa' => 'metamizol',
+    'numero_lote' => 'L-1', 'fecha_caducidad' => '2027-06-01', 'cantidad' => 5,
+]];
+$r = AbastoCambioCarril::analizar($filas, $porCabina, ['50:1' => enCarril(0, 10, PARA, 'PARACETAMOL')]);
+$entra = $r['cambios'][0]['entra'] ?? [];
+comprobar('el cambio lleva el nombre comercial', ($entra['comercial'] ?? '') === 'NEOMELUBRINA', $entra['comercial'] ?? '(falta)');
+comprobar('el cambio lleva la clave', ($entra['clave'] ?? '') === '010.000.0104', $entra['clave'] ?? '(falta)');
+comprobar('el cambio lleva la sustancia', ($entra['sustancia'] ?? '') === 'metamizol', $entra['sustancia'] ?? '(falta)');
+comprobar('y sigue llevando el generico', ($entra['nombre'] ?? '') === 'METAMIZOL SODICO 500MG', $entra['nombre'] ?? '(falta)');
+
+// Un layout que no trae esas columnas no debe tronar: el alta cae al codigo.
+$r = AbastoCambioCarril::analizar(
+    [renglon(1, '999', 'OMEPRAZOL 20MG')],
+    $porCabina,
+    ['50:1' => enCarril(0, 10, PARA, 'PARACETAMOL')]
+);
+$entra = $r['cambios'][0]['entra'] ?? [];
+comprobar('sin columnas de catalogo, campos vacios y no null',
+    ($entra['comercial'] ?? null) === '' && ($entra['clave'] ?? null) === '' && ($entra['sustancia'] ?? null) === '',
+    json_encode($entra));
+
 if ($fallos > 0) {
     fwrite(STDERR, PHP_EOL . $fallos . ' comprobacion(es) fallaron.' . PHP_EOL);
     exit(1);
