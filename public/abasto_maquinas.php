@@ -288,6 +288,8 @@ Auth::requireAdmin();
                 box-shadow: 0 0 0 3px var(--sel-azul-borde); }
         }
         /* En el listado, el que ya tiene carril. */
+        .pl-med .sin-pz { color: var(--texto-tenue); }
+        .pl-med .alta { font-size: 11px; color: var(--ambar); margin-top: 2px; }
         .pl-med.sugiere { border-left: 3px solid var(--sel-azul-borde); }
         .pl-med .ya { font-size: 11px; color: var(--sel-azul-texto); margin-top: 2px; }
         .pl-med.sugiere:hover { border-color: var(--sel-azul); background: var(--sel-azul); }
@@ -1080,7 +1082,11 @@ Auth::requireAdmin();
                  draggable="true" data-codigo="${escapeHtml(x.codigo_barras)}">
                 <b>${escapeHtml(x.nombre || '(sin nombre)')}</b>
                 <div class="det">${escapeHtml(x.codigo_barras)}${x.clave ? ' · ' + escapeHtml(x.clave) : ''}</div>
-                <div class="pz"><b>${x.movibles}</b> pieza(s) por mover · cad. ${escapeHtml(x.caducidad || '—')}</div>
+                <div class="pz">${x.movibles
+                    ? `<b>${x.movibles}</b> pieza(s) por mover`
+                    : `<span class="sin-pz">Sin piezas por mover</span>: la sucursal tiene ${x.disponibles} y
+                       el traspaso siempre le deja 1`} · cad. ${escapeHtml(x.caducidad || '—')}</div>
+                ${x.id_producto ? '' : '<div class="alta">No está en el catálogo de la vending: se dará de alta al confirmar</div>'}
                 ${ya.length ? `<div class="ya">Ya en ${ya.map(c => escapeHtml(etiquetaCarril(c))).join(' · ')}</div>` : ''}
             </div>`;
         }).join('');
