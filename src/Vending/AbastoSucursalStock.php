@@ -94,6 +94,72 @@ final class AbastoSucursalStock
     }
 
     /**
+     * TODO lo que la sucursal tiene, para el listado del editor de
+     * planograma: un renglon por medicamento, con sus piezas y su caducidad
+     * mas proxima.
+     *
+     * Mismo origen que porCodigo() -- cat_TipoProducto + INVENTARIO_Global --
+     * y no view_CEDStockSucursalCaducidad, que es lo que usa resurtir_carril.
+     * La razon: este listado se arrastra a un carril, y lo que se arrastra
+     * tiene que ser exactamente lo que el traspaso puede mover. Una lista que
+     * sume de otra vista ofreceria piezas que luego no salen.
+     *
+     * Trae el nombre de los DOS catalogos: el de almacen (st_Nombre) siempre,
+     * y el de la vending (nombre/clave) cuando el producto ya esta dado de
+     * alta ahi. La clave de salud solo vive en el de la vending, y es la que
+     * decide si un carril cambia de medicamento o solo se resurte.
+     *
+     * @return list<array<string,mixed>>
+     */
+    public static function todo(PDO $pdo, int $idSucursal): array
+    {
+        $stmt = $pdo->prepare(
+            'SELECT pam.id_UPC,
+                    MAX(pam.st_Nombre)        AS nombre_almacen,
+                    MAX(p.nombre)             AS nombre_vending,
+                    MAX(p.clave)              AS clave,
+                    MAX(p.id_producto)        AS id_producto,
+                    SUM(ig.disponibles)       AS disponibles,
+                    MIN(tp.dt_FechaVigencia)  AS caducidad_proxima,
+                    COUNT(*)                  AS lotes
+               FROM cat_ProductosAlmacenMaster pam
+               INNER JOIN cat_TipoProducto tp
+                       ON tp.id_ProductoAlmacen = pam.id_ProductoAlmacen
+               INNER JOIN INVENTARIO_Global ig
+                       ON ig.id_TipoProducto = tp.id_TipoProducto
+               LEFT JOIN vendingm.productos p
+                      ON p.codigo_barras = pam.id_UPC AND p.activo = 1
+              WHERE tp.id_Sucursal = :suc
+                AND tp.id_Status = 1
+                AND ig.disponibles > 0
+                AND tp.dt_FechaVigencia > GETDATE()
+              GROUP BY pam.id_UPC
+              ORDER BY MAX(pam.st_Nombre)'
+        );
+        $stmt->execute(['suc' => $idSucursal]);
+
+        $lista = [];
+        foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $f) {
+            $total = max(0, (int) $f['disponibles']);
+            $lista[] = [
+                'codigo_barras' => trim((string) $f['id_UPC']),
+                'nombre'        => trim((string) ($f['nombre_vending'] ?: $f['nombre_almacen'])),
+                'clave'         => trim((string) ($f['clave'] ?? '')),
+                'id_producto'   => $f['id_producto'] === null ? null : (int) $f['id_producto'],
+                'disponibles'   => $total,
+                // Lo que de verdad se puede mover, ya descontada la reserva.
+                // Es la cifra que el editor tiene que ensenar: ofrecer 1
+                // pieza que el traspaso no va a mover es prometer de mas.
+                'movibles'      => self::movibles($total),
+                'caducidad'     => substr((string) $f['caducidad_proxima'], 0, 10),
+                'lotes'         => (int) $f['lotes'],
+            ];
+        }
+
+        return $lista;
+    }
+
+    /**
      * Cuantas piezas se pueden mover HOY de un total disponible.
      *
      * El traspaso deja siempre una existencia minima en la sucursal origen

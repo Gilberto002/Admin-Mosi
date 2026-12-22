@@ -197,6 +197,61 @@ Auth::requireAdmin();
             font-weight: 700; font-size: 12px; padding: 9px 14px; border-radius: 8px; cursor: pointer; }
         .ab-cambios-btn:disabled { opacity: .5; cursor: default; }
         .ab-cambios-nota { color: var(--texto-tenue); font-size: 11px; }
+        /* ===== Editor de planograma por arrastre ===== */
+        .pl-editor { display: grid; grid-template-columns: 280px 1fr; gap: 14px; align-items: start; }
+        @media (max-width: 1100px) { .pl-editor { grid-template-columns: 1fr; } }
+        .pl-sucursal { border: 1px solid var(--linea-suave); border-radius: 10px; overflow: hidden;
+                       display: flex; flex-direction: column; max-height: 560px; }
+        .pl-sucursal h4 { margin: 0; padding: 9px 11px; font-size: 12px; letter-spacing: .3px;
+                          text-transform: uppercase; color: var(--texto-tenue);
+                          border-bottom: 1px solid var(--linea-suave); }
+        .pl-buscador { padding: 8px 10px; border-bottom: 1px solid var(--linea-suave); }
+        .pl-buscador input { width: 100%; box-sizing: border-box; padding: 6px 9px; font-size: 13px;
+                             border: 1px solid var(--linea); border-radius: 7px;
+                             background: var(--bg); color: inherit; }
+        .pl-lista { overflow-y: auto; padding: 6px; flex: 1; }
+        .pl-med { border: 1px solid var(--linea-suave); border-radius: 8px; padding: 7px 9px;
+                  margin-bottom: 5px; cursor: grab; background: var(--bg-elevada); }
+        .pl-med:active { cursor: grabbing; }
+        .pl-med.arrastrando { opacity: .45; }
+        .pl-med b { display: block; font-size: 12.5px; line-height: 1.25; }
+        .pl-med .det { font-size: 11px; color: var(--texto-tenue); font-family: ui-monospace, monospace; }
+        .pl-med .pz { font-size: 11.5px; }
+        /* Lo que acaba de volver de un carril: se distingue para que se vea
+           que esa pieza salio de la maquina y esta otra vez disponible. */
+        .pl-med.devuelto { border-color: var(--ambar); background: var(--ambar-wash); }
+        .pl-vacia { padding: 14px; font-size: 12.5px; color: var(--texto-tenue); text-align: center; }
+
+        .pl-rejilla .mapa-fila { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
+        .pl-carril { position: relative; }
+        .pl-carril.sobre { outline: 3px dashed var(--petroleo); outline-offset: 3px; }
+        .pl-carril.sobre.veta { outline-color: var(--critico); }
+        .pl-carril.cambiado { box-shadow: 0 0 0 3px var(--ambar); }
+        .pl-carril[draggable="true"] { cursor: grab; }
+
+        .pl-previa { margin-top: 12px; border: 1px solid var(--linea-suave); border-radius: 10px;
+                     padding: 10px 12px; font-size: 12.5px; }
+        .pl-previa h4 { margin: 0 0 7px; font-size: 12px; text-transform: uppercase;
+                        letter-spacing: .3px; color: var(--texto-tenue); }
+        .pl-previa table { width: 100%; border-collapse: collapse; font-size: 12px; }
+        .pl-previa th { text-align: left; font-weight: 600; color: var(--texto-tenue);
+                        border-bottom: 1px solid var(--linea-suave); padding: 4px 6px; }
+        .pl-previa td { padding: 4px 6px; border-bottom: 1px solid var(--linea-suave); vertical-align: top; }
+        .pl-previa .flecha { color: var(--texto-tenue); }
+        .pl-aviso { border-left: 3px solid var(--ambar); background: var(--ambar-wash);
+                    padding: 7px 10px; border-radius: 0 7px 7px 0; margin-top: 8px; font-size: 12px; }
+        .pl-error { border-left: 3px solid var(--critico); background: var(--critico-wash);
+                    padding: 7px 10px; border-radius: 0 7px 7px 0; margin-top: 8px; font-size: 12px; }
+        .pl-acciones { display: flex; gap: 8px; justify-content: flex-end; margin-top: 12px; flex-wrap: wrap; }
+        /* .cancelar y .confirmar se estilan bajo .acciones (los modales).
+           El editor no esta en un modal, asi que se les da el mismo alcance
+           aqui en vez de duplicar los estilos. */
+        .pl-acciones .cancelar, .pl-acciones .confirmar { font: inherit; cursor: pointer;
+                border-radius: 8px; padding: 8px 15px; border: 1px solid var(--linea); }
+        .pl-acciones .cancelar { background: var(--bg-elevada); color: var(--texto); }
+        .pl-acciones .confirmar { background: var(--petroleo); color: #fff; border-color: var(--petroleo); }
+        .pl-acciones button:disabled { opacity: .45; cursor: not-allowed; }
+        .pl-ayuda { font-size: 12px; color: var(--texto-tenue); margin-bottom: 10px; line-height: 1.5; }
         /* Los lotes reales que entran al carril, con su caducidad en el
            title. Se pintan como etiquetas para que varios en una celda se
            lean como varios y no como un texto corrido. */
@@ -374,6 +429,7 @@ Auth::requireAdmin();
                         <button type="button" data-vista="lista" class="activo">Lista</button>
                         <button type="button" data-vista="grafica">Gráfica</button>
                         <button type="button" data-vista="claves">Clave de salud</button>
+                        <button type="button" data-vista="planograma">Planograma</button>
                     </div>
                 </div>
                 <div id="detalle" class="vacio">Selecciona una máquina para ver sus medicamentos.</div>
@@ -407,6 +463,19 @@ Auth::requireAdmin();
         <div class="acciones">
             <button type="button" class="cancelar" id="mc-cancelar">Cancelar</button>
             <button type="button" class="confirmar" id="mc-confirmar">Resurtir todo</button>
+        </div>
+    </div>
+</div>
+
+<!-- Confirmacion de lo que el editor de planograma aplico. No tiene
+     "Cancelar": los cambios ya estan hechos, y ofrecer cancelar aqui
+     insinuaria que se pueden deshacer desde esta ventana. -->
+<div class="modal-fondo" id="modal-planograma">
+    <div class="modal ancho">
+        <h3 id="plr-titulo">Planograma actualizado</h3>
+        <div id="plr-cuerpo"></div>
+        <div class="acciones">
+            <button type="button" class="confirmar" id="plr-cerrar">Volver al abasto</button>
         </div>
     </div>
 </div>
@@ -475,7 +544,19 @@ Auth::requireAdmin();
     let maquinaActual = null;   // { id_maquina, numero_serie, ... }
     let carrilEnModal = null;
     let detalleActual = null;   // respuesta de ?accion=detalle de la máquina abierta
-    let vistaActual = 'lista';  // 'lista' | 'grafica' | 'claves'
+    let vistaActual = 'lista';  // 'lista' | 'grafica' | 'claves' | 'planograma'
+
+    // ----- Editor de planograma por arrastre -----
+    // Se guardan los ARRASTRES, no el resultado. El servidor relee el estado
+    // y los deriva con el mismo codigo en la vista previa y al aplicar, asi
+    // que lo que se ve es lo que se va a hacer; si la maquina cambio entre
+    // medias, se nota.
+    let plMovimientos = [];
+    let plCatalogo = [];
+    let plPrevia = null;
+    let plCabina = 'maestra';
+    let plFiltro = '';
+    let plTemporizador = null;
     let cabinaActual = 'maestra';  // pestaña activa de la vista Gráfica: 'maestra' | 'esclava'
     // Vista de la tabla de medicamentos: 'bajo' (al umbral o por debajo) o 'todos'.
     // Arranca en 'bajo' porque una maquina trae ~54 renglones y lo accionable son 9.
@@ -575,6 +656,18 @@ Auth::requireAdmin();
             document.getElementById('detalle-sub').textContent =
                 `${m.nombre_ubicacion || ''} · Abasto ${fmtPct(m.porcentaje_abasto)} · Ponderación en riesgo ${Number(m.ponderacion).toFixed(1)}%`;
 
+            // UN BORRADOR DE PLANOGRAMA ES DE SU MAQUINA. Al cambiar de
+            // maquina se descarta: las llaves de carril de la anterior no
+            // significan nada en esta, y el servidor las rechazaria una por
+            // una sin que se entienda por que.
+            if (!detalleActual || detalleActual.id_maquina !== m.id_maquina) {
+                plMovimientos = [];
+                plPrevia = null;
+                plCatalogo = [];
+                plFiltro = '';
+                plCabina = 'maestra';
+            }
+
             detalleActual = m;
             filtroMedicamentos = 'bajo';
             renderDetalle();
@@ -599,6 +692,7 @@ Auth::requireAdmin();
         }
         if (vistaActual === 'grafica') { renderMapa(cont, m); return; }
         if (vistaActual === 'claves') { renderClaves(cont, m); return; }
+        if (vistaActual === 'planograma') { renderPlanograma(cont, m); return; }
 
         cont.className = '';
 
@@ -748,6 +842,385 @@ Auth::requireAdmin();
                 contenido.classList.remove('fuera');
             }, 180);
         }));
+    }
+
+
+    // =================================================================
+    // EDITOR DE PLANOGRAMA POR ARRASTRE
+    //
+    // Izquierda: lo que la sucursal tiene. Derecha: los carriles de la
+    // maquina. Se arrastra un medicamento a un carril, o un carril sobre
+    // otro.
+    //
+    // Las reglas viven en el SERVIDOR (App\Vending\PlanogramaEditor), no
+    // aqui: esta pantalla manda los arrastres y pinta lo que el servidor
+    // dice que pasaria. Duplicar las reglas en el navegador seria tener dos
+    // versiones de la verdad, y la que manda es la del servidor porque es la
+    // que se aplica.
+    // =================================================================
+
+    // La llave con la que el servidor identifica un carril. NO es
+    // claveCarril(), que usa el nombre de la cabina: el servidor trabaja con
+    // id_maquina, que distingue cabinas aunque el numero de carril se repita.
+    const llaveServidor = c => `${c.id_maquina}:${c.numero_carril}`;
+
+    function renderPlanograma(cont, m) {
+        cont.className = '';
+        const hayEsclava = !!m.id_esclava;
+        if (!hayEsclava) { plCabina = 'maestra'; }
+
+        cont.innerHTML = `
+            <div class="pl-ayuda">
+                Arrastra un medicamento de la sucursal a un carril, o un carril sobre otro para
+                intercambiarlos. Nada se aplica hasta que confirmes.
+            </div>
+            <div class="pl-editor">
+                <aside class="pl-sucursal">
+                    <h4>En la sucursal</h4>
+                    <div class="pl-buscador">
+                        <input type="search" id="pl-buscar" placeholder="Buscar medicamento o código…" value="${escapeHtml(plFiltro)}">
+                    </div>
+                    <div class="pl-lista" id="pl-lista"><div class="pl-vacia">Cargando…</div></div>
+                </aside>
+                <div class="pl-tablero">
+                    ${hayEsclava ? `<div class="tabs-cabina" id="pl-tabs">
+                        <button type="button" data-cabina="maestra">Maestra</button>
+                        <button type="button" data-cabina="esclava">Esclava</button>
+                    </div>` : ''}
+                    <div class="pl-rejilla" id="pl-rejilla"></div>
+                    <div class="pl-previa" id="pl-previa" hidden></div>
+                    <div class="pl-acciones">
+                        <button type="button" class="cancelar" id="pl-deshacer" disabled>Deshacer</button>
+                        <button type="button" class="cancelar" id="pl-descartar" disabled>Descartar todo</button>
+                        <button type="button" class="confirmar" id="pl-confirmar" disabled>Confirmar cambios</button>
+                    </div>
+                </div>
+            </div>`;
+
+        pintarRejillaPlanograma(m);
+        cargarCatalogoSucursal(m.id_maquina);
+
+        document.getElementById('pl-buscar').addEventListener('input', e => {
+            plFiltro = e.target.value;
+            pintarListaSucursal();
+        });
+        document.getElementById('pl-deshacer').addEventListener('click', () => {
+            plMovimientos.pop();
+            refrescarPlanograma(m);
+        });
+        document.getElementById('pl-descartar').addEventListener('click', () => {
+            plMovimientos = [];
+            refrescarPlanograma(m);
+        });
+        document.getElementById('pl-confirmar').addEventListener('click', () => aplicarPlanograma(m));
+
+        const tabs = document.getElementById('pl-tabs');
+        if (tabs) {
+            tabs.querySelectorAll('button').forEach(b => b.addEventListener('click', () => {
+                plCabina = b.dataset.cabina;
+                pintarRejillaPlanograma(m);
+            }));
+        }
+    }
+
+    async function cargarCatalogoSucursal(idMaquina) {
+        const lista = document.getElementById('pl-lista');
+        try {
+            const res = await fetch(`api/sucursal_catalogo.php?id_maquina=${idMaquina}`, { headers: csrfHeader() });
+            const json = await res.json();
+            if (!json.ok) { throw new Error(json.error || 'No se pudo leer el catálogo.'); }
+            plCatalogo = json.data.medicamentos || [];
+            if (json.data.id_sucursal === null) {
+                lista.innerHTML = `<div class="pl-vacia">Esta máquina no tiene sucursal vinculada,
+                    así que no hay de dónde tomar medicamentos ni a dónde devolverlos.</div>`;
+                return;
+            }
+            pintarListaSucursal();
+        } catch (e) {
+            lista.innerHTML = `<div class="pl-vacia">${escapeHtml(e.message)}</div>`;
+        }
+    }
+
+    function pintarListaSucursal() {
+        const lista = document.getElementById('pl-lista');
+        if (!lista) { return; }
+
+        // Lo que acaba de volver de un carril se marca: esas piezas salieron
+        // de la maquina en esta misma sesion de edicion, y verlo evita la
+        // duda de si el cambio se registro.
+        const devueltos = new Set((plPrevia && plPrevia.devueltos || []).map(d => d.codigo));
+
+        const q = plFiltro.trim().toLowerCase();
+        const vis = plCatalogo.filter(x => !q
+            || (x.nombre || '').toLowerCase().includes(q)
+            || (x.codigo_barras || '').includes(q)
+            || (x.clave || '').toLowerCase().includes(q));
+
+        if (!vis.length) {
+            lista.innerHTML = `<div class="pl-vacia">${plCatalogo.length
+                ? 'Ningún medicamento coincide con la búsqueda.'
+                : 'La sucursal no tiene existencia de ningún medicamento.'}</div>`;
+            return;
+        }
+
+        lista.innerHTML = vis.map(x => `
+            <div class="pl-med${devueltos.has(x.codigo_barras) ? ' devuelto' : ''}"
+                 draggable="true" data-codigo="${escapeHtml(x.codigo_barras)}">
+                <b>${escapeHtml(x.nombre || '(sin nombre)')}</b>
+                <div class="det">${escapeHtml(x.codigo_barras)}${x.clave ? ' · ' + escapeHtml(x.clave) : ''}</div>
+                <div class="pz"><b>${x.movibles}</b> pieza(s) por mover · cad. ${escapeHtml(x.caducidad || '—')}</div>
+            </div>`).join('');
+
+        lista.querySelectorAll('.pl-med').forEach(el => {
+            el.addEventListener('dragstart', ev => {
+                el.classList.add('arrastrando');
+                ev.dataTransfer.effectAllowed = 'copy';
+                ev.dataTransfer.setData('text/plain', JSON.stringify({ tipo: 'sucursal', codigo: el.dataset.codigo }));
+            });
+            el.addEventListener('dragend', () => el.classList.remove('arrastrando'));
+        });
+    }
+
+    function pintarRejillaPlanograma(m) {
+        const rejilla = document.getElementById('pl-rejilla');
+        if (!rejilla) { return; }
+
+        const carriles = m.carriles.filter(c => (plCabina === 'esclava') === (c.cabina === 'esclava'));
+        const porNumero = {};
+        carriles.forEach(c => { porNumero[c.numero_carril] = c; });
+
+        const filas = { min: Infinity, max: -Infinity };
+        m.carriles.forEach(c => {
+            const f = Math.floor(c.numero_carril / 10);
+            filas.min = Math.min(filas.min, f);
+            filas.max = Math.max(filas.max, f);
+        });
+
+        // Los carriles que cambiarian, segun la ultima vista previa.
+        const cambiados = new Map();
+        for (const c of (plPrevia && plPrevia.carriles || [])) { cambiados.set(c.llave, c); }
+
+        const claseCirculo = { 'OPTIMO': 'optimo', 'BUENO': 'bueno', 'BAJO': 'bajo', 'ALERTA TOTAL': 'alerta' };
+        let html = '';
+        for (let f = filas.min; f <= filas.max; f++) {
+            html += `<div class="mapa-fila"><div class="etq">F${f + 1}</div>`;
+            for (let col = 1; col <= 9; col++) {
+                const n = f * 10 + col;
+                const c = porNumero[n];
+                if (!c) {
+                    // Sin carril dado de alta no hay donde asignar nada: se
+                    // calibra antes. Dejarlo como destino solo produciria un
+                    // rechazo despues de arrastrar.
+                    html += `<button type="button" class="carril-circulo vacio-slot" disabled
+                             title="Carril ${n}: no está dado de alta; se calibra antes de asignarle medicamento">${n}</button>`;
+                    continue;
+                }
+                const llave = llaveServidor(c);
+                const cb = cambiados.get(llave);
+                const titulo = cb
+                    ? `${cb.sale.nombre} → ${cb.entra.nombre}`
+                    : `${c.nombre} · ${c.stock}/${c.capacidad}`;
+                html += `<button type="button" draggable="true"
+                         class="carril-circulo pl-carril ${claseCirculo[c.estatus] || 'bueno'}${cb ? ' cambiado' : ''}"
+                         data-llave="${escapeHtml(llave)}" title="${escapeHtml(titulo)}">${n}</button>`;
+            }
+            html += '</div>';
+        }
+        rejilla.innerHTML = html;
+
+        if (document.getElementById('pl-tabs')) {
+            document.querySelectorAll('#pl-tabs button').forEach(b =>
+                b.classList.toggle('activo', b.dataset.cabina === plCabina));
+        }
+
+        rejilla.querySelectorAll('.pl-carril').forEach(el => {
+            el.addEventListener('dragstart', ev => {
+                ev.dataTransfer.effectAllowed = 'move';
+                ev.dataTransfer.setData('text/plain', JSON.stringify({ tipo: 'carril', desde: el.dataset.llave }));
+            });
+            el.addEventListener('dragover', ev => {
+                ev.preventDefault();
+                el.classList.add('sobre');
+            });
+            el.addEventListener('dragleave', () => el.classList.remove('sobre'));
+            el.addEventListener('drop', ev => {
+                ev.preventDefault();
+                el.classList.remove('sobre');
+                let carga;
+                try { carga = JSON.parse(ev.dataTransfer.getData('text/plain') || '{}'); } catch (_) { return; }
+                if (carga.tipo === 'sucursal') {
+                    plMovimientos.push({ tipo: 'sucursal', codigo: carga.codigo, carril: el.dataset.llave });
+                } else if (carga.tipo === 'carril') {
+                    plMovimientos.push({ tipo: 'carril', desde: carga.desde, hacia: el.dataset.llave });
+                } else {
+                    return;
+                }
+                refrescarPlanograma(m);
+            });
+        });
+    }
+
+    // La vista previa se pide al servidor con un respiro: arrastrar varias
+    // cosas seguidas no tiene por que disparar una consulta por cada una.
+    function refrescarPlanograma(m) {
+        clearTimeout(plTemporizador);
+        plTemporizador = setTimeout(() => pedirPreviaPlanograma(m), 300);
+        const hay = plMovimientos.length > 0;
+        const d = document.getElementById('pl-deshacer');
+        const b = document.getElementById('pl-descartar');
+        if (d) { d.disabled = !hay; }
+        if (b) { b.disabled = !hay; }
+    }
+
+    async function pedirPreviaPlanograma(m) {
+        const caja = document.getElementById('pl-previa');
+        const btn = document.getElementById('pl-confirmar');
+        if (!caja) { return; }
+
+        if (!plMovimientos.length) {
+            plPrevia = null;
+            caja.hidden = true;
+            if (btn) { btn.disabled = true; }
+            pintarRejillaPlanograma(m);
+            pintarListaSucursal();
+            return;
+        }
+
+        try {
+            const res = await fetch('api/planograma_editor_previa.php', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', ...csrfHeader() },
+                body: JSON.stringify({ id_maquina: m.id_maquina, movimientos: plMovimientos }),
+            });
+            const json = await res.json();
+            if (!json.ok) { throw new Error(json.error || 'No se pudo calcular la vista previa.'); }
+            plPrevia = json.data;
+        } catch (e) {
+            caja.hidden = false;
+            caja.innerHTML = `<div class="pl-error">${escapeHtml(e.message)}</div>`;
+            if (btn) { btn.disabled = true; }
+            return;
+        }
+
+        pintarPreviaPlanograma();
+        pintarRejillaPlanograma(m);
+        pintarListaSucursal();
+    }
+
+    function pintarPreviaPlanograma() {
+        const caja = document.getElementById('pl-previa');
+        const btn = document.getElementById('pl-confirmar');
+        const p = plPrevia;
+        caja.hidden = false;
+
+        const errores = (p.errores || []).map(e =>
+            `<div class="pl-error">${escapeHtml(e.motivo)}</div>`).join('');
+        const avisos = (p.avisos || []).map(a =>
+            `<div class="pl-aviso">${escapeHtml(a)}</div>`).join('');
+
+        if (!p.carriles.length) {
+            caja.innerHTML = `<h4>Vista previa</h4>
+                <div class="pl-vacia">Ningún carril cambiaría de medicamento.</div>${errores}${avisos}`;
+            if (btn) { btn.disabled = true; }
+            return;
+        }
+
+        const filas = p.carriles.map(c => `<tr>
+                <td class="mono"><b>${c.numero_carril}</b></td>
+                <td>${escapeHtml(c.sale.nombre || '—')}
+                    <div class="det mono" style="font-size:11px;color:var(--texto-tenue)">${escapeHtml(c.sale.codigo)}</div></td>
+                <td class="flecha">→</td>
+                <td>${escapeHtml(c.entra.nombre || '—')}
+                    <div class="det mono" style="font-size:11px;color:var(--texto-tenue)">${escapeHtml(c.entra.codigo)}</div></td>
+                <td style="font-size:11.5px;">${c.desde_carril !== null
+                    ? `Intercambio con el carril <b>${c.desde_carril}</b>, con sus <b>${c.piezas_viajan}</b> pieza(s)`
+                    : (c.sale.piezas > 0
+                        ? `Las <b>${c.sale.piezas}</b> pieza(s) de ${escapeHtml(c.sale.nombre)} vuelven a la sucursal`
+                        : 'El carril estaba vacío')}</td>
+            </tr>`).join('');
+
+        // La devolucion se enseña aparte y con su total: es lo unico que saca
+        // piezas de la maquina, y quien confirma tiene que verlo como una
+        // cifra, no deducirlo renglon por renglon.
+        const totalDev = (p.devueltos || []).reduce((s, d) => s + d.piezas, 0);
+        const dev = totalDev > 0
+            ? `<div class="pl-aviso"><b>${totalDev} pieza(s)</b> de
+               <b>${p.devueltos.length} medicamento(s)</b> vuelven a la sucursal:
+               ${p.devueltos.map(d => `${escapeHtml(d.nombre)} (${d.piezas} del carril ${d.numero_carril})`).join(', ')}.</div>`
+            : '';
+
+        caja.innerHTML = `<h4>Vista previa — ${p.carriles.length} carril(es) cambian</h4>
+            <table><thead><tr>
+                <th>Carril</th><th>Sale</th><th></th><th>Entra</th><th>Qué pasa con las piezas</th>
+            </tr></thead><tbody>${filas}</tbody></table>${dev}${avisos}${errores}`;
+
+        if (btn) { btn.disabled = (p.errores || []).length > 0 || p.sin_sucursal; }
+    }
+
+    async function aplicarPlanograma(m) {
+        const btn = document.getElementById('pl-confirmar');
+        const caja = document.getElementById('pl-previa');
+        btn.disabled = true;
+        const antes = btn.textContent;
+        btn.textContent = 'Aplicando…';
+
+        try {
+            const res = await fetch('api/planograma_editor_aplicar.php', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', ...csrfHeader() },
+                body: JSON.stringify({ id_maquina: m.id_maquina, movimientos: plMovimientos }),
+            });
+            const json = await res.json();
+            if (!json.ok) { throw new Error(json.error || 'No se pudieron aplicar los cambios.'); }
+
+            // Se limpia el borrador ANTES de volver: si quedara, al entrar de
+            // nuevo al editor se verian como pendientes cambios ya aplicados.
+            plMovimientos = [];
+            plPrevia = null;
+            abrirResumenPlanograma(json.data);
+        } catch (e) {
+            caja.hidden = false;
+            caja.innerHTML = `<div class="pl-error">${escapeHtml(e.message)}</div>` + caja.innerHTML;
+            btn.disabled = false;
+            btn.textContent = antes;
+        }
+    }
+
+    // La ventana que confirma lo hecho. Al cerrarla se vuelve a la vista de
+    // siempre con los datos releidos: el planograma ya cambio, y seguir
+    // ensenando el editor con el estado viejo seria mentir.
+    function abrirResumenPlanograma(d) {
+        document.getElementById('plr-titulo').textContent = 'Planograma actualizado';
+        const folios = (d.folios || []).length
+            ? `<table style="width:100%;border-collapse:collapse;font-size:12px;margin-top:8px;">
+                 <thead><tr><th style="text-align:left;padding:4px 6px;">Folio</th>
+                 <th style="text-align:left;padding:4px 6px;">Medicamento</th>
+                 <th style="text-align:left;padding:4px 6px;">Piezas</th></tr></thead>
+                 <tbody>${d.folios.map(f => `<tr>
+                   <td class="mono" style="padding:4px 6px;">${f.folio}</td>
+                   <td style="padding:4px 6px;">${escapeHtml(f.nombre)}</td>
+                   <td class="mono" style="padding:4px 6px;">${f.cantidad}</td></tr>`).join('')}</tbody></table>`
+            : '';
+        const altas = (d.altas || []).length
+            ? `<div class="pl-aviso">Se dieron de alta en el catálogo de la vending:
+               ${d.altas.map(a => escapeHtml(a.nombre)).join(', ')}.</div>`
+            : '';
+
+        document.getElementById('plr-cuerpo').innerHTML = `
+            <p><b>${d.carriles}</b> carril(es) cambiaron de medicamento.
+            ${d.piezas_movidas > 0 ? `<b>${d.piezas_movidas}</b> pieza(s) se movieron entre carriles.` : ''}
+            ${d.piezas_devueltas > 0 ? `<b>${d.piezas_devueltas}</b> pieza(s) volvieron a la sucursal.` : ''}</p>
+            <ul style="margin:8px 0 0;padding-left:18px;font-size:12.5px;line-height:1.55;">
+                ${(d.detalle || []).map(x => `<li>${escapeHtml(x)}</li>`).join('')}
+            </ul>${folios}${altas}`;
+        document.getElementById('modal-planograma').classList.add('abierto');
+    }
+
+    async function cerrarResumenPlanograma() {
+        document.getElementById('modal-planograma').classList.remove('abierto');
+        vistaActual = 'lista';
+        await cargarMaquinas();
+        if (detalleActual) { await cargarDetalle(); }
     }
 
     // Un renglón por medicamento (clave de salud), sumando maestra y esclava.
@@ -2052,9 +2525,17 @@ Auth::requireAdmin();
         cargarMaquinas();
     });
     document.querySelectorAll('.toggle-vista button').forEach(b => b.addEventListener('click', () => {
+        if (vistaActual === 'planograma' && b.dataset.vista !== 'planograma') {
+            // Salir del editor descarta el borrador. Guardarlo haria que al
+            // volver aparecieran como pendientes cambios que quien entra no
+            // sabe de donde salen -- y podrian ser de otra maquina.
+            plMovimientos = [];
+            plPrevia = null;
+        }
         vistaActual = b.dataset.vista;
         if (detalleActual) { renderDetalle(); }
     }));
+    document.getElementById('plr-cerrar').addEventListener('click', cerrarResumenPlanograma);
     document.getElementById('mc-cancelar').addEventListener('click', cerrarModalClave);
     document.getElementById('mc-confirmar').addEventListener('click', confirmarResurtirClave);
     document.getElementById('modal-clave').addEventListener('click', e => {
