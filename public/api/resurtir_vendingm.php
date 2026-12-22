@@ -46,14 +46,33 @@ $fechaCaducidad = trim((string) ($body['fecha_caducidad'] ?? ''));
 // (PedidoCedisService), se liga aqui para confirmar la recepcion real del
 // pedido en el mismo momento -- ver App\Vending\RecepcionPedidoService.
 $idSolicitud = filter_var($body['id_solicitud'] ?? null, FILTER_VALIDATE_INT) ?: null;
+// PIEZAS QUE ENTRAN, dichas directamente.
+//
+// La via de siempre manda cantidad_actual y cantidad_nueva y aqui se resta.
+// Para un ajuste a mano esta bien: quien lo hace acaba de leer el valor
+// actual en la misma pantalla. Para una carga por Excel de decenas de
+// carriles no: la base que trae el navegador se calculo al analizar el
+// archivo, y entre eso y la carga la maquina pudo despachar o un cambio de
+// carril pudo recalcular el stock. La resta daria otro numero, y ese numero
+// ES la cantidad del traspaso real de inventario.
+//
+// Con 'piezas' no hay resta que pueda salir mal: entran exactamente las que
+// se piden, y el traspaso es por esas. No se mezcla con la via de siempre.
+$piezas = filter_var($body['piezas'] ?? null, FILTER_VALIDATE_INT) ?: null;
 
-if (!$idMaquina || !$numeroCarril || $cantidadNueva === false || $cantidadNueva === null || $cantidadNueva < 0) {
+if ($piezas !== null && $piezas <= 0) {
+    http_response_code(422);
+    echo json_encode(['ok' => false, 'error' => 'Las piezas a cargar deben ser un número mayor que cero.'], JSON_UNESCAPED_UNICODE);
+    exit;
+}
+
+if (!$idMaquina || !$numeroCarril || ($piezas === null && ($cantidadNueva === false || $cantidadNueva === null || $cantidadNueva < 0))) {
     http_response_code(422);
     echo json_encode(['ok' => false, 'error' => 'Faltan datos por ingresar o son inválidos'], JSON_UNESCAPED_UNICODE);
     exit;
 }
 $cantidadActual = max(0, (int) $cantidadActual);
-$delta = $cantidadNueva - $cantidadActual;
+$delta = $piezas ?? ($cantidadNueva - $cantidadActual);
 
 if ($delta === 0) {
     echo json_encode(['ok' => true, 'data' => ['sin_cambios' => true]], JSON_UNESCAPED_UNICODE);
@@ -85,6 +104,8 @@ try {
     }
 
     $usuario = Auth::user()['email'] ?? null;
+
+    $folios = [];
 
     if ($delta > 0) {
         // ---- Surtir / reponer: mismo motor que "Cargar stock (Excel)" ----
@@ -181,7 +202,8 @@ try {
             ]);
             $idReabastecimiento = (int) $insReab->fetchColumn();
 
-            $sinTraspaso = (new LoteRegistrador($pdo))->registrar($idMaquina, $idReabastecimiento, [[
+            $registrador = new LoteRegistrador($pdo);
+            $sinTraspaso = $registrador->registrar($idMaquina, $idReabastecimiento, [[
                 'numero_carril' => $numeroCarril,
                 'id_producto' => $idProducto,
                 'numero_lote' => $numeroLote,
@@ -192,6 +214,12 @@ try {
             if ($sinTraspaso) {
                 throw new \RuntimeException($sinTraspaso[0]['motivo']);
             }
+
+            // Folios del traspaso real (tbl_ReporteTraspasoSucursalSucursal).
+            // Devolverlos es lo que ata esta carga al registro de traspasos:
+            // sin ellos la pantalla dice "listo" y no queda forma de ir del
+            // carril surtido al movimiento de inventario que lo respalda.
+            $folios = $registrador->obtenerFoliosTraspaso();
 
             $pdo->commit();
         } catch (\Throwable $e) {
@@ -211,7 +239,13 @@ try {
         );
     }
 
-    echo json_encode(['ok' => true, 'data' => ['id_maquina' => $idMaquina, 'numero_carril' => $numeroCarril, 'cantidad_nueva' => $cantidadNueva]], JSON_UNESCAPED_UNICODE);
+    echo json_encode(['ok' => true, 'data' => [
+        'id_maquina'     => $idMaquina,
+        'numero_carril'  => $numeroCarril,
+        'cantidad_nueva' => $cantidadNueva,
+        'piezas'         => $delta,
+        'folios'         => array_values($folios),
+    ]], JSON_UNESCAPED_UNICODE);
 } catch (\PDOException $e) {
     // Error real de servidor/BD (ej. falta una columna porque una migración
     // no se corrió todavía) -- PDOException hereda de RuntimeException, así

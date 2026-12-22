@@ -214,6 +214,16 @@ Auth::requireAdmin();
         .ab-sin-sucursal .mono { display: block; margin-top: 6px; color: var(--texto-tenue); }
         .ab-repetidos { border: 1px solid var(--sel-azul-borde); background: var(--sel-azul); border-radius: 10px;
             padding: 10px 12px; margin-bottom: 10px; font-size: 12px; color: var(--sel-azul-texto); line-height: 1.5; }
+        .ab-impedimento { align-self: center; margin-right: auto; font-size: 12px;
+            color: var(--ambar); font-weight: 700; }
+        .modal .acciones button:disabled { opacity: .45; cursor: not-allowed; }
+        .ab-folios { border: 1px solid var(--petroleo); background: var(--bg-hover);
+            border-radius: 10px; padding: 12px 14px; margin-top: 12px; font-size: 13px; line-height: 1.5; }
+        .ab-folios table { width: 100%; border-collapse: collapse; margin-top: 8px; font-size: 12px; }
+        .ab-folios th { text-align: left; padding: 5px 8px; color: var(--texto-tenue);
+            border-bottom: 1px solid var(--linea-suave); font-weight: 700; }
+        .ab-folios td { padding: 5px 8px; border-bottom: 1px solid var(--linea-suave); }
+        .ab-folios tr:last-child td { border-bottom: none; }
         .ab-repetidos.grave { border-color: var(--ambar); background: var(--ambar-wash); }
         .ab-repetidos label { display: flex; align-items: flex-start; gap: 8px; cursor: pointer; margin-top: 8px; font-weight: 700; }
         .ab-repetidos input { margin-top: 2px; }
@@ -416,8 +426,10 @@ Auth::requireAdmin();
             <div class="ab-excel-resumen" id="ab-excel-resumen" hidden></div>
             <div class="ab-excel-tabla" id="ab-excel-tabla"></div>
         </div>
+        <div class="ab-folios" id="ab-folios" hidden></div>
         <div class="modal-mensaje" id="ab-mensaje" style="margin-top:10px;"></div>
         <div class="acciones">
+            <span class="ab-impedimento" id="ab-impedimento" hidden></span>
             <button type="button" class="cancelar" id="ab-cancelar">Cancelar</button>
             <button type="button" class="confirmar" id="ab-confirmar">Abastecer</button>
         </div>
@@ -956,6 +968,8 @@ Auth::requireAdmin();
         document.getElementById('ab-cad-gen').value = '';
         document.getElementById('ab-buscar').value = '';
         document.getElementById('ab-confirmar').disabled = false;
+        document.getElementById('ab-folios').hidden = true;
+        document.getElementById('ab-folios').innerHTML = '';
         lista.innerHTML = '<div class="cargando">Cargando carriles…</div>';
         document.getElementById('ab-stepper').hidden = true;
         limpiarExcel();
@@ -1079,13 +1093,41 @@ Auth::requireAdmin();
             // Mientras haya cambios de carril por confirmar no se carga nada:
             // cargar antes de mover las piezas dejaría stock del medicamento
             // viejo contado dentro del carril del nuevo.
+            // El botón se queda a la vista SIEMPRE que haya un archivo leído, y
+            // se apaga con el motivo escrito al lado. Esconderlo dejaba la
+            // pantalla sin salida visible: se veía el análisis completo y abajo
+            // sólo «Cancelar», sin pista de qué faltaba para poder surtir.
             const pendientes = excelCambios.some(c => c.tipo !== 'bloqueado');
-            // Sin sucursal vinculada el traspaso no se puede registrar y el
-            // servidor rechaza la primera llamada: mejor no ofrecer el botón.
-            btn.hidden = pendientes || excelSinSucursal.length > 0
-                || !(excelLineas && excelLineas.some(l => l.cargar > 0));
+            const hayQueCargar = !!(excelLineas && excelLineas.some(l => l.cargar > 0));
+            btn.hidden = !excelLineas;
+
+            let impedimento = '';
+            if (excelSinSucursal.length) {
+                // Sin sucursal vinculada no hay traspaso que registrar y el
+                // servidor rechaza la primera llamada.
+                impedimento = 'Vincula la sucursal de farmacia antes de surtir.';
+            } else if (pendientes) {
+                // Cargar antes de mover las piezas dejaría stock del
+                // medicamento viejo contado dentro del carril del nuevo.
+                impedimento = 'Confirma primero los cambios de carril de arriba.';
+            } else if (!hayQueCargar) {
+                impedimento = 'Ningún renglón del Excel se puede cargar.';
+            }
+
+            btn.disabled = impedimento !== '';
+            btn.title = impedimento;
+            const nota = document.getElementById('ab-impedimento');
+            nota.textContent = impedimento;
+            nota.hidden = impedimento === '';
             return;
         }
+        // Los otros modos no apagan el botón, pero tienen que DESapagarlo: si
+        // se viene de Excel con un impedimento, quedaría muerto aquí.
+        btn.disabled = false;
+        btn.title = '';
+        const nota = document.getElementById('ab-impedimento');
+        nota.textContent = '';
+        nota.hidden = true;
         btn.hidden = modoAb === 'completo' && pasoActualAb < pasosAb.length;
     }
 
@@ -1349,6 +1391,35 @@ Auth::requireAdmin();
     // Surtir un carril es un traspaso real desde la sucursal vinculada a la
     // máquina. Sin esa sucursal api/resurtir_vendingm.php contesta 422 y no
     // entra ni una pieza. No es un renglón malo: es que no se puede surtir.
+    // Los traspasos que dejó la carga, agrupados por folio. La cantidad que
+    // se enseña es la QUE SE MOVIO en el traspaso, no el stock del carril:
+    // son cosas distintas y confundirlas es justo lo que hay que poder
+    // descartar de un vistazo.
+    function pintarFolios(folios) {
+        const porFolio = new Map();
+        for (const f of folios) {
+            const k = f.folio;
+            if (!porFolio.has(k)) { porFolio.set(k, { folio: k, piezas: 0, carriles: new Set() }); }
+            const g = porFolio.get(k);
+            g.piezas += Number(f.cantidad) || 0;
+            g.carriles.add(f.numero_carril);
+        }
+        const total = [...porFolio.values()].reduce((a, g) => a + g.piezas, 0);
+        const filas = [...porFolio.values()]
+            .sort((a, b) => a.folio - b.folio)
+            .map(g => `<tr><td class="mono">${g.folio}</td>
+                           <td class="mono">${g.piezas}</td>
+                           <td class="mono">${[...g.carriles].sort((x, y) => x - y).join(', ')}</td></tr>`)
+            .join('');
+
+        const caja = document.getElementById('ab-folios');
+        caja.innerHTML = `<b>Traspasos registrados:</b> ${porFolio.size} folio(s) por
+            <b>${total}</b> pieza(s) — las que entraron a los carriles, no el stock que quedó en ellos.
+            <table><thead><tr><th>Folio</th><th>Piezas</th><th>Carriles</th></tr></thead>
+            <tbody>${filas}</tbody></table>`;
+        caja.hidden = false;
+    }
+
     function pintarSinSucursal() {
         const caja = document.getElementById('ab-sin-sucursal');
         if (!excelSinSucursal.length) {
@@ -1645,17 +1716,23 @@ Auth::requireAdmin();
         const msg = document.getElementById('ab-mensaje');
         btn.disabled = true;
         let carrilesListos = 0, lotesListos = 0;
+        const folios = [];   // folios de traspaso que deja cada lote cargado
         try {
             for (const { carril, lineas } of plan) {
                 let corriente = carril.stock;
                 for (const l of lineas) {
                     msg.className = 'modal-mensaje';
                     msg.textContent = `Carril ${etiquetaCarril(carril)} · lote ${l.lote} (${lotesListos + 1} de ${lineasTotal})…`;
+                    // 'piezas' dice cuantas entran, sin restas de por medio:
+                    // esa cifra es la del traspaso real de inventario, y una
+                    // base desactualizada la volveria otra. cantidad_actual y
+                    // cantidad_nueva van para los modos que no la usan.
                     const json = await postResurtir({
                         id_maquina: carril.id_maquina,
                         numero_carril: carril.numero_carril,
                         cantidad_actual: corriente,
                         cantidad_nueva: corriente + l.cant,
+                        piezas: modoAb === 'excel' ? l.cant : undefined,
                         codigo_barras: carril.codigo_barras,
                         numero_lote: l.lote,
                         fecha_caducidad: l.cad,
@@ -1667,6 +1744,7 @@ Auth::requireAdmin();
                         if (lotesListos > 0) { await cargarMaquinas(); await cargarDetalle(); }
                         return;
                     }
+                    for (const f of (json.data && json.data.folios) || []) { folios.push(f); }
                     corriente += l.cant;
                     lotesListos++;
                 }
@@ -1674,11 +1752,25 @@ Auth::requireAdmin();
             }
             msg.className = 'modal-mensaje ok';
             msg.textContent = `Listo: ${carrilesListos} carril(es), ${lotesListos} lote(s), ${piezas} pieza(s).`;
-            setTimeout(async () => {
-                cerrarAbastecer();
+
+            // Cada lote cargado deja un traspaso real de inventario con su
+            // folio. Enseñarlos aquí es lo que ata la carga al registro de
+            // traspasos: sin esto queda un "listo" y ninguna forma de ir del
+            // carril surtido al movimiento que lo respalda.
+            //
+            // Y si hay folios NO se cierra solo: un panel que se va en segundo
+            // y medio no deja ni leerlos.
+            if (folios.length) {
+                pintarFolios(folios);
                 await cargarMaquinas();
                 await cargarDetalle();
-            }, 1100);
+            } else {
+                setTimeout(async () => {
+                    cerrarAbastecer();
+                    await cargarMaquinas();
+                    await cargarDetalle();
+                }, 1100);
+            }
         } catch (e) {
             errorAb(`No se pudo conectar con el servidor. Ya surtidos: ${carrilesListos} carril(es) y ${lotesListos} lote(s).`);
             btn.disabled = false;
