@@ -233,6 +233,11 @@ Auth::requireAdmin();
         .ab-altas ul { margin: 6px 0 0; padding-left: 18px; }
         .ab-altas li { margin-bottom: 2px; }
         .ab-altas .mono { color: var(--texto-tenue); }
+        .ab-faltantes { border: 1px solid var(--ambar); background: var(--ambar-wash);
+            border-radius: 10px; padding: 12px 14px; margin-top: 12px; font-size: 13px; line-height: 1.5; }
+        .ab-faltantes ul { margin: 6px 0 8px; padding-left: 18px; }
+        .ab-faltantes li { margin-bottom: 2px; }
+        .ab-faltantes-nota { color: var(--texto-tenue); font-size: 12px; }
         .ab-excel-tabla .ab-motivo { color: var(--texto-tenue); font-size: 11px; display: block; margin-top: 2px; }
         .ab-excel-tabla .ab-carga { font-weight: 700; color: var(--petroleo); }
         .ab-excel-tabla .ab-sobra { font-weight: 700; color: var(--critico); }
@@ -433,6 +438,7 @@ Auth::requireAdmin();
             <div class="ab-excel-tabla" id="ab-excel-tabla"></div>
         </div>
         <div class="ab-folios" id="ab-folios" hidden></div>
+        <div class="ab-faltantes" id="ab-faltantes" hidden></div>
         <div class="modal-mensaje" id="ab-mensaje" style="margin-top:10px;"></div>
         <div class="acciones">
             <span class="ab-impedimento" id="ab-impedimento" hidden></span>
@@ -1404,6 +1410,21 @@ Auth::requireAdmin();
     // se enseña es la QUE SE MOVIO en el traspaso, no el stock del carril:
     // son cosas distintas y confundirlas es justo lo que hay que poder
     // descartar de un vistazo.
+    // Lo que la sucursal no pudo traspasar. Va aparte de los folios y en
+    // ambar, no en rojo: la carga no fallo, estos renglones concretos no
+    // entraron. Enumerarlos es lo unico que convierte "faltan piezas" en
+    // algo accionable -- sin la lista hay que comparar el Excel contra la
+    // maquina a mano para saber cuales fueron.
+    function pintarSinExistencia(lista) {
+        const caja = document.getElementById('ab-faltantes');
+        caja.innerHTML = `<b>${lista.length} lote(s) no se surtieron</b>: la sucursal no tiene existencia
+            de ese producto para traspasar. El resto sí entró.
+            <ul>${lista.map(x => `<li>${escapeHtml(x)}</li>`).join('')}</ul>
+            <span class="ab-faltantes-nota">Surte la sucursal y vuelve a subir el mismo Excel:
+            lo que ya entró se detecta como lote repetido y no se duplica.</span>`;
+        caja.hidden = false;
+    }
+
     function pintarFolios(folios) {
         const porFolio = new Map();
         for (const f of folios) {
@@ -1627,6 +1648,7 @@ Auth::requireAdmin();
         document.getElementById('ab-excel-tabla').innerHTML = '<div class="cargando">Leyendo el Excel…</div>';
         document.getElementById('ab-cambios').hidden = true;
         document.getElementById('ab-repetidos').hidden = true;
+        document.getElementById('ab-faltantes').hidden = true;
         excelLineas = null;
         excelCambios = [];
         excelToken = null;
@@ -1746,14 +1768,17 @@ Auth::requireAdmin();
         // Por carril, una llamada por lote con la cantidad acumulada.
         const msg = document.getElementById('ab-mensaje');
         btn.disabled = true;
-        let carrilesListos = 0, lotesListos = 0;
+        let carrilesListos = 0, lotesListos = 0, piezasListas = 0, intentos = 0;
         const folios = [];   // folios de traspaso que deja cada lote cargado
+        const sinExistencia = [];   // lotes que la sucursal no pudo traspasar
         try {
             for (const { carril, lineas } of plan) {
                 let corriente = carril.stock;
+                let entraronTodos = 0;
                 for (const l of lineas) {
                     msg.className = 'modal-mensaje';
-                    msg.textContent = `Carril ${etiquetaCarril(carril)} · lote ${l.lote} (${lotesListos + 1} de ${lineasTotal})…`;
+                    intentos++;
+                    msg.textContent = `Carril ${etiquetaCarril(carril)} · lote ${l.lote} (${intentos} de ${lineasTotal})…`;
                     // 'piezas' dice cuantas entran, sin restas de por medio:
                     // esa cifra es la del traspaso real de inventario, y una
                     // base desactualizada la volveria otra. cantidad_actual y
@@ -1768,21 +1793,43 @@ Auth::requireAdmin();
                         numero_lote: l.lote,
                         fecha_caducidad: l.cad,
                     });
+                    // Falta de existencia en la sucursal es cosa de ESTE
+                    // producto: los demás carriles pueden surtirse igual. Se
+                    // apunta y se sigue. Cualquier otro fallo sí detiene la
+                    // carga -- una sucursal sin vincular o un error de base
+                    // de datos van a repetirse en todos los renglones, y
+                    // seguir solo alargaría la lista de errores.
+                    if (!json.ok && json.motivo === 'sin_existencia') {
+                        sinExistencia.push(`${etiquetaCarril(carril)} · ${carril.nombre || l.lote}: ${l.cant} pieza(s)`);
+                        continue;
+                    }
                     if (!json.ok) {
                         errorAb(`Carril ${etiquetaCarril(carril)}, lote ${l.lote}: ${json.error || 'no se pudo guardar'}. ` +
-                            `Ya surtidos: ${carrilesListos} carril(es) completos y ${lotesListos} lote(s) en total.`);
+                            `Ya surtidos: ${carrilesListos} carril(es) completos y ${lotesListos} lote(s) en total.` +
+                            (sinExistencia.length ? ` Antes, ${sinExistencia.length} lote(s) se saltaron por falta de existencia.` : ''));
                         btn.disabled = false;
                         if (lotesListos > 0) { await cargarMaquinas(); await cargarDetalle(); }
                         return;
                     }
                     for (const f of (json.data && json.data.folios) || []) { folios.push(f); }
                     corriente += l.cant;
+                    piezasListas += l.cant;
                     lotesListos++;
+                    entraronTodos++;
                 }
-                carrilesListos++;
+                // Solo cuenta como surtido si entraron todos sus lotes: un
+                // carril al que le falto la mitad no esta completo, y decir
+                // que si manda a nadie a revisarlo.
+                if (entraronTodos === lineas.length) { carrilesListos++; }
             }
-            msg.className = 'modal-mensaje ok';
-            msg.textContent = `Listo: ${carrilesListos} carril(es), ${lotesListos} lote(s), ${piezas} pieza(s).`;
+            msg.className = sinExistencia.length ? 'modal-mensaje' : 'modal-mensaje ok';
+            msg.textContent = lotesListos === 0
+                // Decir "Listo" cuando no entro ni una pieza es lo que hace
+                // que alguien cierre el panel creyendo que surtio.
+                ? `No entro ninguna pieza: los ${sinExistencia.length} lote(s) del Excel no tienen existencia en la sucursal.`
+                : `Listo: ${carrilesListos} carril(es), ${lotesListos} lote(s), ${piezasListas} pieza(s)` +
+                  (piezasListas < piezas ? ` de las ${piezas} planeadas.` : '.');
+            if (sinExistencia.length) { pintarSinExistencia(sinExistencia); }
 
             // Cada lote cargado deja un traspaso real de inventario con su
             // folio. Enseñarlos aquí es lo que ata la carga al registro de
@@ -1791,8 +1838,12 @@ Auth::requireAdmin();
             //
             // Y si hay folios NO se cierra solo: un panel que se va en segundo
             // y medio no deja ni leerlos.
-            if (folios.length) {
-                pintarFolios(folios);
+            // Tampoco se cierra solo si hubo lotes sin existencia, aunque no
+            // haya quedado ni un folio: ese es justo el caso en que el aviso
+            // es TODO lo que la persona se lleva de la pantalla.
+            if (folios.length || sinExistencia.length) {
+                if (folios.length) { pintarFolios(folios); }
+                btn.disabled = false;
                 await cargarMaquinas();
                 await cargarDetalle();
             } else {
@@ -1803,7 +1854,8 @@ Auth::requireAdmin();
                 }, 1100);
             }
         } catch (e) {
-            errorAb(`No se pudo conectar con el servidor. Ya surtidos: ${carrilesListos} carril(es) y ${lotesListos} lote(s).`);
+            errorAb(`No se pudo conectar con el servidor. Ya surtidos: ${carrilesListos} carril(es) y ${lotesListos} lote(s).` +
+                (sinExistencia.length ? ` Antes, ${sinExistencia.length} lote(s) se saltaron por falta de existencia.` : ''));
             btn.disabled = false;
             if (lotesListos > 0) { await cargarMaquinas(); await cargarDetalle(); }
         }

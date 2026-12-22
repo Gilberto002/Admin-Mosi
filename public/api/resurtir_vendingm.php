@@ -212,7 +212,24 @@ try {
             ]], $idSucursalOrigen, (int) Auth::id());
 
             if ($sinTraspaso) {
-                throw new \RuntimeException($sinTraspaso[0]['motivo']);
+                // Que la sucursal no tenga existencia de ESTE producto no
+                // dice nada de los demas: el siguiente carril puede surtirse
+                // sin problema. LoteRegistrador ya lo trata asi -- lo apunta
+                // y sigue con el resto de los lotes -- pero aqui solo viene
+                // un lote por llamada, asi que la unica forma de que la
+                // pantalla pueda seguir es decirle por que fallo.
+                //
+                // Se devuelve un codigo, no solo el texto: comparar mensajes
+                // en el navegador se rompe en cuanto alguien reescribe una
+                // frase, y lo que se rompe es la decision de seguir o parar.
+                $pdo->rollBack();
+                http_response_code(422);
+                echo json_encode([
+                    'ok'     => false,
+                    'error'  => $sinTraspaso[0]['motivo'],
+                    'motivo' => 'sin_existencia',
+                ], JSON_UNESCAPED_UNICODE);
+                exit;
             }
 
             // Folios del traspaso real (tbl_ReporteTraspasoSucursalSucursal).
