@@ -596,6 +596,87 @@ foreach (['Stock', 'Cantidad', 'Cant', '', 'Stock de entrada'] as $enc) {
     comprobar("'{$enc}' NO dice contenido", $r['resumen']['dice_contenido'] === false);
 }
 
+// --- Un carril con VARIOS LOTES: lo normal en un planograma real.
+//
+// "Se cargo el resto del medicamento pero con otro lote": el Excel trae la
+// misma ubicacion varias veces, con lotes distintos. Sus piezas se suman
+// sobre el mismo hueco. Lo que esto comprueba es que la pantalla cuente la
+// historia bien -- nada de esto falla al cargar, solo miente al leerse.
+
+// Caso de la captura: carril con 10 de 15 y tres lotes de 1, 5 y 9.
+$r = AbastoExcelReparto::repartir([
+    fila(['numero_carril' => 2, 'numero_lote' => 'FD260751', 'cantidad' => 1]),
+    fila(['numero_carril' => 2, 'numero_lote' => 'FD260750', 'cantidad' => 5]),
+    fila(['numero_carril' => 2, 'numero_lote' => 'FD263486', 'cantidad' => 9]),
+], $porCabina, ['50:2' => carril(10, 15)]);
+$l = $r['lineas'];
+comprobar('multilote: el hueco se reparte', [$l[0]['cargar'], $l[1]['cargar'], $l[2]['cargar']] === [1, 4, 0],
+    implode(',', array_column($l, 'cargar')));
+// "queda" tiene que AVANZAR. Antes decia 11, 14 y luego 10: el tercer
+// renglon ignoraba lo que los dos de arriba ya habian metido, y retroceder
+// de 14 a 10 manda a buscar un error que no existe.
+comprobar('multilote: "queda" avanza y no retrocede', [$l[0]['queda'], $l[1]['queda'], $l[2]['queda']] === [11, 15, 15],
+    implode(',', array_column($l, 'queda')));
+comprobar('multilote: el ultimo queda en la capacidad', $l[2]['queda'] === 15, (string) $l[2]['queda']);
+comprobar('multilote: el primero no se marca como continuacion', $l[0]['con_lotes'] === false);
+comprobar('multilote: el segundo y el tercero si', $l[1]['con_lotes'] === true && $l[2]['con_lotes'] === true);
+
+// El motivo tiene que distinguir "lo llenaron los lotes de arriba" de
+// "estaba lleno". Antes decia "ya esta lleno (10 de 15)", una frase que se
+// contradice sola.
+comprobar('multilote: el motivo culpa a los lotes de arriba',
+    str_contains($l[2]['motivo'], 'lotes anteriores de este Excel'), $l[2]['motivo']);
+comprobar('multilote: y NO dice que ya estaba lleno',
+    !str_contains($l[2]['motivo'], 'ya esta lleno'), $l[2]['motivo']);
+comprobar('multilote: el parcial avisa del hueco ya usado',
+    str_contains($l[1]['motivo'], 'lotes de arriba'), $l[1]['motivo']);
+comprobar('multilote: cuenta 1 carril con varios lotes', $r['resumen']['carriles_multilote'] === 1,
+    (string) $r['resumen']['carriles_multilote']);
+comprobar('multilote: un solo carril surtido', $r['resumen']['carriles'] === 1, (string) $r['resumen']['carriles']);
+comprobar('multilote: 5 piezas en total', $r['resumen']['piezas'] === 5, (string) $r['resumen']['piezas']);
+
+// Un carril que SI estaba lleno de antes conserva su mensaje: el primer
+// renglon no tiene lotes arriba a los que culpar.
+$r = AbastoExcelReparto::repartir([
+    fila(['numero_carril' => 3, 'cantidad' => 4]),
+    fila(['numero_carril' => 3, 'numero_lote' => 'L-200', 'cantidad' => 6]),
+], $porCabina, ['50:3' => carril(15, 15)]);
+comprobar('lleno de antes: el primero dice que estaba lleno',
+    str_contains($r['lineas'][0]['motivo'], 'ya esta lleno'), $r['lineas'][0]['motivo']);
+comprobar('lleno de antes: el segundo tambien, no culpa a los de arriba',
+    str_contains($r['lineas'][1]['motivo'], 'ya esta lleno'), $r['lineas'][1]['motivo']);
+
+// Un carril con un solo renglon no se cuenta como multilote, ni se marca.
+$r = AbastoExcelReparto::repartir([
+    fila(['numero_carril' => 4, 'cantidad' => 3]),
+    fila(['numero_carril' => 5, 'cantidad' => 3]),
+], $porCabina, ['50:4' => carril(0, 20), '50:5' => carril(0, 20)]);
+comprobar('un lote por carril: ningun multilote', $r['resumen']['carriles_multilote'] === 0,
+    (string) $r['resumen']['carriles_multilote']);
+comprobar('un lote por carril: ninguno marcado',
+    $r['lineas'][0]['con_lotes'] === false && $r['lineas'][1]['con_lotes'] === false);
+
+// Dos carriles con tres lotes cada uno: se cuentan los dos.
+$r = AbastoExcelReparto::repartir([
+    fila(['numero_carril' => 6, 'cantidad' => 1]), fila(['numero_carril' => 6, 'numero_lote' => 'B', 'cantidad' => 1]),
+    fila(['numero_carril' => 7, 'cantidad' => 1]), fila(['numero_carril' => 7, 'numero_lote' => 'B', 'cantidad' => 1]),
+], $porCabina, ['50:6' => carril(0, 20), '50:7' => carril(0, 20)]);
+comprobar('dos carriles multilote se cuentan los dos', $r['resumen']['carriles_multilote'] === 2,
+    (string) $r['resumen']['carriles_multilote']);
+
+// Los renglones del MISMO carril pueden venir separados en el Excel, no
+// pegados. La cuenta sigue siendo por carril, no por renglones contiguos.
+$r = AbastoExcelReparto::repartir([
+    fila(['numero_carril' => 8, 'cantidad' => 4]),
+    fila(['numero_carril' => 9, 'cantidad' => 4]),
+    fila(['numero_carril' => 8, 'numero_lote' => 'L-999', 'cantidad' => 4]),
+], $porCabina, ['50:8' => carril(0, 6), '50:9' => carril(0, 20)]);
+comprobar('renglones separados: siguen siendo el mismo carril',
+    $r['lineas'][2]['con_lotes'] === true, 'no se marco');
+comprobar('renglones separados: el hueco ya estaba usado',
+    $r['lineas'][2]['cargar'] === 2 && $r['lineas'][2]['queda'] === 6,
+    'carga=' . $r['lineas'][2]['cargar'] . ' queda=' . $r['lineas'][2]['queda']);
+
 if ($fallos > 0) {
     fwrite(STDERR, PHP_EOL . $fallos . ' comprobacion(es) fallaron.' . PHP_EOL);
     exit(1);

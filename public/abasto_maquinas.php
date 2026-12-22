@@ -238,6 +238,8 @@ Auth::requireAdmin();
         .ab-faltantes ul { margin: 6px 0 8px; padding-left: 18px; }
         .ab-faltantes li { margin-bottom: 2px; }
         .ab-faltantes-nota { color: var(--texto-tenue); font-size: 12px; }
+        .ab-excel-tabla tr.sigue td { border-top: none; }
+        .ab-excel-tabla .ab-sigue { color: var(--texto-tenue); padding-left: 4px; }
         .ab-excel-tabla .ab-motivo { color: var(--texto-tenue); font-size: 11px; display: block; margin-top: 2px; }
         .ab-excel-tabla .ab-carga { font-weight: 700; color: var(--petroleo); }
         .ab-excel-tabla .ab-sobra { font-weight: 700; color: var(--critico); }
@@ -1371,8 +1373,14 @@ Auth::requireAdmin();
                 ? ` · <b>${r.repetidos}</b> renglón(es) repiten un lote del carril y <b>quedan fuera</b>`
                 : ` · <b>${r.repetidos}</b> renglón(es) repiten un lote que el carril ya tiene`)
             : '';
+        // Ver la misma ubicación tres veces parece un error del archivo, y no
+        // lo es: es el mismo carril surtido con varios lotes. Decirlo aquí
+        // evita que alguien se ponga a "corregir" el Excel.
+        const multi = r.carriles_multilote > 0
+            ? ` <b>${r.carriles_multilote}</b> carril(es) traen más de un lote: son renglones distintos del mismo carril, y sus piezas se suman.`
+            : '';
         caja.innerHTML = `Se leyeron <b>${r.filas}</b> renglón(es) de <b>${escapeHtml(d.archivo)}</b>. ` +
-            `Se cargarían <b class="ab-carga">${r.piezas}</b> pieza(s) en <b>${r.carriles}</b> carril(es)${sobran}${malas}${repes}.`;
+            `Se cargarían <b class="ab-carga">${r.piezas}</b> pieza(s) en <b>${r.carriles}</b> carril(es)${sobran}${malas}${repes}.${multi}`;
         caja.hidden = false;
 
         const filas = d.lineas.map(l => {
@@ -1380,9 +1388,14 @@ Auth::requireAdmin();
                 : l.cargar > 0 ? (l.sobra > 0 ? 'parcial' : '') : 'descartada';
             const hoy = l.stock_hoy === null ? '—' : `${l.stock_hoy}/${l.capacidad || '?'}`;
             const queda = l.queda === null ? '—' : l.queda;
-            return `<tr class="${clase}">
+            // El carril se escribe una vez; los lotes siguientes llevan "↳".
+            // Repetir "M-2" tres veces es lo que hace pensar en un duplicado.
+            const celdaCarril = l.con_lotes
+                ? `<span class="ab-sigue" title="Otro lote del mismo carril">↳</span>`
+                : escapeHtml(etiquetaExcel(l));
+            return `<tr class="${clase}${l.con_lotes ? ' sigue' : ''}">
                 <td class="mono">${l.fila}</td>
-                <td class="mono">${escapeHtml(etiquetaExcel(l))}</td>
+                <td class="mono">${celdaCarril}</td>
                 <td>${escapeHtml(l.producto_carril || l.nombre || '—')}
                     ${l.motivo ? `<span class="ab-motivo">${escapeHtml(l.motivo)}</span>` : ''}</td>
                 <td class="mono">${escapeHtml(l.numero_lote || '—')}</td>

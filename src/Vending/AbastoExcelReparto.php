@@ -82,6 +82,8 @@ final class AbastoExcelReparto
         $pareceRespaldo = $diceContenido || $porEstadistica;
 
         $libre    = [];
+        $acumulado = [];   // lo que este Excel lleva metido en cada carril
+        $porCarril = [];   // cuantos renglones trae el Excel para cada carril
         $lineas   = [];
         $carriles = [];
         $piezas   = 0;
@@ -114,6 +116,7 @@ final class AbastoExcelReparto
                 'id_maquina'      => null,
                 'stock_hoy'       => null,
                 'capacidad'       => null,
+                'con_lotes'       => false,   // otro lote del mismo carril ya cargo arriba
                 'cargar'          => 0,
                 'sobra'           => 0,
                 'queda'           => null,
@@ -208,19 +211,44 @@ final class AbastoExcelReparto
             $cabe = min($cantidad, $libre[$llave]);
             $libre[$llave] -= $cabe;
 
-            $linea['cargar'] = $cabe;
-            $linea['sobra']  = $cantidad - $cabe;
-            $linea['queda']  = $estado['stock'] + $cabe;
+            // Lo que este Excel ya metio en ESTE carril en renglones
+            // anteriores. Un carril con varios lotes es lo normal -- se
+            // surtio el resto del medicamento con otro lote --, y sin esta
+            // cuenta la columna "queda" retrocedia en cada renglon nuevo:
+            // decia el stock de partida mas lo de ese renglon, ignorando
+            // los de arriba. Tres lotes sobre un carril con 10 de 15 daban
+            // 11, 14 y luego 10 otra vez.
+            $porCarril[$llave] = ($porCarril[$llave] ?? 0) + 1;
+
+            $yaCargado = $acumulado[$llave] ?? 0;
+            $acumulado[$llave] = $yaCargado + $cabe;
+
+            $linea['cargar']    = $cabe;
+            $linea['sobra']     = $cantidad - $cabe;
+            $linea['queda']     = $estado['stock'] + $acumulado[$llave];
+            $linea['con_lotes'] = $yaCargado > 0;
 
             if ($cabe === 0) {
                 $linea['estado'] = 'lleno';
-                $linea['motivo'] = 'El carril ya esta lleno (' . $estado['stock'] . ' de '
-                    . $estado['capacidad'] . '); no entra ninguna pieza.';
+                // Que el hueco lo hayan ocupado los lotes anteriores de este
+                // mismo archivo NO es lo mismo que encontrar el carril lleno,
+                // y el mensaje tiene que distinguirlo: antes decia "ya esta
+                // lleno (10 de 15)", una frase que se contradice sola y manda
+                // a buscar un error que no existe.
+                $linea['motivo'] = $yaCargado > 0
+                    ? 'Los lotes anteriores de este Excel ya ocuparon el hueco ('
+                      . $yaCargado . ' pieza(s) sobre las ' . $estado['stock'] . ' que habia, de '
+                      . $estado['capacidad'] . '); aqui ya no entra ninguna.'
+                    : 'El carril ya esta lleno (' . $estado['stock'] . ' de '
+                      . $estado['capacidad'] . '); no entra ninguna pieza.';
                 $malas++;
             } elseif ($linea['sobra'] > 0) {
                 $linea['estado'] = 'parcial';
                 $linea['motivo'] = 'Solo caben ' . $cabe . ' de las ' . $cantidad
-                    . '; sobran ' . $linea['sobra'] . ' pieza(s).';
+                    . '; sobran ' . $linea['sobra'] . ' pieza(s).'
+                    . ($yaCargado > 0
+                        ? ' El hueco ya lo habian usado ' . $yaCargado . ' pieza(s) de los lotes de arriba.'
+                        : '');
             }
 
             $piezas += $cabe;
@@ -236,6 +264,11 @@ final class AbastoExcelReparto
             'resumen' => [
                 'filas'        => count($lineas),
                 'carriles'     => count($carriles),
+                // Cuantos carriles traen mas de un renglon. Es lo normal --
+                // se surtio el resto del medicamento con otro lote -- pero
+                // sin decirlo, ver la misma ubicacion tres veces parece un
+                // error del archivo.
+                'carriles_multilote' => count(array_filter($porCarril, static fn(int $n): bool => $n > 1)),
                 'piezas'       => $piezas,
                 'sobran'       => $sobran,
                 'con_problema' => $malas,
