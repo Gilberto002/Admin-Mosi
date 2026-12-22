@@ -288,6 +288,9 @@ Auth::requireAdmin();
                 box-shadow: 0 0 0 3px var(--sel-azul-borde); }
         }
         /* En el listado, el que ya tiene carril. */
+        .pl-carga { border-left: 3px solid var(--petroleo); background: var(--petroleo-wash);
+                padding: 7px 10px; border-radius: 0 8px 8px 0; margin-top: 10px; font-size: 12px; }
+        .pl-previa td .entra { font-size: 11px; color: var(--petroleo); margin-top: 2px; }
         .pl-med .sin-pz { color: var(--texto-tenue); }
         .pl-med .alta { font-size: 11px; color: var(--ambar); margin-top: 2px; }
         .pl-med.sugiere { border-left: 3px solid var(--sel-azul-borde); }
@@ -939,8 +942,9 @@ Auth::requireAdmin();
 
         cont.innerHTML = `
             <div class="pl-ayuda">
-                Arrastra un medicamento de la sucursal a un carril, o un carril sobre otro para
-                intercambiarlos. Nada se aplica hasta que confirmes.
+                Arrastra un medicamento de la sucursal a un carril: se asigna <b>y se carga</b> con
+                lo máximo que quepa. Un carril sobre otro los intercambia. Nada se aplica hasta que
+                confirmes.
             </div>
             <div class="pl-editor">
                 <aside class="pl-sucursal">
@@ -1052,8 +1056,12 @@ Auth::requireAdmin();
         // dentro de la maquina: esconderlo del listado no vendria de ningun
         // arrastre del usuario y le quitaria la opcion de llevarlo a otro
         // carril.
-        const colocados = new Set((plPrevia && plPrevia.carriles || [])
-            .filter(c => !c.desde_carril).map(c => c.entra.codigo));
+        const colocados = new Set([
+            ...(plPrevia && plPrevia.carriles || []).filter(c => !c.desde_carril).map(c => c.entra.codigo),
+            // Una reposicion no cambia el planograma, pero el medicamento
+            // tambien quedo colocado y con sus piezas comprometidas.
+            ...(plPrevia && plPrevia.cargas || []).map(g => g.codigo),
+        ]);
         const donde = carrilesPorCodigo(m);
 
         const q = plFiltro.trim().toLowerCase();
@@ -1244,10 +1252,24 @@ Auth::requireAdmin();
         const avisos = (p.avisos || []).map(a =>
             `<div class="pl-aviso">${escapeHtml(a)}</div>`).join('');
 
+        // Lo que se surte. Va antes de la tabla de planograma porque una
+        // reposicion no cambia ningun carril y aun asi hay algo que
+        // confirmar: si solo mirara 'carriles', la pantalla diria que no
+        // pasa nada mientras se mueven piezas de verdad.
+        const totalCar = (p.cargas || []).reduce((s, g) => s + g.piezas, 0);
+        const car = totalCar > 0
+            ? `<div class="pl-carga"><b>${totalCar} pieza(s)</b> de
+               <b>${p.cargas.length} carril(es)</b> salen de la sucursal y entran a la máquina:
+               ${p.cargas.map(g => `${escapeHtml(g.nombre)} (${g.piezas} al carril ${g.numero_carril},
+                 queda en ${g.stock_final}/${g.capacidad})`).join(', ')}.
+               Los lotes los elige el traspaso por caducidad.</div>`
+            : '';
+
         if (!p.carriles.length) {
-            caja.innerHTML = `<h4>Vista previa</h4>
-                <div class="pl-vacia">Ningún carril cambiaría de medicamento.</div>${errores}${avisos}`;
-            if (btn) { btn.disabled = true; }
+            caja.innerHTML = `<h4>Vista previa</h4>${car}
+                ${totalCar > 0 ? '' : '<div class="pl-vacia">Ningún carril cambiaría de medicamento.</div>'}
+                ${errores}${avisos}`;
+            if (btn) { btn.disabled = totalCar === 0 || (p.errores || []).length > 0 || p.sin_sucursal; }
             return;
         }
 
@@ -1262,7 +1284,10 @@ Auth::requireAdmin();
                     ? `Intercambio con el carril <b>${c.desde_carril}</b>, con sus <b>${c.piezas_viajan}</b> pieza(s)`
                     : (c.sale.piezas > 0
                         ? `Las <b>${c.sale.piezas}</b> pieza(s) de ${escapeHtml(c.sale.nombre)} vuelven a la sucursal`
-                        : 'El carril estaba vacío')}</td>
+                        : 'El carril estaba vacío')}${(() => {
+                    const g = (p.cargas || []).find(x => x.llave === c.llave);
+                    return g ? `<div class="entra">y entran <b>${g.piezas}</b> pieza(s) de la sucursal</div>` : '';
+                })()}</td>
             </tr>`).join('');
 
         // La devolucion se enseña aparte y con su total: es lo unico que saca
@@ -1278,7 +1303,7 @@ Auth::requireAdmin();
         caja.innerHTML = `<h4>Vista previa — ${p.carriles.length} carril(es) cambian</h4>
             <table><thead><tr>
                 <th>Carril</th><th>Sale</th><th></th><th>Entra</th><th>Qué pasa con las piezas</th>
-            </tr></thead><tbody>${filas}</tbody></table>${dev}${avisos}${errores}`;
+            </tr></thead><tbody>${filas}</tbody></table>${car}${dev}${avisos}${errores}`;
 
         if (btn) { btn.disabled = (p.errores || []).length > 0 || p.sin_sucursal; }
     }
@@ -1321,11 +1346,16 @@ Auth::requireAdmin();
             ? `<table style="width:100%;border-collapse:collapse;font-size:12px;margin-top:8px;">
                  <thead><tr><th style="text-align:left;padding:4px 6px;">Folio</th>
                  <th style="text-align:left;padding:4px 6px;">Medicamento</th>
-                 <th style="text-align:left;padding:4px 6px;">Piezas</th></tr></thead>
+                 <th style="text-align:left;padding:4px 6px;">Carril</th>
+                 <th style="text-align:left;padding:4px 6px;">Piezas</th>
+                 <th style="text-align:left;padding:4px 6px;">Sentido</th></tr></thead>
                  <tbody>${d.folios.map(f => `<tr>
                    <td class="mono" style="padding:4px 6px;">${f.folio}</td>
                    <td style="padding:4px 6px;">${escapeHtml(f.nombre)}</td>
-                   <td class="mono" style="padding:4px 6px;">${f.cantidad}</td></tr>`).join('')}</tbody></table>`
+                   <td class="mono" style="padding:4px 6px;">${f.numero_carril ?? '—'}</td>
+                   <td class="mono" style="padding:4px 6px;">${f.cantidad}</td>
+                   <td style="padding:4px 6px;">${f.entra ? 'sucursal → carril' : 'carril → sucursal'}</td>
+                   </tr>`).join('')}</tbody></table>`
             : '';
         const altas = (d.altas || []).length
             ? `<div class="pl-aviso">Se dieron de alta en el catálogo de la vending:
@@ -1335,7 +1365,9 @@ Auth::requireAdmin();
         document.getElementById('plr-cuerpo').innerHTML = `
             <p><b>${d.carriles}</b> carril(es) cambiaron de medicamento.
             ${d.piezas_movidas > 0 ? `<b>${d.piezas_movidas}</b> pieza(s) se movieron entre carriles.` : ''}
-            ${d.piezas_devueltas > 0 ? `<b>${d.piezas_devueltas}</b> pieza(s) volvieron a la sucursal.` : ''}</p>
+            ${d.piezas_devueltas > 0 ? `<b>${d.piezas_devueltas}</b> pieza(s) volvieron a la sucursal.` : ''}
+            ${d.piezas_cargadas > 0 ? `<b>${d.piezas_cargadas}</b> pieza(s) entraron de la sucursal
+              a <b>${d.cargas}</b> carril(es).` : ''}</p>
             <ul style="margin:8px 0 0;padding-left:18px;font-size:12.5px;line-height:1.55;">
                 ${(d.detalle || []).map(x => `<li>${escapeHtml(x)}</li>`).join('')}
             </ul>${folios}${altas}`;

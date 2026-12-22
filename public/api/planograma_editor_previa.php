@@ -55,6 +55,9 @@ try {
         'data' => [
             'carriles'  => $d['carriles'],
             'devueltos' => $d['devueltos'],
+            // Lo que se surte: un arrastre desde la sucursal ademas carga el
+            // carril hasta donde llegue.
+            'cargas'    => $d['cargas'],
             'errores'   => $d['errores'],
             'avisos'    => PlanogramaEditor::avisos($d['carriles'], $ctx['hoy']),
             // Sin sucursal vinculada no hay a donde devolver piezas, y el

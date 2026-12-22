@@ -62,6 +62,11 @@ comprobar('regla 1: un carril cambia', count($r['carriles']) === 1, (string) cou
 comprobar('regla 1: entra el arrastrado', ($r['carriles'][0]['entra']['codigo'] ?? '') === OME);
 comprobar('regla 1: sale el que estaba', ($r['carriles'][0]['sale']['codigo'] ?? '') === IBU);
 comprobar('regla 1: no devuelve nada', $r['devueltos'] === [], json_encode($r['devueltos']));
+// El carril 2 esta vacio y admite 15; la sucursal puede mover 50.
+comprobar('regla 1: carga una vez', count($r['cargas']) === 1, (string) count($r['cargas']));
+comprobar('regla 1: lo llena hasta su capacidad', ($r['cargas'][0]['piezas'] ?? 0) === 15,
+    (string) ($r['cargas'][0]['piezas'] ?? 0));
+comprobar('regla 1: la carga sabe su carril', ($r['cargas'][0]['numero_carril'] ?? 0) === 2);
 
 // =====================================================================
 // REGLA 2: carril ocupado por otro -> el ocupante vuelve CON SUS PIEZAS.
@@ -74,13 +79,111 @@ comprobar('regla 2: devuelve sus 12 piezas', ($r['devueltos'][0]['piezas'] ?? 0)
     (string) ($r['devueltos'][0]['piezas'] ?? 0));
 comprobar('regla 2: dice de que carril salen', ($r['devueltos'][0]['numero_carril'] ?? 0) === 1);
 comprobar('regla 2: el carril queda con el nuevo', ($r['carriles'][0]['entra']['codigo'] ?? '') === IBU);
+// El 1 tenia 12 de PARA; se devuelven, el carril queda vacio y entra IBU
+// llenandolo: 15, no 3. Las piezas devueltas NO cuentan como hueco ocupado.
+comprobar('regla 2: carga el carril entero', ($r['cargas'][0]['piezas'] ?? 0) === 15,
+    (string) ($r['cargas'][0]['piezas'] ?? 0));
+comprobar('regla 2: carga lo que entro, no lo que salio', ($r['cargas'][0]['codigo'] ?? '') === IBU);
 
-// El mismo medicamento no es un cambio de planograma.
+// =====================================================================
+// REPOSICION: el carril ya dispensa ese medicamento. No cambia el
+// planograma; se le cargan piezas hasta llenarlo.
+// =====================================================================
 $r = PlanogramaEditor::derivar([['tipo' => 'sucursal', 'codigo' => PARA, 'carril' => '50:1']], $hoy, $catalogo);
-comprobar('mismo medicamento: se rechaza', count($r['errores']) === 1, json_encode($r['errores']));
-comprobar('mismo medicamento: lo explica',
-    str_contains($r['errores'][0]['motivo'], 'abasto'), $r['errores'][0]['motivo']);
-comprobar('mismo medicamento: no cambia nada', $r['carriles'] === []);
+comprobar('reposicion: sin errores', $r['errores'] === [], json_encode($r['errores']));
+comprobar('reposicion: no cambia el planograma', $r['carriles'] === [], json_encode($r['carriles']));
+comprobar('reposicion: no devuelve nada', $r['devueltos'] === []);
+comprobar('reposicion: carga solo el hueco', ($r['cargas'][0]['piezas'] ?? 0) === 3,
+    (string) ($r['cargas'][0]['piezas'] ?? 0));
+
+// Carril lleno: la reposicion no mueve nada y lo dice con sus cifras.
+$lleno = $hoy;
+$lleno['50:1']['stock'] = 15;
+$r = PlanogramaEditor::derivar([['tipo' => 'sucursal', 'codigo' => PARA, 'carril' => '50:1']], $lleno, $catalogo);
+comprobar('carril lleno: un error', count($r['errores']) === 1, json_encode($r['errores']));
+comprobar('carril lleno: dice que esta lleno',
+    str_contains($r['errores'][0]['motivo'] ?? '', 'lleno'), $r['errores'][0]['motivo'] ?? '');
+comprobar('carril lleno: no carga nada', $r['cargas'] === []);
+
+// La sucursal sin piezas por mover: tampoco carga, y el motivo es otro.
+$sinPz = $catalogo;
+$sinPz[PARA]['movibles'] = 0;
+$r = PlanogramaEditor::derivar([['tipo' => 'sucursal', 'codigo' => PARA, 'carril' => '50:1']], $hoy, $sinPz);
+comprobar('sin piezas: un error', count($r['errores']) === 1, json_encode($r['errores']));
+comprobar('sin piezas: el motivo habla de la sucursal',
+    str_contains($r['errores'][0]['motivo'] ?? '', 'sucursal'), $r['errores'][0]['motivo'] ?? '');
+
+// EL POOL: el mismo medicamento a dos carriles no promete dos veces las
+// mismas piezas. OME puede mover 10; el 2 esta vacio (15) y el 3 tiene 7
+// de 15. El primero se lleva 10 y al segundo no le queda nada.
+$pocas = $catalogo;
+$pocas[OME]['movibles'] = 10;
+$r = PlanogramaEditor::derivar([
+    ['tipo' => 'sucursal', 'codigo' => OME, 'carril' => '50:2'],
+    ['tipo' => 'sucursal', 'codigo' => OME, 'carril' => '50:3'],
+], $hoy, $pocas);
+comprobar('pool: una sola carga', count($r['cargas']) === 1, json_encode($r['cargas']));
+comprobar('pool: se lleva las 10 del primero', ($r['cargas'][0]['piezas'] ?? 0) === 10,
+    (string) ($r['cargas'][0]['piezas'] ?? 0));
+comprobar('pool: el segundo avisa de que ya se repartieron',
+    count($r['errores']) === 1 && str_contains($r['errores'][0]['motivo'] ?? '', 'repartidas'),
+    json_encode($r['errores']));
+
+// Dos arrastres al MISMO carril son una sola carga, no dos renglones.
+$r = PlanogramaEditor::derivar([
+    ['tipo' => 'sucursal', 'codigo' => PARA, 'carril' => '50:1'],
+    ['tipo' => 'sucursal', 'codigo' => PARA, 'carril' => '50:1'],
+], $hoy, $catalogo);
+comprobar('repetido: una sola carga', count($r['cargas']) === 1, json_encode($r['cargas']));
+comprobar('repetido: no carga dos veces el hueco', ($r['cargas'][0]['piezas'] ?? 0) === 3,
+    (string) ($r['cargas'][0]['piezas'] ?? 0));
+comprobar('repetido: el segundo dice que ya esta lleno',
+    count($r['errores']) === 1 && str_contains($r['errores'][0]['motivo'] ?? '', 'lleno'),
+    json_encode($r['errores']));
+
+// Un intercambio entre carriles NO carga nada de la sucursal.
+$r = PlanogramaEditor::derivar([['tipo' => 'carril', 'desde' => '50:1', 'hacia' => '50:3']], $hoy, $catalogo);
+comprobar('intercambio: no carga de la sucursal', $r['cargas'] === [], json_encode($r['cargas']));
+
+// Cargar y despues cambiar de idea NO devuelve lo cargado: se cancela. Esas
+// piezas siguen en la sucursal, nada se ha aplicado. Devolverlas seria un
+// traspaso de ida y una correccion de vuelta por piezas que no se movieron.
+$r = PlanogramaEditor::derivar([
+    ['tipo' => 'sucursal', 'codigo' => IBU, 'carril' => '50:1'],   // PARA (12) vuelve, entra IBU y carga 15
+    ['tipo' => 'sucursal', 'codigo' => OME, 'carril' => '50:1'],   // ahora OME: las 15 de IBU se cancelan
+], $hoy, $catalogo);
+comprobar('cancelar: solo vuelve PARA', count($r['devueltos']) === 1
+    && ($r['devueltos'][0]['codigo'] ?? '') === PARA, json_encode($r['devueltos']));
+comprobar('cancelar: no se devuelve lo que nunca salio de la sucursal',
+    ($r['devueltos'][0]['piezas'] ?? 0) === 12, (string) ($r['devueltos'][0]['piezas'] ?? 0));
+comprobar('cancelar: una sola carga, la ultima', count($r['cargas']) === 1
+    && ($r['cargas'][0]['codigo'] ?? '') === OME, json_encode($r['cargas']));
+
+// Y lo cancelado vuelve al pool: si solo habia 15 movibles de IBU, el
+// siguiente carril se las puede llevar enteras.
+$justas = $catalogo;
+$justas[IBU]['movibles'] = 15;
+$r = PlanogramaEditor::derivar([
+    ['tipo' => 'sucursal', 'codigo' => IBU, 'carril' => '50:1'],   // se lleva las 15
+    ['tipo' => 'sucursal', 'codigo' => OME, 'carril' => '50:1'],   // y se cancelan
+    ['tipo' => 'sucursal', 'codigo' => IBU, 'carril' => '50:2'],   // vuelven a estar libres
+], $hoy, $justas);
+comprobar('cancelar: lo cancelado vuelve al pool', $r['errores'] === [], json_encode($r['errores']));
+$porCod = [];
+foreach ($r['cargas'] as $g) { $porCod[$g['codigo']] = $g; }
+comprobar('cancelar: el segundo carril se lleva las 15',
+    ($porCod[IBU]['piezas'] ?? 0) === 15, json_encode($r['cargas']));
+
+// Lo pendiente de cargar SIGUE a su medicamento si el carril se intercambia
+// despues: el aplicador mueve primero los lotes y carga al final, asi que
+// la carga tiene que caer donde el medicamento acabo.
+$r = PlanogramaEditor::derivar([
+    ['tipo' => 'sucursal', 'codigo' => IBU, 'carril' => '50:1'],   // IBU entra al 1 con 15
+    ['tipo' => 'carril', 'desde' => '50:1', 'hacia' => '50:3'],    // y el 1 se intercambia con el 3
+], $hoy, $catalogo);
+comprobar('pendiente: la carga acaba en el carril 3', count($r['cargas']) === 1
+    && ($r['cargas'][0]['numero_carril'] ?? 0) === 3, json_encode($r['cargas']));
+comprobar('pendiente: y es la de IBU', ($r['cargas'][0]['codigo'] ?? '') === IBU);
 
 // =====================================================================
 // REGLA 3: intercambio entre carriles. Ninguna pieza sale de la maquina.

@@ -68,7 +68,9 @@ try {
         ], JSON_UNESCAPED_UNICODE);
         exit;
     }
-    if ($d['carriles'] === []) {
+    // Una reposicion no cambia el planograma y aun asi hay algo que hacer:
+    // surtir el carril. Mirar solo 'carriles' la habria rechazado.
+    if ($d['carriles'] === [] && $d['cargas'] === []) {
         http_response_code(422);
         echo json_encode(['ok' => false, 'error' => 'No queda ningun cambio por aplicar.'], JSON_UNESCAPED_UNICODE);
         exit;
@@ -79,6 +81,7 @@ try {
         (int) $idMaquina,
         $d['carriles'],
         $d['devueltos'],
+        $d['cargas'],
         $ctx['hoy'],
         $ctx['sucursales'],
         (string) (Auth::user()['email'] ?? ''),

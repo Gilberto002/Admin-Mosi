@@ -17,6 +17,15 @@
 //      -> el que lo ocupaba vuelve al listado de la sucursal, con sus piezas.
 //   3. Cambio entre carriles -> se aplica.
 //
+// Y DESDE EL 23/12/2026, los arrastres desde la sucursal tambien CARGAN:
+// el carril se surte con lo maximo que se pueda, que es lo que quepa o lo
+// que la sucursal pueda mover, lo que sea menor. Antes el carril quedaba
+// asignado y vacio, y soltar sobre un carril que ya dispensaba ese mismo
+// medicamento era un error que mandaba a otra pantalla a hacer justo eso.
+// Ahora ese caso es una REPOSICION: no cambia el planograma, solo las
+// piezas. Los lotes concretos los elige el traspaso por caducidad, al
+// aplicar -- aqui solo se cuentan piezas.
+//
 // La 3 se interpreta como INTERCAMBIO, no como mudanza: los dos carriles se
 // cambian el medicamento y los lotes viajan con el suyo. Asi ninguna pieza
 // sale de la maquina por mover dos carriles de sitio, que es lo que el
@@ -45,19 +54,24 @@ final class PlanogramaEditor
      * @param list<array<string,mixed>> $movimientos  del navegador
      * @param array<string,array<string,mixed>> $hoy  estado de los carriles
      * @param array<string,array<string,mixed>> $catalogo  sucursal, por codigo
-     * @return array{carriles:list<array<string,mixed>>,devueltos:list<array<string,mixed>>,errores:list<array<string,mixed>>}
+     * @return array{carriles:list<array<string,mixed>>,devueltos:list<array<string,mixed>>,cargas:list<array<string,mixed>>,errores:list<array<string,mixed>>}
      */
     public static function derivar(array $movimientos, array $hoy, array $catalogo): array
     {
         $estado   = $hoy;          // copia que se va modificando
         $errores  = [];
         $devueltos = [];
+        // Lo que a la sucursal le queda por mover de cada medicamento. Sin
+        // llevar la cuenta, arrastrar el mismo medicamento a tres carriles
+        // prometeria tres veces las mismas piezas.
+        $pool     = [];
 
         foreach ($movimientos as $i => $mov) {
             $tipo = (string) ($mov['tipo'] ?? '');
 
             if ($tipo === 'sucursal') {
-                [$estado, $devueltos, $error] = self::desdeSucursal($mov, $estado, $catalogo, $devueltos);
+                [$estado, $devueltos, $pool, $error] =
+                    self::desdeSucursal($mov, $estado, $catalogo, $devueltos, $pool);
             } elseif ($tipo === 'carril') {
                 [$estado, $error] = self::entreCarriles($mov, $estado);
             } else {
@@ -104,38 +118,79 @@ final class PlanogramaEditor
             ];
         }
 
-        return ['carriles' => $carriles, 'devueltos' => $devueltos, 'errores' => $errores];
+        // --- Lo que hay que surtir, del estado ya cerrado. Si un carril se
+        // arrastro y despues se intercambio, lo pendiente esta donde acabo
+        // su medicamento, que es donde el aplicador lo va a cargar.
+        $cargas = [];
+        foreach ($estado as $llave => $c) {
+            $piezas = (int) ($c['cargado'] ?? 0);
+            if ($piezas <= 0) {
+                continue;
+            }
+            $cargas[] = [
+                'llave'         => $llave,
+                'numero_carril' => $c['numero_carril'] ?? null,
+                'id_carril'     => $c['id_carril'] ?? null,
+                'codigo'        => (string) $c['codigo_barras'],
+                'nombre'        => (string) $c['nombre'],
+                'id_producto'   => $c['id_producto'] ?? null,
+                'piezas'        => $piezas,
+                // Como queda el carril: lo que ya tenia mas lo que entra.
+                'stock_final'   => (int) ($c['stock'] ?? 0),
+                'capacidad'     => (int) ($c['capacidad'] ?? 0),
+            ];
+        }
+
+        return ['carriles' => $carriles, 'devueltos' => $devueltos,
+                'cargas' => $cargas, 'errores' => $errores];
     }
 
     /**
      * Regla 1 y 2: un medicamento de la sucursal cae en un carril.
      *
-     * @return array{0:array<string,mixed>,1:list<array<string,mixed>>,2:?string}
+     * @return array{0:array<string,mixed>,1:list<array<string,mixed>>,2:array<string,int>,3:?string}
      */
-    private static function desdeSucursal(array $mov, array $estado, array $catalogo, array $devueltos): array
+    private static function desdeSucursal(array $mov, array $estado, array $catalogo, array $devueltos, array $pool): array
     {
         $llave  = (string) ($mov['carril'] ?? '');
         $codigo = trim((string) ($mov['codigo'] ?? ''));
 
         if (!isset($estado[$llave])) {
-            return [$estado, $devueltos, 'Ese carril no existe en la maquina. Un hueco sin carril dado de alta se calibra antes, no se asigna aqui.'];
+            return [$estado, $devueltos, $pool, 'Ese carril no existe en la maquina. Un hueco sin carril dado de alta se calibra antes, no se asigna aqui.'];
         }
         if ($codigo === '' || !isset($catalogo[$codigo])) {
-            return [$estado, $devueltos, 'Ese medicamento no esta en el listado de la sucursal.'];
+            return [$estado, $devueltos, $pool, 'Ese medicamento no esta en el listado de la sucursal.'];
         }
 
         $c    = $estado[$llave];
         $hubo = (string) $c['codigo_barras'];
 
+        // REPOSICION: el carril YA dispensa ese medicamento. No cambia el
+        // planograma; lo unico que pasa es que se le cargan piezas. Antes
+        // esto era un error que mandaba al usuario a otra pantalla para
+        // hacer exactamente lo mismo.
         if ($hubo === $codigo) {
-            return [$estado, $devueltos, 'El carril ' . $c['numero_carril'] . ' ya dispensa ese medicamento. '
-                . 'Para anadirle piezas se usa el abasto, no el planograma.'];
+            [$estado, $pool, $piezas] = self::cargar($llave, $codigo, $estado, $catalogo, $pool);
+            if ($piezas === 0) {
+                return [$estado, $devueltos, $pool, self::porQueNoCabe($c, $codigo, $catalogo, $pool)];
+            }
+            return [$estado, $devueltos, $pool, null];
+        }
+
+        // Lo que se cargo en ESTE carril durante esta misma edicion no se
+        // devuelve: se cancela. Esas piezas siguen en la sucursal -- nada se
+        // ha aplicado todavia --, asi que devolverlas seria un viaje de ida
+        // y vuelta de piezas que nunca se movieron, con su traspaso y su
+        // correccion por nada.
+        $cargado = (int) ($c['cargado'] ?? 0);
+        if ($cargado > 0) {
+            $pool[$hubo] = ($pool[$hubo] ?? 0) + $cargado;
         }
 
         // REGLA 2: lo que ocupaba el carril vuelve a la sucursal CON SUS
         // PIEZAS. Solo cuenta si de verdad tiene piezas: un carril vacio no
         // devuelve nada, y anotar una devolucion de cero seria ruido.
-        $piezas = (int) ($c['stock'] ?? 0);
+        $piezas = max(0, (int) ($c['stock'] ?? 0) - $cargado);
         if ($piezas > 0) {
             $devueltos[] = [
                 'codigo'        => $hubo,
@@ -153,9 +208,8 @@ final class PlanogramaEditor
             'nombre'        => (string) ($nuevo['nombre'] ?? ''),
             'clave'         => (string) ($nuevo['clave'] ?? ''),
             'id_producto'   => $nuevo['id_producto'] ?? null,
-            // El carril arranca SIN piezas: las que habia se devolvieron y
-            // las del medicamento nuevo todavia estan en la sucursal. Se
-            // surten con el abasto, que es quien hace el traspaso.
+            // Arranca vacio: lo que habia se devolvio. Lo que entre se
+            // carga justo debajo, desde la sucursal.
             'stock'         => 0,
             'capacidad'     => (int) ($c['capacidad'] ?? 0),
             'id_carril'     => $c['id_carril'] ?? null,
@@ -166,7 +220,84 @@ final class PlanogramaEditor
             'lotes'         => [],
         ];
 
-        return [$estado, $devueltos, null];
+        // Asignar el carril y dejarlo vacio obligaba a ir a otra pantalla a
+        // surtirlo. Se carga aqui mismo, con el traspaso de siempre. Que no
+        // haya piezas NO es un error: el carril queda asignado y se surte
+        // cuando llegue mercancia.
+        [$estado, $pool, ] = self::cargar($llave, $codigo, $estado, $catalogo, $pool);
+
+        return [$estado, $devueltos, $pool, null];
+    }
+
+    /**
+     * Carga en el carril lo maximo que se pueda: lo que quepa y lo que la
+     * sucursal todavia pueda mover, lo que sea menor.
+     *
+     * Las piezas que vuelven a la sucursal por la regla 2 NO se suman al
+     * pool, aunque fisicamente esten de vuelta: la devolucion y la carga
+     * ocurren en la misma transaccion, y la reserva de la sucursal se
+     * calcula del lado del ERP. Prometer de menos aqui deja piezas sin
+     * mover; prometer de mas deja una carga a medias con el usuario mirando
+     * una cifra que no se cumplio.
+     *
+     * @return array{0:array<string,mixed>,1:array<string,int>,2:int}
+     */
+    private static function cargar(string $llave, string $codigo, array $estado, array $catalogo, array $pool): array
+    {
+        $c         = $estado[$llave];
+        $capacidad = (int) ($c['capacidad'] ?? 0);
+        $stock     = (int) ($c['stock'] ?? 0);
+        $hueco     = max(0, $capacidad - $stock);
+
+        if (!array_key_exists($codigo, $pool)) {
+            $pool[$codigo] = max(0, (int) ($catalogo[$codigo]['movibles'] ?? 0));
+        }
+
+        $piezas = min($hueco, $pool[$codigo]);
+        if ($piezas <= 0) {
+            return [$estado, $pool, 0];
+        }
+
+        $pool[$codigo] -= $piezas;
+        $estado[$llave]['stock']   = $stock + $piezas;
+        // Lo pendiente de cargar se apunta EN EL CARRIL, no en una lista
+        // aparte: asi sigue a su medicamento si despues se intercambian los
+        // carriles, que es el orden en que lo aplica el aplicador (primero
+        // mueve los lotes que ya estaban, despues carga). La lista se arma
+        // al final, con el estado ya cerrado.
+        $estado[$llave]['cargado'] = (int) ($c['cargado'] ?? 0) + $piezas;
+
+        return [$estado, $pool, $piezas];
+    }
+
+    /**
+     * Por que una reposicion no movio ni una pieza. Un "no se cargo nada"
+     * a secas manda a adivinar entre dos causas muy distintas.
+     *
+     * @param array<string,mixed> $c
+     * @param array<string,array<string,mixed>> $catalogo
+     * @param array<string,int> $pool
+     */
+    private static function porQueNoCabe(array $c, string $codigo, array $catalogo, array $pool): string
+    {
+        $capacidad = (int) ($c['capacidad'] ?? 0);
+        $stock     = (int) ($c['stock'] ?? 0);
+        $carril    = $c['numero_carril'] ?? '?';
+
+        if ($capacidad > 0 && $stock >= $capacidad) {
+            return 'El carril ' . $carril . ' ya esta lleno (' . $stock . ' de ' . $capacidad . '): no cabe ni una pieza mas.';
+        }
+        if ($capacidad <= 0) {
+            return 'El carril ' . $carril . ' no tiene capacidad dada de alta, asi que no se le puede cargar nada.';
+        }
+
+        $quedan = $pool[$codigo] ?? 0;
+        $total  = (int) ($catalogo[$codigo]['movibles'] ?? 0);
+        if ($quedan <= 0 && $total > 0) {
+            return 'Las ' . $total . ' pieza(s) que la sucursal podia mover de ese medicamento ya estan repartidas en otros carriles de esta misma pantalla.';
+        }
+
+        return 'La sucursal no tiene piezas por mover de ese medicamento (el traspaso siempre le deja 1).';
     }
 
     /**
@@ -204,12 +335,16 @@ final class PlanogramaEditor
             'clave'         => (string) ($b['clave'] ?? ''),
             'id_producto'   => $b['id_producto'] ?? null,
             'stock'         => (int) ($b['stock'] ?? 0),
+            'cargado'       => (int) ($b['cargado'] ?? 0),
             'capacidad'     => (int) ($a['capacidad'] ?? 0),
             'id_carril'     => $a['id_carril'] ?? null,
             'numero_carril' => $a['numero_carril'] ?? null,
             'desde_carril'  => $b['numero_carril'] ?? null,
             'desde_llave'   => $hacia,
-            'piezas_viajan' => (int) ($b['stock'] ?? 0),
+            // Solo viajan los lotes que YA estaban en la maquina. Lo
+            // pendiente de cargar todavia esta en la sucursal: viaja la
+            // intencion, no las piezas.
+            'piezas_viajan' => max(0, (int) ($b['stock'] ?? 0) - (int) ($b['cargado'] ?? 0)),
             'lotes'         => $b['lotes'] ?? [],
         ];
         $estado[$hacia] = [
@@ -218,12 +353,13 @@ final class PlanogramaEditor
             'clave'         => (string) ($a['clave'] ?? ''),
             'id_producto'   => $a['id_producto'] ?? null,
             'stock'         => (int) ($a['stock'] ?? 0),
+            'cargado'       => (int) ($a['cargado'] ?? 0),
             'capacidad'     => (int) ($b['capacidad'] ?? 0),
             'id_carril'     => $b['id_carril'] ?? null,
             'numero_carril' => $b['numero_carril'] ?? null,
             'desde_carril'  => $a['numero_carril'] ?? null,
             'desde_llave'   => $desde,
-            'piezas_viajan' => (int) ($a['stock'] ?? 0),
+            'piezas_viajan' => max(0, (int) ($a['stock'] ?? 0) - (int) ($a['cargado'] ?? 0)),
             'lotes'         => $a['lotes'] ?? [],
         ];
 

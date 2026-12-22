@@ -19,6 +19,7 @@ declare(strict_types=1);
 
 namespace App\Vending;
 
+use App\Import\LoteRegistrador;
 use PDO;
 
 final class PlanogramaEditorAplicador
@@ -26,23 +27,26 @@ final class PlanogramaEditorAplicador
     /**
      * @param list<array<string,mixed>> $carriles   de PlanogramaEditor::derivar()
      * @param list<array<string,mixed>> $devueltos  de PlanogramaEditor::derivar()
+     * @param list<array<string,mixed>> $cargas     de PlanogramaEditor::derivar()
      * @param array<string,array<string,mixed>> $hoy
      * @param array<int,int|null> $sucursalPorMaquina
-     * @return array{carriles:int,devueltos:int,piezas_devueltas:int,piezas_movidas:int,detalle:list<string>,folios:list<array<string,mixed>>,altas:list<array<string,mixed>>}
+     * @return array{carriles:int,devueltos:int,cargas:int,piezas_devueltas:int,piezas_movidas:int,piezas_cargadas:int,detalle:list<string>,folios:list<array<string,mixed>>,altas:list<array<string,mixed>>}
      */
     public static function aplicar(
         PDO $pdo,
         int $idMaquina,
         array $carriles,
         array $devueltos,
+        array $cargas,
         array $hoy,
         array $sucursalPorMaquina,
         string $usuario,
         int $idOperador
     ): array {
-        if ($carriles === [] && $devueltos === []) {
-            return ['carriles' => 0, 'devueltos' => 0, 'piezas_devueltas' => 0,
-                    'piezas_movidas' => 0, 'detalle' => [], 'folios' => [], 'altas' => []];
+        if ($carriles === [] && $devueltos === [] && $cargas === []) {
+            return ['carriles' => 0, 'devueltos' => 0, 'cargas' => 0, 'piezas_devueltas' => 0,
+                    'piezas_movidas' => 0, 'piezas_cargadas' => 0,
+                    'detalle' => [], 'folios' => [], 'altas' => []];
         }
 
         AbastoCambioCarrilAplicador::asegurarTablas($pdo);
@@ -102,9 +106,10 @@ final class PlanogramaEditorAplicador
             // vendingm.productos, y un carril no puede apuntar a lo que no
             // esta dado de alta.
             $altas     = [];
-            $productos = CatalogoVending::porCodigo(
-                $pdo, array_map(static fn(array $c): string => (string) $c['entra']['codigo'], $carriles)
-            );
+            $productos = CatalogoVending::porCodigo($pdo, array_merge(
+                array_map(static fn(array $c): string => (string) $c['entra']['codigo'], $carriles),
+                array_map(static fn(array $g): string => (string) $g['codigo'], $cargas)
+            ));
             foreach ($carriles as $c) {
                 $cod = (string) $c['entra']['codigo'];
                 if ($cod === '' || isset($productos[$cod])) {
@@ -227,6 +232,111 @@ final class PlanogramaEditorAplicador
                       . ' a ' . $c['entra']['nombre'];
             }
 
+            // --- 6.5 SURTIR los carriles. Se reusa el camino del abasto
+            // (LoteRegistrador -> TraspasoService), no uno nuevo: asi cada
+            // carga descuenta de verdad de la sucursal y deja su folio de
+            // traspaso, igual que surtir a mano o por Excel.
+            //
+            // Va DESPUES de reasignar los carriles: el carril ya apunta a su
+            // medicamento nuevo cuando le entran los lotes. Y ANTES del
+            // recalculo, para que la suma final incluya lo que acaba de
+            // entrar.
+            //
+            // Los lotes concretos los elige el traspaso por caducidad; lo que
+            // se anota en el carril es lo que de verdad salio de la sucursal
+            // (lotesDeSucursal = true), no una etiqueta inventada aqui.
+            $piezasCargadas = 0;
+            if ($cargas !== []) {
+                $porMaquina = [];
+                foreach ($cargas as $g) {
+                    $llave = (string) $g['llave'];
+                    $corte = strpos($llave, ':');
+                    if ($corte === false) {
+                        continue;
+                    }
+                    $idMaq  = (int) substr($llave, 0, $corte);
+                    $numero = (int) substr($llave, $corte + 1);
+                    $cod    = (string) $g['codigo'];
+                    // El id del catalogo manda sobre el que traia el estado:
+                    // si el medicamento se acaba de dar de alta arriba, el
+                    // del estado es null.
+                    $idProducto = (int) ($productos[$cod] ?? $g['id_producto'] ?? 0);
+                    if ($idProducto <= 0 || (int) $g['piezas'] <= 0) {
+                        continue;
+                    }
+                    $porMaquina[$idMaq][] = [
+                        'numero_carril'   => $numero,
+                        'id_producto'     => $idProducto,
+                        'cantidad'        => (int) $g['piezas'],
+                        // En modo sucursal el lote y la caducidad los pone el
+                        // traspaso; estos solo son el respaldo que no se usa.
+                        'numero_lote'     => '',
+                        'fecha_caducidad' => '',
+                        'nombre'          => (string) $g['nombre'],
+                    ];
+                }
+
+                foreach ($porMaquina as $idMaq => $lotes) {
+                    $idSucOrigen = $sucursalPorMaquina[$idMaq] ?? null;
+                    if ($idSucOrigen === null) {
+                        throw new \RuntimeException(
+                            'La cabina ' . $idMaq . ' no tiene sucursal de farmacia vinculada, '
+                            . 'asi que no hay de donde traspasarle piezas.'
+                        );
+                    }
+
+                    $insReab = $pdo->prepare(
+                        'INSERT INTO vendingm.reabastecimientos (nombre_archivo_origen, usuario_operador, observaciones)
+                         OUTPUT INSERTED.id_reabastecimiento
+                         VALUES (:origen, :usuario, :obs)'
+                    );
+                    $insReab->execute([
+                        'origen'  => 'Editor de planograma',
+                        'usuario' => $usuario,
+                        'obs'     => 'Carga desde el editor de planograma: ' . count($lotes)
+                                     . ' carril(es), maquina ' . $idMaq,
+                    ]);
+                    $idReab = (int) $insReab->fetchColumn();
+                    $insReab->closeCursor();
+
+                    $registrador = new LoteRegistrador($pdo);
+                    $registrador->registrar($idMaq, $idReab, $lotes, (int) $idSucOrigen, $idOperador, true);
+
+                    $nombrePorCarril = [];
+                    foreach ($lotes as $l) {
+                        $nombrePorCarril[$l['numero_carril']] = $l['nombre'];
+                    }
+                    foreach ($registrador->obtenerFoliosTraspaso() as $f) {
+                        $folios[] = [
+                            'folio'         => (int) $f['folio'],
+                            'numero_carril' => $f['numero_carril'],
+                            'cantidad'      => (int) $f['cantidad'],
+                            'completo'      => (bool) $f['completo'],
+                            'nombre'        => (string) ($nombrePorCarril[$f['numero_carril']] ?? ''),
+                            'entra'         => true,
+                        ];
+                        $piezasCargadas += (int) $f['cantidad'];
+                        $detalle[] = ($nombrePorCarril[$f['numero_carril']] ?? '') . ': '
+                            . (int) $f['cantidad'] . ' pieza(s) de la sucursal al carril ' . $f['numero_carril']
+                            . ((bool) $f['completo'] ? '' : ' (carga parcial)');
+                    }
+
+                    // El recalculo de abajo tiene que ver tambien estos
+                    // carriles, o la suma se quedaria en lo que habia antes.
+                    foreach ($lotes as $l) {
+                        $stmtC = $pdo->prepare(
+                            'SELECT id_carril FROM vendingm.carriles WHERE id_maquina = :m AND numero_carril = :c'
+                        );
+                        $stmtC->execute(['m' => $idMaq, 'c' => $l['numero_carril']]);
+                        $idC = $stmtC->fetchColumn();
+                        $stmtC->closeCursor();
+                        if ($idC) {
+                            $tocados[(int) $idC] = true;
+                        }
+                    }
+                }
+            }
+
             // --- 7. Se RECALCULA cantidad_actual desde los lotes, no se
             // ajusta a mano: el carril no puede quedar descuadrado con sus
             // lotes pase lo que pase arriba. id_lote_actual queda en el lote
@@ -263,8 +373,10 @@ final class PlanogramaEditorAplicador
         return [
             'carriles'         => count($carriles),
             'devueltos'        => count($devueltos),
+            'cargas'           => count($cargas),
             'piezas_devueltas' => $piezasDevueltas,
             'piezas_movidas'   => $piezasMovidas,
+            'piezas_cargadas'  => $piezasCargadas,
             'detalle'          => $detalle,
             'folios'           => $folios,
             'altas'            => $altas,
