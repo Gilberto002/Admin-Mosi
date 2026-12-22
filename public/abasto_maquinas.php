@@ -197,6 +197,13 @@ Auth::requireAdmin();
             font-weight: 700; font-size: 12px; padding: 9px 14px; border-radius: 8px; cursor: pointer; }
         .ab-cambios-btn:disabled { opacity: .5; cursor: default; }
         .ab-cambios-nota { color: var(--texto-tenue); font-size: 11px; }
+        /* Los lotes reales que entran al carril, con su caducidad en el
+           title. Se pintan como etiquetas para que varios en una celda se
+           lean como varios y no como un texto corrido. */
+        .ab-lote { display: inline-block; font-family: ui-monospace, monospace; font-size: 11px;
+                   background: var(--sel-azul); color: var(--sel-azul-texto);
+                   border: 1px solid var(--sel-azul-borde); border-radius: 5px;
+                   padding: 1px 5px; margin: 1px 2px 1px 0; white-space: nowrap; }
         .ab-excel-resumen { border: 1px solid var(--linea-suave); border-radius: 10px; padding: 10px 12px;
             margin-bottom: 10px; font-size: 12px; color: var(--texto-suave); line-height: 1.6; }
         .ab-excel-tabla { max-height: 44vh; overflow: auto; border: 1px solid var(--linea-suave); border-radius: 10px; }
@@ -1331,6 +1338,9 @@ Auth::requireAdmin();
     // Viene apagada a propósito. Recargar el mismo lote es lo normal cuando a
     // la sucursal le dejan más piezas de las que caben en el carril.
     let excelApartar = false;
+    // Las cantidades salen del stock de la sucursal, no del Excel. Lo dice el
+    // servidor: la pantalla no lo decide ni lo puede cambiar.
+    let excelModoSucursal = true;
     let excelSinSucursal = [];   // máquinas sin sucursal vinculada: no se puede surtir
     let excelAltas = [];         // medicamentos que el catálogo no tiene y se darán de alta
 
@@ -1362,6 +1372,7 @@ Auth::requireAdmin();
         excelCambios = d.cambios || [];
         if (d.token) { excelToken = d.token; }
         excelApartar = !!d.apartar_repetidos;
+        excelModoSucursal = d.modo_sucursal !== false;
         excelSinSucursal = d.sin_sucursal || [];
         excelAltas = d.altas_pendientes || [];
         pintarSinSucursal();
@@ -1388,9 +1399,75 @@ Auth::requireAdmin();
         const multi = r.carriles_multilote > 0
             ? ` <b>${r.carriles_multilote}</b> carril(es) traen más de un lote: son renglones distintos del mismo carril, y sus piezas se suman.`
             : '';
+        if (excelModoSucursal) {
+            // Lo primero, de donde salen los numeros: es el cambio de fondo y
+            // quien ya conocia la pantalla espera encontrar la cantidad del
+            // Excel. Decirlo evita que busque una columna que ya no esta.
+            const dup = r.duplicados > 0
+                ? ` · <b>${r.duplicados}</b> renglón(es) repiten un carril que ya venía antes y no agregan nada`
+                : '';
+            const falta = r.faltante > 0
+                ? ` Faltan <b class="ab-sobra">${r.faltante}</b> pieza(s) por surtir a la sucursal para llenar los carriles.`
+                : '';
+            const sin = r.sin_stock > 0
+                ? ` <b>${r.sin_stock}</b> carril(es) no se pueden surtir: la sucursal no tiene existencia.`
+                : '';
+            caja.innerHTML = `Se leyeron <b>${r.filas}</b> renglón(es) de <b>${escapeHtml(d.archivo)}</b>, ` +
+                `usados solo para saber qué medicamento va en cada carril. ` +
+                `Las piezas, el lote y la caducidad salen del <b>stock real de la sucursal</b>. ` +
+                `Se traspasarían <b class="ab-carga">${r.piezas}</b> pieza(s) a <b>${r.carriles}</b> carril(es)${dup}.${sin}${falta}`;
+            caja.hidden = false;
+        } else {
         caja.innerHTML = `Se leyeron <b>${r.filas}</b> renglón(es) de <b>${escapeHtml(d.archivo)}</b>. ` +
             `Se cargarían <b class="ab-carga">${r.piezas}</b> pieza(s) en <b>${r.carriles}</b> carril(es)${sobran}${malas}${repes}.${multi}`;
         caja.hidden = false;
+        }
+
+        // MODO SUCURSAL: el Excel ya no aporta cantidades, asi que las
+        // columnas tambien cambian. Se enseña lo que la sucursal TIENE y lo
+        // que se va a TRASPASAR, que son las dos cifras de las que depende la
+        // decision; la cantidad del Excel ni se pinta, para que nadie la lea
+        // y crea que significa algo.
+        if (excelModoSucursal) {
+            const filas = d.lineas.map(l => {
+                const clase = l.estado === 'duplicado' ? 'repetida'
+                    : l.traspasar > 0 ? (l.estado === 'parcial' ? 'parcial' : '') : 'descartada';
+                const hoy = l.stock_hoy === null ? '—' : `${l.stock_hoy}/${l.capacidad || '?'}`;
+                const queda = l.queda === null ? '—' : l.queda;
+                // Los lotes REALES que se van a anotar en el carril, con su
+                // caducidad. Es el dato que antes salia del Excel y venia
+                // mal; verlo aqui es lo que permite reconocer una caducidad
+                // rara antes de cargarla.
+                const lotes = (l.lotes_sucursal || []).length
+                    ? l.lotes_sucursal.map(x =>
+                        `<span class="ab-lote" title="Caduca ${escapeHtml(x.caducidad)}">${escapeHtml(x.lote)}
+                         <b>×${x.cantidad}</b></span>`).join(' ')
+                    : '—';
+                const disp = l.disponible_sucursal === null ? '—'
+                    : (l.disponible_sucursal !== l.movibles_sucursal
+                        ? `<span title="El traspaso conserva 1 pieza en la sucursal">${l.disponible_sucursal}</span>`
+                        : `${l.disponible_sucursal}`);
+                return `<tr class="${clase}">
+                    <td class="mono">${l.fila}</td>
+                    <td class="mono">${escapeHtml(etiquetaExcel(l))}</td>
+                    <td>${escapeHtml(l.producto_carril || l.nombre || '—')}
+                        ${l.motivo ? `<span class="ab-motivo">${escapeHtml(l.motivo)}</span>` : ''}</td>
+                    <td class="mono">${disp}</td>
+                    <td class="mono">${hoy}</td>
+                    <td class="mono ${l.traspasar > 0 ? 'ab-carga' : ''}">${l.traspasar > 0 ? '+' + l.traspasar : '0'}</td>
+                    <td>${lotes}</td>
+                    <td class="mono">${queda}</td>
+                </tr>`;
+            }).join('');
+
+            document.getElementById('ab-excel-tabla').innerHTML = `<table>
+                <thead><tr>
+                    <th>Fila</th><th>Carril</th><th>Medicamento</th><th>En sucursal</th>
+                    <th>En carril</th><th>Traspasa</th><th>Lote(s) que entran</th><th>Queda</th>
+                </tr></thead><tbody>${filas}</tbody></table>`;
+            actualizarBotonConfirmar();
+            return;
+        }
 
         const filas = d.lineas.map(l => {
             const clase = (l.estado === 'repetido' || l.estado === 'respaldo') ? 'repetida'
@@ -1535,6 +1612,20 @@ Auth::requireAdmin();
     // renglón por renglón lo que va a pasar; esa es la protección.
     function pintarRepetidos(cuantos, r) {
         const caja = document.getElementById('ab-repetidos');
+        // EN MODO SUCURSAL ESTE AVISO YA NO APLICA, y la casilla tampoco.
+        //
+        // Los tres avisaban de lo mismo: que la columna de cantidad del Excel
+        // pudiera estar describiendo el contenido de la maquina en vez de una
+        // entrega. Esa columna ya no se lee, asi que da igual lo que diga; y
+        // "apartar los lotes repetidos" no significa nada cuando el lote lo
+        // pone la sucursal. Dejar la casilla seria ofrecer una decision que ya
+        // no cambia nada.
+        if (excelModoSucursal) {
+            caja.hidden = true;
+            caja.innerHTML = '';
+            caja.classList.remove('grave');
+            return;
+        }
         const contenido = r && r.dice_contenido;
         const indicio   = r && r.parece_respaldo && !contenido;
         if (!cuantos && !contenido && !indicio) {
@@ -1764,7 +1855,12 @@ Auth::requireAdmin();
                     lineas: [],
                 });
             }
-            porCarril.get(llave).lineas.push({ lote: l.numero_lote, cad: l.fecha_caducidad, cant: l.cargar });
+            // En modo sucursal el lote y la caducidad los pone el servidor con
+            // lo que el traspaso mueva de verdad; mandar los del Excel seria
+            // mandar justo el dato que dejamos de creer.
+            porCarril.get(llave).lineas.push(excelModoSucursal
+                ? { lote: '', cad: '', cant: l.cargar }
+                : { lote: l.numero_lote, cad: l.fecha_caducidad, cant: l.cargar });
         }
         return { plan: [...porCarril.values()] };
     }
@@ -1841,7 +1937,12 @@ Auth::requireAdmin();
                 for (const l of lineas) {
                     msg.className = 'modal-mensaje';
                     intentos++;
-                    msg.textContent = `Carril ${etiquetaCarril(carril)} · lote ${l.lote} (${intentos} de ${lineasTotal})…`;
+                    // En modo sucursal el lote todavia no se sabe: lo decide
+                    // el traspaso al tomarlo por caducidad. Decir "lote " a
+                    // secas seria peor que no decirlo.
+                    msg.textContent = l.lote
+                        ? `Carril ${etiquetaCarril(carril)} · lote ${l.lote} (${intentos} de ${lineasTotal})…`
+                        : `Carril ${etiquetaCarril(carril)} (${intentos} de ${lineasTotal})…`;
                     // 'piezas' dice cuantas entran, sin restas de por medio:
                     // esa cifra es la del traspaso real de inventario, y una
                     // base desactualizada la volveria otra. cantidad_actual y
@@ -1855,6 +1956,12 @@ Auth::requireAdmin();
                         codigo_barras: carril.codigo_barras,
                         numero_lote: l.lote,
                         fecha_caducidad: l.cad,
+                        // Que el carril anote los lotes REALES que salieron de
+                        // la sucursal, no el del Excel. Sin esto, los dos
+                        // inventarios contarian lotes distintos para las
+                        // mismas piezas y la cabina podria dispensar en el
+                        // orden equivocado.
+                        lotes_de_sucursal: (modoAb === 'excel' && excelModoSucursal) || undefined,
                     });
                     // Falta de existencia en la sucursal es cosa de ESTE
                     // producto: los demás carriles pueden surtirse igual. Se

@@ -104,7 +104,11 @@ final class TraspasoService
     private const MOTIVO_DEVOLUCION_VENCIMIENTO = 18; // Devolucion de Vending por Vencimiento (ambas direcciones)
     // La carga de una vending no debe consumir la última pieza disponible
     // del producto en su sucursal real, pues el ERP desactiva ese catálogo.
-    private const RESERVA_MINIMA_CARGA_VENDING = 1;
+    // PUBLICA desde 2026-12-22: la vista previa de abasto por Excel
+    // (AbastoSucursalStock::movibles) tiene que descontar la misma reserva
+    // que el traspaso real, o prometeria una pieza que nunca se mueve. Con
+    // 1 pieza disponible en la sucursal NO se traspasa ninguna.
+    public const RESERVA_MINIMA_CARGA_VENDING = 1;
     private const MOTIVO_CORRECCION = 19;        // Correccion de Resurtido Vending (ambas direcciones)
     private const MOTIVO_CARGA_FISICA = 20;       // Carga Fisica a Maquina Vending (salida del almacen virtual)
     private const MOTIVO_RECEPCION_PEDIDO_CEDIS = 21; // Recepcion de Pedido CEDIS (entrada pura, sin salida real)
@@ -719,6 +723,7 @@ final class TraspasoService
             max(0, $totalDisponible - max(0, $reservaMinimaOrigen))
         );
         $cantidadFaltanteObjetivo = $cantidadObjetivo;
+        $lotesMovidos = [];
         try {
             foreach ($lotes as $lote) {
                 if ($cantidadFaltanteObjetivo <= 0) {
@@ -750,6 +755,21 @@ final class TraspasoService
                     referencia: $referencia,
                 );
 
+                // QUE LOTE SE MOVIO DE VERDAD. Antes esto no salia del
+                // metodo, y quien cargaba un carril anotaba en
+                // vendingm.lotes el lote que venia en el Excel -- mientras
+                // el ERP movia este otro, el que la sucursal tenia por
+                // caducidad. Los dos inventarios quedaban contando lotes
+                // distintos para las mismas piezas, y como la dispensacion
+                // ordena por caducidad, el carril podia entregar primero el
+                // que no tocaba. Devolverlo es aditivo: quien no lo lea no
+                // se entera.
+                $lotesMovidos[] = [
+                    'lote'      => (string) $lote['st_Lote'],
+                    'caducidad' => substr((string) $lote['dt_FechaVigencia'], 0, 10),
+                    'cantidad'  => $cantidadLote,
+                ];
+
                 $cantidadFaltanteObjetivo -= $cantidadLote;
             }
         } catch (\Throwable $e) {
@@ -775,6 +795,7 @@ final class TraspasoService
             'cantidad_movida' => $cantidadMovida,
             'completo' => $completo,
             'reserva_minima_origen' => max(0, $reservaMinimaOrigen),
+            'lotes_movidos' => $lotesMovidos,
         ];
     }
 

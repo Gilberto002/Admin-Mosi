@@ -129,7 +129,18 @@ final class LoteRegistrador
      * @param array $lotes cada item: ['numero_carril'=>int,'id_producto'=>int,'numero_lote'=>string,'fecha_caducidad'=>string Y-m-d,'cantidad'=>int]
      * @return list<array{numero_carril:int|string, id_producto:int, motivo:string}> filas que NO se pudieron traspasar (y por lo tanto no se cargaron)
      */
-    public function registrar(int $idMaquina, int $idReabastecimiento, array $lotes, int $idSucursalOrigen, int $idOperador): array
+    /**
+     * $lotesDeSucursal: anotar en el carril los lotes REALES que el traspaso
+     * movio, en vez del lote que venia en el Excel.
+     *
+     * Lo usa el abasto por Excel desde el 22/12/2026, donde el Excel ya no
+     * aporta ni cantidad ni lote. Por defecto viene en false para no cambiar
+     * el camino del planograma sin pedirlo -- pero OJO: ese camino tiene el
+     * mismo desajuste (el ERP mueve un lote por caducidad y el carril anota
+     * el del Excel), y como la dispensacion ordena por caducidad, puede
+     * entregar primero el que no toca. Queda apuntado.
+     */
+    public function registrar(int $idMaquina, int $idReabastecimiento, array $lotes, int $idSucursalOrigen, int $idOperador, bool $lotesDeSucursal = false): array
     {
         $this->capacidadAjustada = [];
         $this->capacidadPendiente = [];
@@ -343,23 +354,62 @@ final class LoteRegistrador
             // anteriores que sí habían salido bien. Mismo bug (SQLSTATE
             // 22001) ya visto en CatalogoUpserter/StagingLoader, aquí
             // faltaba cubrirlo. Bug real detectado 2026-09-10.
-            $numeroLote = $this->limitarColumna('numero_lote', $l['numero_lote'], 50);
+            // QUE LOTES SE ANOTAN EN EL CARRIL.
+            //
+            // Con $lotesDeSucursal, los que el traspaso movio de verdad: su
+            // numero y su caducidad reales, por orden de caducidad. Un
+            // renglon puede quedar partido en varios, que es lo que la
+            // sucursal entrego. Sin la opcion, el unico lote del Excel, como
+            // siempre.
+            $aAnotar = [];
+            if ($lotesDeSucursal && !empty($resultado['lotes_movidos'])) {
+                foreach ($resultado['lotes_movidos'] as $m) {
+                    $aAnotar[] = [
+                        'lote'      => (string) $m['lote'],
+                        'caducidad' => (string) $m['caducidad'],
+                        'cantidad'  => (int) $m['cantidad'],
+                    ];
+                }
+            } else {
+                $aAnotar[] = [
+                    'lote'      => (string) $l['numero_lote'],
+                    'caducidad' => (string) $l['fecha_caducidad'],
+                    'cantidad'  => $cantidadACargar,
+                ];
+            }
+
             $ins = $this->pdo->prepare(
                 'INSERT INTO vendingm.lotes
                 (id_carril, id_producto, numero_lote, fecha_caducidad, cantidad_inicial, cantidad_actual, id_reabastecimiento)
                 OUTPUT INSERTED.id_lote
                 VALUES (:carril, :producto, :lote, :caducidad, :cantidadInicial, :cantidadActual, :idr)'
             );
-            $ins->execute([
-                'carril'          => $idCarril,
-                'producto'        => $l['id_producto'],
-                'lote'            => $numeroLote,
-                'caducidad'       => $l['fecha_caducidad'],
-                'cantidadInicial' => $cantidadACargar,
-                'cantidadActual'  => $cantidadACargar,
-                'idr'             => $idReabastecimiento,
-            ]);
-            $idLote = (int) $ins->fetchColumn();
+            $idLote = 0;
+            foreach ($aAnotar as $a) {
+                if ($a['cantidad'] <= 0) {
+                    continue;
+                }
+                $ins->execute([
+                    'carril'          => $idCarril,
+                    'producto'        => $l['id_producto'],
+                    'lote'            => $this->limitarColumna('numero_lote', $a['lote'], 50),
+                    'caducidad'       => $a['caducidad'],
+                    'cantidadInicial' => $a['cantidad'],
+                    'cantidadActual'  => $a['cantidad'],
+                    'idr'             => $idReabastecimiento,
+                ]);
+                // SIEMPRE se consume el OUTPUT, aunque ya tengamos el id que
+                // nos interesa: dejar un resultado sin leer hace que el
+                // siguiente execute() del mismo statement truene con
+                // "pending result set" en SQL Server. Se guarda el PRIMERO,
+                // que es el de caducidad mas proxima (los lotes vienen en ese
+                // orden) y por tanto el que deberia salir antes del carril.
+                $nuevo = (int) $ins->fetchColumn();
+                $ins->closeCursor();
+                if ($idLote === 0) {
+                    $idLote = $nuevo;
+                }
+            }
 
             $upd = $this->pdo->prepare(
                 'UPDATE vendingm.carriles

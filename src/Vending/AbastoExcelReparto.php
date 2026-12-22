@@ -34,9 +34,36 @@ final class AbastoExcelReparto
         array $hoy,
         bool $apartarRepetidos = false,
         ?array $upcMapeados = null,
-        string $encabezadoCantidad = ''
+        string $encabezadoCantidad = '',
+        ?array $stockSucursal = null,
+        array $sucursalPorMaquina = []
     ): array
     {
+        // MODO SUCURSAL: la cantidad, el lote y la caducidad salen del stock
+        // real de la sucursal, no del Excel.
+        //
+        // El Excel queda reducido a lo unico que sabe de verdad: que
+        // medicamento va en que carril. Todo lo demas lo pone la sucursal,
+        // que es quien tiene las piezas y los lotes reales. Con esto dejan de
+        // importar las tres averias que traian estos archivos -- cantidades
+        // que describian el contenido en vez de la entrega, caducidades
+        // imposibles, lotes ya vendidos --: ninguno de esos campos se lee.
+        $modoSucursal = $stockSucursal !== null;
+
+        // Pool por medicamento, que se va descontando conforme los carriles
+        // lo reclaman. La sucursal es una sola aunque el medicamento este en
+        // varios carriles.
+        // La llave lleva la SUCURSAL, no solo el medicamento: dos cabinas de
+        // la misma unidad pueden estar vinculadas a sucursales distintas, y
+        // entonces beben de inventarios distintos. Con la llave solo por
+        // codigo, la segunda cabina habria descontado piezas de una sucursal
+        // que no es la suya.
+        $pool = [];
+        if ($modoSucursal) {
+            foreach ($stockSucursal as $llaveStock => $s) {
+                $pool[(string) $llaveStock] = $s['lotes'] ?? [];
+            }
+        }
         // Hueco que le va quedando a cada carril conforme se reparten los
         // renglones. Un carril puede venir en varios renglones (un lote por
         // renglon) y el espacio se consume entre ellos: sin este acumulado,
@@ -79,7 +106,11 @@ final class AbastoExcelReparto
         [$porEstadistica, $coincidencias, $evaluables] =
             self::pareceRespaldo($filas, $porCabina, $hoy);
 
-        $pareceRespaldo = $diceContenido || $porEstadistica;
+        // En modo sucursal el veredicto no aplica: daba igual que el archivo
+        // describiera el contenido de la maquina, porque su columna de
+        // cantidad ya no se lee. Un respaldo sirve perfectamente como mapa de
+        // que medicamento va en que carril, que es para lo unico que se usa.
+        $pareceRespaldo = !$modoSucursal && ($diceContenido || $porEstadistica);
 
         $libre    = [];
         $acumulado = [];   // lo que este Excel lleva metido en cada carril
@@ -90,6 +121,10 @@ final class AbastoExcelReparto
         $sobran   = 0;
         $malas    = 0;
         $repetidos = 0;
+        $vistos    = [];   // modo sucursal: primer renglon de cada carril
+        $duplicados = 0;   // renglones del mismo carril, que ya no aportan
+        $sinStock   = 0;   // carriles que la sucursal no puede surtir
+        $faltante   = 0;   // piezas que caben pero la sucursal no tiene
 
         foreach ($filas as $i => $f) {
             $cabina    = (int) (($f['cabina'] ?? 1) ?: 1);
@@ -131,10 +166,22 @@ final class AbastoExcelReparto
                 // respaldo del stock repite los lotes que estan dentro; una
                 // entrega trae lotes nuevos. Ver la nota de $repetidos.
                 'repetido'        => false,
+                // MODO SUCURSAL. Lo que la sucursal tiene y lo que se va a
+                // traspasar: son las dos columnas que la pantalla muestra en
+                // lugar de la cantidad del Excel.
+                'disponible_sucursal' => null,
+                'movibles_sucursal'   => null,
+                'traspasar'           => 0,
+                // Los lotes reales que se van a mover, por caducidad. Es una
+                // prevision: al ejecutar se anotan los que el traspaso movio
+                // de verdad, que pueden diferir si la sucursal cambio entre
+                // medias.
+                'lotes_sucursal'      => [],
             ];
 
             $motivo = self::revisar(
-                $f, $porCabina, $hoy, $cabina, $carril, $cantidad, $lote, $caducidad, $upcMapeados
+                $f, $porCabina, $hoy, $cabina, $carril, $cantidad, $lote, $caducidad, $upcMapeados,
+                $modoSucursal
             );
             if ($motivo !== null) {
                 $linea['estado'] = $motivo[0];
@@ -153,102 +200,199 @@ final class AbastoExcelReparto
             $linea['producto_carril'] = $estado['nombre'];
             $linea['codigo_carril']   = $estado['codigo_barras'];
 
-            // QUE EL LOTE SE REPITA NO ES UN PROBLEMA, Y POR DEFECTO NO
-            // ESTORBA. Durante un rato lo trate como sospecha y lo deje fuera
-            // de la carga; estaba mal, y el caso que lo rompe es cotidiano:
-            // a la sucursal le dejan 50 piezas de un lote y en el carril caben
-            // 15. Se cargan 15 y las otras 35 se quedan en la sucursal para
-            // las vueltas siguientes -- todas con EL MISMO LOTE. Apartarlo por
-            // repetirse hacia imposible la segunda vuelta, que es justamente
-            // la que este modulo venia a facilitar.
-            //
-            // Se marca y se cuenta, para poder avisarlo; no se descuenta.
-            // Quien mira la vista previa decide, y para eso esta
-            // $apartarRepetidos, que por defecto viene en false.
-            $linea['repetido'] = self::yaEstaEnElCarril($estado, $lote, $caducidad);
+            // ================= MODO SUCURSAL =================
+            // La cantidad sale del stock real; el Excel ya no aporta numeros.
+            if ($modoSucursal) {
+                $idSuc = $sucursalPorMaquina[$porCabina[$cabina]] ?? null;
+                $cod   = ($idSuc === null ? '?' : (string) $idSuc) . ':' . $estado['codigo_barras'];
 
-            // El archivo parece describir el contenido de la maquina y este
-            // renglon NO coincide con lo que hay: si el archivo se saco hace
-            // dias, es un lote que ya se vendio. Tambien se aparta solo si se
-            // pide, por la misma razon que los repetidos: el aviso informa, la
-            // decision es de quien surte.
-            if ($pareceRespaldo && !$linea['repetido'] && $apartarRepetidos) {
-                $linea['estado'] = 'respaldo';
-                $linea['motivo'] = ($diceContenido
-                        ? 'La columna de cantidad de este archivo es "' . $encabezadoCantidad
-                          . '": dice lo que la maquina TIENE, no lo que llega. '
-                        : 'Este archivo describe lo que la maquina ya tiene (' . $coincidencias
-                          . ' de ' . $evaluables . ' renglones coinciden con su contenido actual). ')
-                    . 'Este lote ya no esta en el carril: lo mas probable es que se haya vendido '
-                    . 'desde que se saco el archivo, y cargarlo lo reviviria.';
-                $lineas[] = $linea;
-                continue;          // no consume hueco: no se esta cargando
-            }
+                // UN CARRIL, UNA VEZ. En modo sucursal los renglones
+                // repetidos de un mismo carril no aportan nada: lo unico que
+                // decian era "este carril lleva este medicamento", y eso ya lo
+                // dijo el primero. El de Atizapan trae 34 carriles con varios
+                // lotes; sin esta regla cada uno intentaria llenar el carril
+                // otra vez y la cuenta saldria triplicada.
+                if (isset($vistos[$llave])) {
+                    $linea['estado'] = 'duplicado';
+                    $linea['motivo'] = 'Este carril ya venia en la fila ' . $vistos[$llave]
+                        . '. Las piezas y los lotes salen de la sucursal, asi que repetir el '
+                        . 'carril no agrega nada.';
+                    $duplicados++;
+                    $lineas[] = $linea;
+                    continue;          // no consume hueco ni stock
+                }
+                $vistos[$llave] = $linea['fila'];
+                $porCarril[$llave] = 1;
 
-            if ($linea['repetido']) {
-                $repetidos++;
-                if ($apartarRepetidos) {
-                    $linea['estado'] = 'repetido';
-                    $linea['motivo'] = 'El carril ya tiene el lote ' . $lote . ' con esta caducidad. '
-                        . ($diceContenido
-                            ? 'Es lo esperable: la columna "' . $encabezadoCantidad . '" describe el '
-                              . 'contenido de la maquina. Cargarlo lo duplicaria.'
-                            : 'Si este Excel describe el stock y no una entrega, cargarlo duplicaria '
-                              . 'lo que ya hay.');
+                // Hueco del carril. Sin capacidad configurada no hay de donde
+                // sacar cuantas caben: antes se usaba la cantidad del Excel
+                // como tope, y esa es justamente la que dejamos de leer.
+                if ($estado['capacidad'] <= 0) {
+                    $linea['estado'] = 'sin_capacidad';
+                    $linea['motivo'] = 'El carril no tiene capacidad configurada. Antes se usaba de '
+                        . 'tope la cantidad del Excel, que ya no se lee; calibra el carril para '
+                        . 'poder surtirlo desde la sucursal.';
+                    $malas++;
+                    $lineas[] = $linea;
+                    continue;
+                }
+                $hueco = max(0, $estado['capacidad'] - $estado['stock']);
+
+                $lotesPool  = $pool[$cod] ?? [];
+                $disponible = array_sum(array_column($lotesPool, 'disponibles'));
+                $movibles   = AbastoSucursalStock::movibles($disponible);
+
+                $linea['disponible_sucursal'] = $disponible;
+                $linea['movibles_sucursal']   = $movibles;
+
+                $cabe = min($movibles, $hueco);
+
+                if ($cabe > 0) {
+                    $linea['lotes_sucursal'] = AbastoSucursalStock::tomarFifo($lotesPool, $cabe);
+                    $pool[$cod] = AbastoSucursalStock::descontar($lotesPool, $cabe);
+                }
+
+                $linea['traspasar'] = $cabe;
+                $linea['cargar']    = $cabe;
+                $linea['sobra']     = 0;   // no hay cantidad pedida de la que sobre
+                $acumulado[$llave]  = $cabe;
+                $linea['queda']     = $estado['stock'] + $cabe;
+
+                if ($disponible === 0) {
+                    $linea['estado'] = 'sin_existencia_sucursal';
+                    $linea['motivo'] = 'La sucursal no tiene existencia de este medicamento. '
+                        . 'Hay que surtirla antes de abastecer la cabina.';
+                    $sinStock++;
+                    $faltante += $hueco;
+                    $malas++;
+                } elseif ($movibles === 0) {
+                    // El caso que mas desconcierta: hay piezas pero no se
+                    // pueden mover. El traspaso deja siempre una en la
+                    // sucursal, asi que con 1 disponible se mueven cero.
+                    $linea['estado'] = 'sin_existencia_sucursal';
+                    $linea['motivo'] = 'La sucursal tiene ' . $disponible . ' pieza(s), pero el traspaso '
+                        . 'conserva ' . TraspasoService::RESERVA_MINIMA_CARGA_VENDING
+                        . ' en la sucursal de origen, asi que no queda ninguna por mover.';
+                    $sinStock++;
+                    $faltante += $hueco;
+                    $malas++;
+                } elseif ($hueco === 0) {
+                    $linea['estado'] = 'lleno';
+                    $linea['motivo'] = 'El carril ya esta lleno (' . $estado['stock'] . ' de '
+                        . $estado['capacidad'] . '); no entra ninguna pieza.';
+                    $malas++;
+                } elseif ($cabe < $hueco) {
+                    // Cabe mas de lo que la sucursal puede dar. No es un error
+                    // del archivo: es que falta surtir la sucursal.
+                    $linea['estado'] = 'parcial';
+                    $linea['motivo'] = 'La sucursal solo puede dar ' . $cabe . ' de las ' . $hueco
+                        . ' que caben en el carril'
+                        . ($disponible > $movibles
+                            ? ' (tiene ' . $disponible . ', menos la pieza que el traspaso conserva)'
+                            : '')
+                        . '.';
+                    $faltante += $hueco - $cabe;
+                }
+            } else {
+                // QUE EL LOTE SE REPITA NO ES UN PROBLEMA, Y POR DEFECTO NO
+                // ESTORBA. Durante un rato lo trate como sospecha y lo deje fuera
+                // de la carga; estaba mal, y el caso que lo rompe es cotidiano:
+                // a la sucursal le dejan 50 piezas de un lote y en el carril caben
+                // 15. Se cargan 15 y las otras 35 se quedan en la sucursal para
+                // las vueltas siguientes -- todas con EL MISMO LOTE. Apartarlo por
+                // repetirse hacia imposible la segunda vuelta, que es justamente
+                // la que este modulo venia a facilitar.
+                //
+                // Se marca y se cuenta, para poder avisarlo; no se descuenta.
+                // Quien mira la vista previa decide, y para eso esta
+                // $apartarRepetidos, que por defecto viene en false.
+                $linea['repetido'] = self::yaEstaEnElCarril($estado, $lote, $caducidad);
+
+                // El archivo parece describir el contenido de la maquina y este
+                // renglon NO coincide con lo que hay: si el archivo se saco hace
+                // dias, es un lote que ya se vendio. Tambien se aparta solo si se
+                // pide, por la misma razon que los repetidos: el aviso informa, la
+                // decision es de quien surte.
+                if ($pareceRespaldo && !$linea['repetido'] && $apartarRepetidos) {
+                    $linea['estado'] = 'respaldo';
+                    $linea['motivo'] = ($diceContenido
+                            ? 'La columna de cantidad de este archivo es "' . $encabezadoCantidad
+                              . '": dice lo que la maquina TIENE, no lo que llega. '
+                            : 'Este archivo describe lo que la maquina ya tiene (' . $coincidencias
+                              . ' de ' . $evaluables . ' renglones coinciden con su contenido actual). ')
+                        . 'Este lote ya no esta en el carril: lo mas probable es que se haya vendido '
+                        . 'desde que se saco el archivo, y cargarlo lo reviviria.';
                     $lineas[] = $linea;
                     continue;          // no consume hueco: no se esta cargando
                 }
-            }
 
-            if (!array_key_exists($llave, $libre)) {
-                // Capacidad cero = carril sin calibrar. LoteRegistrador la
-                // fija con lo que entra, asi que aqui no se le pone tope.
-                $libre[$llave] = $estado['capacidad'] > 0
-                    ? max(0, $estado['capacidad'] - $estado['stock'])
-                    : $cantidad;
-            }
+                if ($linea['repetido']) {
+                    $repetidos++;
+                    if ($apartarRepetidos) {
+                        $linea['estado'] = 'repetido';
+                        $linea['motivo'] = 'El carril ya tiene el lote ' . $lote . ' con esta caducidad. '
+                            . ($diceContenido
+                                ? 'Es lo esperable: la columna "' . $encabezadoCantidad . '" describe el '
+                                  . 'contenido de la maquina. Cargarlo lo duplicaria.'
+                                : 'Si este Excel describe el stock y no una entrega, cargarlo duplicaria '
+                                  . 'lo que ya hay.');
+                        $lineas[] = $linea;
+                        continue;          // no consume hueco: no se esta cargando
+                    }
+                }
 
-            $cabe = min($cantidad, $libre[$llave]);
-            $libre[$llave] -= $cabe;
+                if (!array_key_exists($llave, $libre)) {
+                    // Capacidad cero = carril sin calibrar. LoteRegistrador la
+                    // fija con lo que entra, asi que aqui no se le pone tope.
+                    $libre[$llave] = $estado['capacidad'] > 0
+                        ? max(0, $estado['capacidad'] - $estado['stock'])
+                        : $cantidad;
+                }
 
-            // Lo que este Excel ya metio en ESTE carril en renglones
-            // anteriores. Un carril con varios lotes es lo normal -- se
-            // surtio el resto del medicamento con otro lote --, y sin esta
-            // cuenta la columna "queda" retrocedia en cada renglon nuevo:
-            // decia el stock de partida mas lo de ese renglon, ignorando
-            // los de arriba. Tres lotes sobre un carril con 10 de 15 daban
-            // 11, 14 y luego 10 otra vez.
-            $porCarril[$llave] = ($porCarril[$llave] ?? 0) + 1;
+                $cabe = min($cantidad, $libre[$llave]);
+                $libre[$llave] -= $cabe;
 
-            $yaCargado = $acumulado[$llave] ?? 0;
-            $acumulado[$llave] = $yaCargado + $cabe;
+                // Lo que este Excel ya metio en ESTE carril en renglones
+                // anteriores. Un carril con varios lotes es lo normal -- se
+                // surtio el resto del medicamento con otro lote --, y sin esta
+                // cuenta la columna "queda" retrocedia en cada renglon nuevo:
+                // decia el stock de partida mas lo de ese renglon, ignorando
+                // los de arriba. Tres lotes sobre un carril con 10 de 15 daban
+                // 11, 14 y luego 10 otra vez.
+                $porCarril[$llave] = ($porCarril[$llave] ?? 0) + 1;
 
-            $linea['cargar']    = $cabe;
-            $linea['sobra']     = $cantidad - $cabe;
-            $linea['queda']     = $estado['stock'] + $acumulado[$llave];
-            $linea['con_lotes'] = $yaCargado > 0;
+                $yaCargado = $acumulado[$llave] ?? 0;
+                $acumulado[$llave] = $yaCargado + $cabe;
 
-            if ($cabe === 0) {
-                $linea['estado'] = 'lleno';
-                // Que el hueco lo hayan ocupado los lotes anteriores de este
-                // mismo archivo NO es lo mismo que encontrar el carril lleno,
-                // y el mensaje tiene que distinguirlo: antes decia "ya esta
-                // lleno (10 de 15)", una frase que se contradice sola y manda
-                // a buscar un error que no existe.
-                $linea['motivo'] = $yaCargado > 0
-                    ? 'Los lotes anteriores de este Excel ya ocuparon el hueco ('
-                      . $yaCargado . ' pieza(s) sobre las ' . $estado['stock'] . ' que habia, de '
-                      . $estado['capacidad'] . '); aqui ya no entra ninguna.'
-                    : 'El carril ya esta lleno (' . $estado['stock'] . ' de '
-                      . $estado['capacidad'] . '); no entra ninguna pieza.';
-                $malas++;
-            } elseif ($linea['sobra'] > 0) {
-                $linea['estado'] = 'parcial';
-                $linea['motivo'] = 'Solo caben ' . $cabe . ' de las ' . $cantidad
-                    . '; sobran ' . $linea['sobra'] . ' pieza(s).'
-                    . ($yaCargado > 0
-                        ? ' El hueco ya lo habian usado ' . $yaCargado . ' pieza(s) de los lotes de arriba.'
-                        : '');
+                $linea['cargar']    = $cabe;
+                $linea['sobra']     = $cantidad - $cabe;
+                $linea['queda']     = $estado['stock'] + $acumulado[$llave];
+                $linea['con_lotes'] = $yaCargado > 0;
+
+                if ($cabe === 0) {
+                    $linea['estado'] = 'lleno';
+                    // Que el hueco lo hayan ocupado los lotes anteriores de este
+                    // mismo archivo NO es lo mismo que encontrar el carril lleno,
+                    // y el mensaje tiene que distinguirlo: antes decia "ya esta
+                    // lleno (10 de 15)", una frase que se contradice sola y manda
+                    // a buscar un error que no existe.
+                    $linea['motivo'] = $yaCargado > 0
+                        ? 'Los lotes anteriores de este Excel ya ocuparon el hueco ('
+                          . $yaCargado . ' pieza(s) sobre las ' . $estado['stock'] . ' que habia, de '
+                          . $estado['capacidad'] . '); aqui ya no entra ninguna.'
+                        : 'El carril ya esta lleno (' . $estado['stock'] . ' de '
+                          . $estado['capacidad'] . '); no entra ninguna pieza.';
+                    $malas++;
+                } elseif ($linea['sobra'] > 0) {
+                    $linea['estado'] = 'parcial';
+                    $linea['motivo'] = 'Solo caben ' . $cabe . ' de las ' . $cantidad
+                        . '; sobran ' . $linea['sobra'] . ' pieza(s).'
+                        . ($yaCargado > 0
+                            ? ' El hueco ya lo habian usado ' . $yaCargado . ' pieza(s) de los lotes de arriba.'
+                            : '');
+                }
+
+
             }
 
             $piezas += $cabe;
@@ -273,6 +417,14 @@ final class AbastoExcelReparto
                 'sobran'       => $sobran,
                 'con_problema' => $malas,
                 'repetidos'    => $repetidos,
+                // MODO SUCURSAL: lo que la pantalla necesita para explicar la
+                // carga sin que nadie tenga que sumar renglones a mano.
+                'modo_sucursal' => $modoSucursal,
+                'duplicados'    => $duplicados,
+                'sin_stock'     => $sinStock,
+                // Piezas que el carril admite y la sucursal no puede dar. Es
+                // la cifra que se lleva a almacen.
+                'faltante'      => $faltante,
                 // El veredicto sobre el archivo entero, para que la pantalla
                 // pueda decir POR QUE no carga nada en vez de solo no cargar.
                 'parece_respaldo' => $pareceRespaldo,
@@ -394,7 +546,8 @@ final class AbastoExcelReparto
         int $cantidad,
         string $lote,
         string $caducidad,
-        ?array $upcMapeados
+        ?array $upcMapeados,
+        bool $modoSucursal = false
     ): ?array {
         if ($carril === null || (int) $carril <= 0) {
             return ['sin_carril', 'La columna Ubicacion no se pudo interpretar como carril.'];
@@ -402,14 +555,24 @@ final class AbastoExcelReparto
         if (!isset($porCabina[$cabina])) {
             return ['cabina_inexistente', 'Esta unidad no tiene cabina ' . $cabina . '.'];
         }
-        if ($cantidad <= 0) {
-            return ['sin_cantidad', 'La columna Stock no trae piezas (debe ser un numero mayor a cero).'];
-        }
-        if ($lote === '') {
-            return ['sin_lote', 'Falta el lote; sin el no se puede registrar la entrada.'];
-        }
-        if ($caducidad === '' || preg_match('/^\d{4}-\d{2}-\d{2}$/', $caducidad) !== 1) {
-            return ['sin_caducidad', 'Falta la fecha de caducidad o no se pudo leer.'];
+        // CANTIDAD, LOTE Y CADUCIDAD SOLO SE EXIGEN SI SE VAN A USAR.
+        //
+        // En modo sucursal los tres salen del stock real y el Excel es solo el
+        // mapa de que medicamento va en que carril. Seguir exigiendolos
+        // rechazaria archivos perfectamente utiles por un dato que nadie lee
+        // -- justo los archivos que motivaron el cambio: el de Atizapan trae
+        // la caducidad "2028-27" (mes 27) y deja la columna de exhibicion
+        // vacia en los renglones repetidos.
+        if (!$modoSucursal) {
+            if ($cantidad <= 0) {
+                return ['sin_cantidad', 'La columna Stock no trae piezas (debe ser un numero mayor a cero).'];
+            }
+            if ($lote === '') {
+                return ['sin_lote', 'Falta el lote; sin el no se puede registrar la entrada.'];
+            }
+            if ($caducidad === '' || preg_match('/^\d{4}-\d{2}-\d{2}$/', $caducidad) !== 1) {
+                return ['sin_caducidad', 'Falta la fecha de caducidad o no se pudo leer.'];
+            }
         }
 
         $llave = $porCabina[$cabina] . ':' . (int) $carril;

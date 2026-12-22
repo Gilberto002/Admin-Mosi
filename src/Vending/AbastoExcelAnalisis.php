@@ -30,7 +30,13 @@ final class AbastoExcelAnalisis
      *   resumen:array<string,int>
      * }
      */
-    public static function de(PDO $pdo, string $rutaExcel, int $idMaquina, bool $apartarRepetidos = false): array
+    public static function de(
+        PDO $pdo,
+        string $rutaExcel,
+        int $idMaquina,
+        bool $apartarRepetidos = false,
+        bool $desdeSucursal = true
+    ): array
     {
         $lector = new ExcelPlanimetriaReader();
         $filas  = $lector->leer($rutaExcel);
@@ -59,9 +65,28 @@ final class AbastoExcelAnalisis
         $sucursales = self::sucursalesVinculadas($pdo, $porCabina);
         $upc        = self::upcMapeados($pdo, array_column($filas, 'codigo_barras'));
 
+        // EL STOCK REAL DE LA SUCURSAL. Desde el 22/12/2026 es el que manda:
+        // la cantidad, el lote y la caducidad salen de aqui, y del Excel solo
+        // se lee que medicamento va en que carril. El motivo esta en
+        // AbastoSucursalStock: estos archivos no son confiables en nada mas.
+        //
+        // Se consulta UNA VEZ por sucursal, con todos los codigos que el Excel
+        // menciona, y el reparto va descontando el pool conforme los carriles
+        // lo reclaman.
+        $stockSucursal = null;
+        if ($desdeSucursal) {
+            $stockSucursal = [];
+            $codigos = self::codigosDeLosCarriles($filas, $porCabina, $cambio['estado']);
+            foreach (array_unique(array_filter(array_values($sucursales), static fn($s) => $s !== null)) as $idSuc) {
+                foreach (AbastoSucursalStock::porCodigo($pdo, (int) $idSuc, $codigos) as $cod => $s) {
+                    $stockSucursal[$idSuc . ':' . $cod] = $s;
+                }
+            }
+        }
+
         $reparto = AbastoExcelReparto::repartir(
             $filas, $porCabina, $cambio['estado'], $apartarRepetidos, $upc,
-            $lector->encabezadoCantidad()
+            $lector->encabezadoCantidad(), $stockSucursal, $sucursales
         );
 
         return [
@@ -74,7 +99,44 @@ final class AbastoExcelAnalisis
             'lineas'     => $reparto['lineas'],
             'resumen'    => $reparto['resumen'],
             'sucursales' => $sucursales,
+            // Lo que la sucursal tiene, por si la pantalla quiere resumirlo
+            // aparte de renglon por renglon.
+            'stock_sucursal' => $stockSucursal,
+            'modo_sucursal'  => $desdeSucursal,
         ];
+    }
+
+    /**
+     * Los codigos de barras que hay que consultar en la sucursal.
+     *
+     * Son los del CARRIL, no los del Excel: la carga se ejecuta con el
+     * producto que el carril tiene (ya proyectado con los cambios de carril
+     * que se vayan a aplicar), y el Excel puede venir sin codigo. Preguntar
+     * por el codigo del Excel traeria stock de un medicamento que ese carril
+     * no dispensa.
+     *
+     * @param list<array<string,mixed>> $filas
+     * @param array<int,int> $porCabina
+     * @param array<string,array<string,mixed>> $estado
+     * @return list<string>
+     */
+    public static function codigosDeLosCarriles(array $filas, array $porCabina, array $estado): array
+    {
+        $codigos = [];
+        foreach ($filas as $f) {
+            $cabina = (int) (($f['cabina'] ?? 1) ?: 1);
+            $carril = $f['numero_carril'] ?? null;
+            if ($carril === null || !isset($porCabina[$cabina])) {
+                continue;
+            }
+            $llave = $porCabina[$cabina] . ':' . (int) $carril;
+            $cod   = trim((string) ($estado[$llave]['codigo_barras'] ?? ''));
+            if ($cod !== '') {
+                $codigos[$cod] = true;
+            }
+        }
+
+        return array_keys($codigos);
     }
 
     /**

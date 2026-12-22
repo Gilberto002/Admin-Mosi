@@ -24,11 +24,18 @@
 // leer DE ESE ARCHIVO y rederiva todo contra el estado del momento: el
 // navegador no manda el plan, solo confirma.
 //
-// La columna Stock son PIEZAS QUE LLEGAN, no el nivel al que debe quedar
-// el carril -- asi la lee LoteRegistrador, que hace cantidad_actual +
-// cantidad. Cargar sobre una maquina a medias nunca estuvo prohibido; lo
-// que faltaba era ver ANTES cuanto cabe, en vez de descubrirlo entre
-// decenas de avisos de "carril lleno" al final.
+// DE DONDE SALEN LAS CANTIDADES (cambio del 22/12/2026).
+//
+// Del STOCK REAL DE LA SUCURSAL, no del Excel. Estos archivos resultaron no
+// ser confiables en ningun numero: unos traian el contenido de la maquina en
+// vez de la entrega, otros caducidades imposibles ("2028-27", mes 27), otros
+// lotes ya vendidos. Ahora el Excel se lee solo para saber QUE MEDICAMENTO VA
+// EN QUE CARRIL, y las piezas, el lote y la caducidad los pone la sucursal,
+// que es quien los tiene de verdad.
+//
+// Cada renglon muestra dos cifras nuevas: lo que la sucursal tiene disponible
+// y lo que se va a traspasar (el hueco del carril, o menos si la sucursal no
+// alcanza). Ver App\Vending\AbastoSucursalStock.
 declare(strict_types=1);
 
 require_once dirname(__DIR__, 2) . '/config/bootstrap.php';
@@ -147,6 +154,9 @@ try {
             'cabinas'           => count($analisis['porCabina']),
             'archivo'           => $nombre,
             'apartar_repetidos' => $apartarRepetidos,
+            // Para que la pantalla sepa que columnas pintar y deje de ofrecer
+            // opciones que solo tenian sentido cuando el Excel mandaba.
+            'modo_sucursal'     => $analisis['modo_sucursal'],
         ],
     ], JSON_UNESCAPED_UNICODE);
 } catch (\Throwable $e) {

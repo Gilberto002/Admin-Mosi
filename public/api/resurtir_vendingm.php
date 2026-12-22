@@ -60,6 +60,16 @@ $idSolicitud = filter_var($body['id_solicitud'] ?? null, FILTER_VALIDATE_INT) ?:
 // se piden, y el traspaso es por esas. No se mezcla con la via de siempre.
 $piezas = filter_var($body['piezas'] ?? null, FILTER_VALIDATE_INT) ?: null;
 
+// LOTES REALES DE LA SUCURSAL.
+//
+// Con esto, el carril anota los lotes que el traspaso movio de verdad -- su
+// numero y su caducidad reales, por orden de caducidad -- en vez del lote que
+// venga en el cuerpo. Lo manda el abasto por Excel, donde el archivo ya no
+// aporta ni cantidad ni lote porque no es confiable en ninguno de los dos.
+// La via manual de Resurtir no lo manda: ahi la persona captura el lote que
+// tiene en la mano y ese es el dato bueno.
+$lotesDeSucursal = !empty($body['lotes_de_sucursal']);
+
 if ($piezas !== null && $piezas <= 0) {
     http_response_code(422);
     echo json_encode(['ok' => false, 'error' => 'Las piezas a cargar deben ser un número mayor que cero.'], JSON_UNESCAPED_UNICODE);
@@ -209,7 +219,7 @@ try {
                 'numero_lote' => $numeroLote,
                 'fecha_caducidad' => $fechaCaducidad,
                 'cantidad' => $delta,
-            ]], $idSucursalOrigen, (int) Auth::id());
+            ]], $idSucursalOrigen, (int) Auth::id(), $lotesDeSucursal);
 
             if ($sinTraspaso) {
                 // Que la sucursal no tenga existencia de ESTE producto no
