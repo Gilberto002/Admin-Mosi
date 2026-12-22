@@ -63,7 +63,14 @@ final class AbastoExcelAnalisis
 
         // Lo que el traspaso real va a exigir, comprobado ANTES de empezar.
         $sucursales = self::sucursalesVinculadas($pdo, $porCabina);
-        $upc        = self::upcMapeados($pdo, array_column($filas, 'codigo_barras'));
+        // Los codigos del Excel Y los del carril: la carga se ejecuta con el
+        // del carril, y un Excel puede venir sin codigo. Preguntando solo por
+        // los del Excel, un carril cuyo producto no tiene mapeo de almacen
+        // pasaba la vista previa y tronaba a mitad del surtido.
+        $upc = self::upcMapeados($pdo, array_merge(
+            array_column($filas, 'codigo_barras'),
+            self::codigosDeLosCarriles($filas, $porCabina, $cambio['estado'])
+        ));
 
         // EL STOCK REAL DE LA SUCURSAL. Desde el 22/12/2026 es el que manda:
         // la cantidad, el lote y la caducidad salen de aqui, y del Excel solo

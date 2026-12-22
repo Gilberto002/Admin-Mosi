@@ -301,6 +301,28 @@ $r = repartir([fila(['cabina' => 9])], ['50:1' => carril(0, 10)], enSucursal([PA
 comprobar('cabina inexistente: se sigue frenando', $r['lineas'][0]['estado'] === 'cabina_inexistente', $r['lineas'][0]['estado']);
 
 // =====================================================================
+// EL MAPEO DE ALMACEN, mirado por el codigo DEL CARRIL.
+// El Excel puede venir sin codigo, y la carga se ejecuta con el del carril:
+// si ese no tiene UPC, el traspaso no se puede hacer. Antes el renglon sin
+// codigo pasaba la vista previa y la carga se detenia a mitad.
+// =====================================================================
+$r = AbastoExcelReparto::repartir(
+    [fila(['codigo_barras' => ''])], [1 => 50], ['50:1' => carril(0, 10)],
+    false, [], '', enSucursal([PARA => [['A1', '2027-03-01', 50]]]), [50 => SUC]
+);
+comprobar('sin UPC del carril: se frena antes de cargar',
+    $r['lineas'][0]['estado'] === 'sin_upc', $r['lineas'][0]['estado']);
+comprobar('sin UPC del carril: el motivo nombra el codigo del carril',
+    str_contains($r['lineas'][0]['motivo'], PARA), $r['lineas'][0]['motivo']);
+
+$r = AbastoExcelReparto::repartir(
+    [fila(['codigo_barras' => ''])], [1 => 50], ['50:1' => carril(0, 10)],
+    false, [PARA => true], '', enSucursal([PARA => [['A1', '2027-03-01', 50]]]), [50 => SUC]
+);
+comprobar('con UPC del carril: carga aunque el Excel no traiga codigo',
+    $r['lineas'][0]['traspasar'] === 10, $r['lineas'][0]['estado'] . ' / ' . $r['lineas'][0]['motivo']);
+
+// =====================================================================
 // tomarFifo y descontar, la pareja que tiene que cuadrar siempre.
 // =====================================================================
 $lotes = [

@@ -595,10 +595,16 @@ final class AbastoExcelReparto
         // Un codigo puede estar impecable en vendingm.productos y no tener
         // mapeo de almacen; entonces LoteRegistrador no lo traspasa y la carga
         // se detiene ahi. Vale mas saberlo ahora que a mitad del surtido.
-        if ($upcMapeados !== null && $codigo !== '' && !isset($upcMapeados[$codigo])) {
+        //
+        // En modo sucursal se mira el codigo DEL CARRIL, que es con el que se
+        // ejecuta: el Excel puede venir sin codigo y aun asi el carril sabe
+        // que dispensa. Mirar solo el del Excel dejaba pasar el renglon y la
+        // carga se detenia a mitad.
+        $aMapear = $modoSucursal && $enSitio !== '' ? $enSitio : $codigo;
+        if ($upcMapeados !== null && $aMapear !== '' && !isset($upcMapeados[$aMapear])) {
             return [
                 'sin_upc',
-                'El codigo ' . $codigo . ' no esta mapeado al catalogo de almacen (UPC), '
+                'El codigo ' . $aMapear . ' no esta mapeado al catalogo de almacen (UPC), '
                 . 'asi que no se le puede hacer el traspaso de inventario. Hay que darlo '
                 . 'de alta en cat_ProductosAlmacenMaster antes de surtir este carril.',
             ];
