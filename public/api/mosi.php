@@ -8,6 +8,7 @@ use App\Database\Connection;
 use App\Security\Security;
 use App\Telemedicina\Schema;
 use App\Telemedicina\MosiApi;
+use App\Telemedicina\TemporadaVisual;
 
 Auth::requireLogin();
 header('Content-Type: application/json; charset=utf-8');
@@ -18,6 +19,16 @@ header('Cache-Control: no-store');
 
 try {
     $pdo = Connection::get();
+    /* La columna de la temporada se crea sola la primera vez. Va aqui y no en
+       el latido porque este es el sitio donde una persona abre el tablero: el
+       latido corre miles de veces al dia y no debe cargar con un ALTER. */
+    TemporadaVisual::asegurarColumna($pdo);
+    /* Y se pide CONDICIONALMENTE. Si el usuario de base no pudo hacer el ALTER,
+       nombrar la columna en el SELECT tumbaria el directorio entero -- o sea el
+       panel -- por un adorno. Asi, a lo sumo, no se ve la temporada. */
+    $colTemporada = TemporadaVisual::columnaDisponible($pdo)
+        ? 't.temporada_visual'
+        : 'CAST(NULL AS NVARCHAR(32)) AS temporada_visual';
     MosiApi::asegurarTablas($pdo);
 
     $idMosi = filter_input(INPUT_GET, 'id_mosi', FILTER_VALIDATE_INT) ?: null;
@@ -149,7 +160,8 @@ try {
     $stmtTotal->execute($params);
     $total = (int) $stmtTotal->fetchColumn();
 
-    $sql = "SELECT t.id_mosi, t.id_grupo, t.numero_serie, t.nombre, t.modelo, t.fabricante,
+    $sql = "SELECT {$colTemporada},
+                   t.id_mosi, t.id_grupo, t.numero_serie, t.nombre, t.modelo, t.fabricante,
                    t.ubicacion, t.consultorio, t.ip_local, t.mac_address, t.version_software,
                    t.tipo_conexion, t.ultima_conexion, t.estatus, t.notas,
                    t.identificador_dispositivo, t.internet_disponible, t.wifi_conectado,

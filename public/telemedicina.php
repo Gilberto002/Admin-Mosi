@@ -4,6 +4,7 @@ declare(strict_types=1);
 require_once dirname(__DIR__) . '/config/bootstrap.php';
 
 use App\Auth\Auth;
+use App\Telemedicina\TemporadaVisual;
 
 Auth::requireLogin();
 $esAdmin = Auth::isAdmin() && !Auth::isUsuarioMaquinasDashboard();
@@ -667,6 +668,17 @@ $esAdmin = Auth::isAdmin() && !Auth::isUsuarioMaquinasDashboard();
         .nodo-info dl { margin:0; display:flex; flex-direction:column; gap:6px; }
         .nodo-info dl div { display:flex; align-items:baseline; justify-content:space-between; gap:6px; }
         .nodo-info dt { font-size:9.5px; color:var(--texto-tenue); flex:none; }
+        /* El selector de temporada vive dentro de la ficha de datos y no en la
+           cara de la tarjeta: es un ajuste que se toca de vez en cuando, no un
+           dato que haya que leer de un vistazo. */
+        .nodo-temp { margin-top:8px; padding-top:8px; border-top:1px solid var(--borde, #ffffff1a); }
+        .nodo-temp label { display:block; font-size:9.5px; color:var(--texto-tenue); margin-bottom:4px; }
+        .nodo-temp select { width:100%; font:700 10px 'Space Grotesk',sans-serif; color:var(--texto);
+            background:var(--fondo-hundido, #0003); border:1px solid var(--borde, #ffffff1a);
+            border-radius:6px; padding:5px 6px; cursor:pointer; }
+        .nodo-temp select:focus-visible { outline:2px solid var(--azul, #5B8DEF); outline-offset:1px; }
+        .nodo-temp select:disabled { opacity:.55; cursor:progress; }
+        .nodo-temp .pista { display:block; margin-top:4px; font-size:9px; color:var(--texto-tenue); min-height:11px; }
         .nodo-info dd { margin:0; font-size:10px; font-weight:700; color:var(--texto); text-align:right;
                         white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
         .nodo-info .si { color:var(--petroleo); }
@@ -828,6 +840,11 @@ $esAdmin = Auth::isAdmin() && !Auth::isUsuarioMaquinasDashboard();
 
 <script src="assets/js/comun.js?v=20261013-1"></script>
 <script>
+    /* El catalogo lo manda PHP para que no haya dos listas que mantener: si
+       alguien anade una temporada en TemporadaVisual::CATALOGO, aparece aqui
+       sola. La cabina tiene su gemela, y esa si hay que tocarla a mano. */
+    const TEMPORADAS = <?= json_encode(TemporadaVisual::CATALOGO, JSON_UNESCAPED_UNICODE) ?>;
+    const TEMPORADA_NINGUNA = <?= json_encode(TemporadaVisual::NINGUNA) ?>;
 const ES_ADMIN = <?= $esAdmin ? 'true' : 'false' ?>;
 const PAGE_SIZE = 24;
 let pagina = 1, total = 0, catalogos = {grupos:[], maquinas:[]}, seleccionada = null, debounce;
@@ -998,6 +1015,58 @@ function fechaCortaMosi(valor) {
  * Si ya se le lanzo una y sigue sin instalar, el boton lo dice en vez de invitar
  * a pulsarlo otra vez: volver a lanzar la misma version no adelanta nada.
  */
+/**
+ * Selector de temporada visual de ESTA cabina.
+ *
+ * Por cabina y no por parque: asi se decidio. Guardar solo deja escrito cual
+ * debe ser; la cabina lo recoge en su siguiente latido, hasta 30 segundos
+ * despues. Por eso el texto de abajo dice "lo tomara en ~30 s" y no "listo":
+ * decir que ya esta puesto cuando la cabina aun no lo sabe es lo que hace que
+ * alguien vaya a mirar la pantalla y crea que no funciona.
+ */
+function selectorTemporada(m) {
+    const actual = m.temporada_visual || TEMPORADA_NINGUNA;
+    const opciones = Object.entries(TEMPORADAS).map(([clave, t]) =>
+        `<option value="${escapeHtml(clave)}"${clave === actual ? ' selected' : ''}>${escapeHtml(t.nombre)}</option>`
+    ).join('');
+    const pista = (TEMPORADAS[actual] || {}).pista || '';
+    return `<div class="nodo-temp">
+        <label for="temp-${m.id_mosi}">Temporada visual</label>
+        <select id="temp-${m.id_mosi}" data-temp="${m.id_mosi}">${opciones}</select>
+        <span class="pista">${escapeHtml(pista)}</span>
+    </div>`;
+}
+
+/**
+ * Guarda la temporada elegida. Si falla, el selector VUELVE a lo que estaba:
+ * dejarlo en la opcion nueva daria a entender que se guardo.
+ */
+async function guardarTemporadaNodo(sel) {
+    const pista = sel.parentElement.querySelector('.pista');
+    const previo = sel.dataset.previo || TEMPORADA_NINGUNA;
+    const elegida = sel.value;
+    sel.disabled = true;
+    pista.textContent = 'Guardando…';
+    try {
+        const r = await fetch('api/mosi_temporada.php', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ id_mosi: Number(sel.dataset.temp), temporada: elegida })
+        });
+        const j = await r.json().catch(() => null);
+        if (!r.ok || !j || j.ok !== true) throw new Error((j && j.error) || 'No se pudo guardar');
+        sel.dataset.previo = elegida;
+        pista.textContent = elegida === TEMPORADA_NINGUNA
+            ? 'Sin adorno. La cabina lo quitara en ~30 s.'
+            : `${(TEMPORADAS[elegida] || {}).pista || ''} La cabina lo tomara en ~30 s.`;
+    } catch (e) {
+        sel.value = previo;
+        pista.textContent = e.message || 'No se pudo guardar';
+    } finally {
+        sel.disabled = false;
+    }
+}
+
 function botonActualizarNodo(m) {
     if (!appDisponible) return '';
     const disponible = Number(appDisponible.version_code) || 0;
@@ -1057,7 +1126,8 @@ function nodo(m, indice = 0) {
             <div><dt>Version code</dt><dd class="mono">${m.version_code ? escapeHtml(String(m.version_code)) : '—'}</dd></div>
             <div><dt>App activada</dt><dd class="${activada ? 'si' : 'no'}">${activada ? 'Sí' : 'No'}</dd></div>
             <div><dt>Últ. conexión</dt><dd>${escapeHtml(fechaCortaMosi(m.ultima_conexion))}</dd></div>
-        </dl></div>
+        </dl>
+        ${selectorTemporada(m)}</div>
         ${volver}
     </div>`;
     const listado = `<div class="nodo-panel nodo-lista" aria-hidden="true">
@@ -1315,6 +1385,16 @@ function cablearNodo(nodoEl) {
         btn.onclick = e => { e.stopPropagation(); cerrar(); };
         btn.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') e.stopPropagation(); };
     });
+
+    // El selector esta DENTRO de la tarjeta, que entera es un boton: sin frenar
+    // la propagacion, abrirlo cerraria el panel donde vive.
+    const selTemp = nodoEl.querySelector('select[data-temp]');
+    if (selTemp) {
+        selTemp.dataset.previo = selTemp.value;
+        selTemp.onclick = e => e.stopPropagation();
+        selTemp.onkeydown = e => e.stopPropagation();
+        selTemp.onchange = e => { e.stopPropagation(); guardarTemporadaNodo(selTemp); };
+    }
 
     const botonUpd = nodoEl.querySelector('.nodo-upd[data-upd]');
     if (botonUpd) {
