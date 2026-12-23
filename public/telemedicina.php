@@ -592,6 +592,11 @@ $esAdmin = Auth::isAdmin() && !Auth::isUsuarioMaquinasDashboard();
                     padding-top:8px; border-top:1px solid var(--linea-suave); color:var(--texto-tenue); font-size:9.5px; }
         .nodo-pie b { color:var(--texto-suave); font-weight:700; }
         .nodo-ver { color:var(--texto-suave); font-size:9.5px; white-space:nowrap; }
+        /* El porque del color. Un renglon y basta: si se parte en dos, las
+           esferas y el pie bailan de una tarjeta a otra. */
+        .nodo-motivo { margin-top:5px; font-size:9.5px; font-weight:700; line-height:1.2;
+            white-space:nowrap; overflow:hidden; text-overflow:ellipsis; color:var(--ambar); }
+        .nodo.sem-rojo .nodo-motivo { color:var(--critico); }
         /* Boton de actualizar: solo existe cuando el servidor tiene una version
            mas alta que la que reporta esta cabina. Va al pie y ocupa el ancho
            entero para que se lea como una accion sobre la tarjeta y no como un
@@ -946,6 +951,37 @@ function semaforoMosi(m) {
 }
 
 /**
+ * Por que esta cabina no esta en verde. Devuelve [] si lo esta.
+ *
+ * Es el gemelo de semaforoMosi: mismas condiciones, en el mismo orden, pero
+ * dichas con palabras. Van juntas a proposito -- si alguien cambia una regla
+ * alli y no aqui, el color y el motivo se contradicen, y eso es peor que no
+ * dar motivo.
+ *
+ * Devuelve lista porque las causas de ambar se acumulan: una cabina puede tener
+ * cortes de red Y una actualizacion pendiente, y quedarse solo con la primera
+ * esconderia trabajo pendiente.
+ */
+function motivosSemaforo(m) {
+    const estado = m.estado_conexion;
+    if (estado !== 'online') {
+        if (estado === 'rechazada') return ['Token rechazado'];
+        if (estado === 'nunca_conectada') return ['Nunca ha conectado'];
+        return ['Sin conexión'];
+    }
+
+    const motivos = [];
+    if (Number(m.intermitencias_recientes) > 0) motivos.push('Cortes de red recientes');
+    if (Number(m.actualizacion_disponible)) motivos.push('Actualización pendiente');
+    if (servidorApp) {
+        const codigo = m.version_code === null || m.version_code === undefined ? null : Number(m.version_code);
+        if (codigo === null) motivos.push('No reporta su versión');
+        else if (codigo !== Number(servidorApp.version_code)) motivos.push('Versión distinta a la del servidor');
+    }
+    return motivos;
+}
+
+/**
  * Pastilla activa del directorio: 'todas' | 'verde' | 'pendiente' | 'rojo'.
  * Quien filtra de verdad es el servidor -- va en la consulta --; aqui solo se
  * guarda cual esta encendida.
@@ -975,8 +1011,10 @@ function tarjeta(m, indice = 0) {
     // El retraso escalona la onda tarjeta a tarjeta y se reinicia cada 7: mas
     // alla de eso el desfase se nota como desorden, no como ola.
     const retraso = ((indice % 7) * 0.22).toFixed(2);
-    return `<article class="mosi estado-${estadoClase} sem-${sem}" data-id="${m.id_mosi}" style="--onda-retraso:${retraso}s" tabindex="0" role="button" aria-label="Ver ${escapeHtml(m.nombre)}">
-        <div class="mosi-top"><div class="mosi-icon"><i data-lucide="heart-pulse"></i></div><div class="mosi-titulo"><h3>${escapeHtml(m.nombre)}</h3><div class="serie mono">${escapeHtml(m.numero_serie)}</div></div>${estadoBadge(m)}</div>
+    const porques = motivosSemaforo(m);
+    const porque = porques.length ? escapeHtml(porques.join('. ')) : 'En línea y al día';
+    return `<article class="mosi estado-${estadoClase} sem-${sem}" data-id="${m.id_mosi}" style="--onda-retraso:${retraso}s" tabindex="0" role="button" aria-label="Ver ${escapeHtml(m.nombre)}. ${porque}">
+        <div class="mosi-top"><div class="mosi-icon" title="${porque}"><i data-lucide="heart-pulse"></i></div><div class="mosi-titulo"><h3>${escapeHtml(m.nombre)}</h3><div class="serie mono">${escapeHtml(m.numero_serie)}</div></div>${estadoBadge(m)}</div>
         ${pillsVersion(m)}
         <div class="mosi-ubicacion"><i data-lucide="map-pin"></i><span>${escapeHtml(m.ubicacion)||'Ubicación no registrada'}</span></div>
         <div class="mosi-meta"><div class="dato"><small>Grupo</small><span>${escapeHtml(m.grupo_nombre)||'Sin grupo'}</span></div><div class="dato"><small>Última señal</small><span>${tiempoConexion(m)}</span></div><div class="dato"><small>Red</small><span>${escapeHtml(m.tipo_conexion)||'No indicada'}</span></div></div>
@@ -1206,6 +1244,13 @@ function nodo(m, indice = 0) {
     // El aria-label dice el estado con palabras: el color y el latido no llegan a
     // quien navega con lector de pantalla.
     const comoEsta = m.estado_conexion === 'online' ? 'en línea' : (m.estado_conexion === 'rechazada' ? 'con el token rechazado' : (m.estado_conexion === 'offline' ? 'sin conexión' : 'sin primer latido'));
+    // Un color sin explicacion obliga a abrir la ficha para saber que mirar. Se
+    // ve el primer motivo y el resto va en el title: en 190 px no caben dos
+    // renglones sin desarmar la tarjeta.
+    const porques = motivosSemaforo(m);
+    const motivo = porques.length
+        ? `<div class="nodo-motivo" title="${escapeHtml(porques.join('. '))}">${escapeHtml(porques[0])}${porques.length > 1 ? ` +${porques.length - 1}` : ''}</div>`
+        : '';
     const activada = Number(m.tokens_activos) > 0;
     const volver = '<button type="button" class="nodo-volver"><i data-lucide="corner-down-left"></i>Volver</button>';
     const datos = `<div class="nodo-panel nodo-info" aria-hidden="true">
@@ -1224,7 +1269,7 @@ function nodo(m, indice = 0) {
         <div class="nodo-cuerpo"></div>
         ${volver}
     </div>`;
-    return `<article class="nodo sem-${sem}" data-id="${m.id_mosi}" style="--onda-retraso:${retraso}s" tabindex="0" role="button" aria-label="Ver ${escapeHtml(m.nombre)}, ${comoEsta}">
+    return `<article class="nodo sem-${sem}" data-id="${m.id_mosi}" style="--onda-retraso:${retraso}s" tabindex="0" role="button" aria-label="Ver ${escapeHtml(m.nombre)}, ${comoEsta}${porques.length ? '. ' + escapeHtml(porques.join('. ')) : ''}">
         ${alertas}
         <div class="nodo-cabeza">
             <div class="nodo-icono" title="${escapeHtml(comoEsta)}"><i data-lucide="heart-pulse"></i></div>
@@ -1232,6 +1277,7 @@ function nodo(m, indice = 0) {
         </div>
         <h3>${escapeHtml(m.nombre)}</h3>
         <div class="nodo-serie mono">${escapeHtml(m.numero_serie)}</div>
+        ${motivo}
         ${contadores}
         <div class="nodo-pie"><b>${tiempoConexion(m)}</b><span class="nodo-ver mono">${escapeHtml(version)}</span></div>
         ${botonActualizarNodo(m)}
