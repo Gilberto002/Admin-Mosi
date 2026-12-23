@@ -21,7 +21,7 @@ try {
     $canalServidor = AppActualizaciones::canalServidor($_GET['canal_app'] ?? null);
     $stmt = $pdo->prepare(
         "SELECT TOP 100 id_actualizacion, canal_app, version_code, version_name, apk_url, apk_archivo, sha256,
-                obligatoria, activa, fecha_publicacion, notas, fecha
+                obligatoria, activa, COALESCE(dirigida, 0) AS dirigida, fecha_publicacion, notas, fecha
          FROM vendingm.app_actualizaciones
          WHERE canal_app = :canal_app
          ORDER BY version_code DESC, fecha DESC"

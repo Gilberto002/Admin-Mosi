@@ -147,6 +147,24 @@ $esCanalMosi = $canalServidor === AppActualizaciones::CANAL_MOSI;
             border-style: dashed;
         }
         .hint { margin-top: 7px; color: var(--texto-tenue); font-size: 12px; }
+        .pista-migracion {
+            margin: 0 0 14px;
+            padding: 13px 15px;
+            border: 1px solid var(--azul, #2563B8);
+            border-radius: 12px;
+            background: var(--azul-wash, rgba(37,99,184,.10));
+        }
+        .pista-migracion__titulo {
+            display: flex; align-items: center; gap: 8px;
+            font-weight: 800; font-size: 12px; letter-spacing: .04em;
+            text-transform: uppercase; color: var(--azul, #2563B8);
+            margin-bottom: 9px;
+        }
+        .pista-migracion__titulo i, .pista-migracion__titulo svg { width: 15px; height: 15px; }
+        .pista-migracion ol { margin: 0; padding-left: 19px; font-size: 12.5px; line-height: 1.55; }
+        .pista-migracion ol li + li { margin-top: 6px; }
+        .pista-migracion em { font-style: normal; font-weight: 700; }
+        .pista-migracion .hint { margin-top: 9px; }
         .checks { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
         .check-row {
             display: inline-flex;
@@ -702,6 +720,9 @@ $esCanalMosi = $canalServidor === AppActualizaciones::CANAL_MOSI;
                     <div class="full checks">
                         <label class="check-row"><input name="activa" type="checkbox" value="1" checked> Activa</label>
                         <label class="check-row"><input name="obligatoria" type="checkbox" value="1"> Obligatoria</label>
+<?php if ($esCanalMosi): ?>
+                        <label class="check-row" title="No se ofrece al canal entero. Solo llega a las MOSI a las que se la lances desde el directorio de modulos."><input name="dirigida" type="checkbox" value="1"> Solo a las MOSI que yo elija</label>
+<?php endif; ?>
                     </div>
                     <div class="full">
                         <label for="fecha_publicacion">Programar publicacion</label>
@@ -801,6 +822,16 @@ $esCanalMosi = $canalServidor === AppActualizaciones::CANAL_MOSI;
                     <div class="sub">Android recibe la activa con version_code mayor al instalado.</div>
                 </div>
             </div>
+<?php if ($esCanalMosi): ?>
+            <div class="pista-migracion">
+                <div class="pista-migracion__titulo"><i data-lucide="route"></i> De la prueba al parque entero</div>
+                <ol>
+                    <li><strong>Probar.</strong> Deja <em>Dirigida</em> marcada y <em>Obligatoria</em> sin marcar: la versi&oacute;n no se ofrece al canal, solo llega a las MOSI a las que se la lances con el bot&oacute;n del directorio de m&oacute;dulos.</li>
+                    <li><strong>Migrar.</strong> Marca <em>Obligatoria</em> y <strong>despu&eacute;s</strong> desmarca <em>Dirigida</em>. A partir de ah&iacute; entra en el flujo autom&aacute;tico: cada cabina la instala sola al arrancar o en la ventana diaria, sin esperar a que nadie acepte nada.</li>
+                </ol>
+                <p class="hint">Ese orden no es capricho: cada casilla se guarda por separado. Si quitas <em>Dirigida</em> primero, la versi&oacute;n queda un momento abierta y opcional, y la cabina que consulte en ese instante le planta el aviso al operador. Y marcar <em>Obligatoria</em> sin quitar <em>Dirigida</em> no alcanza a ninguna cabina que no hayas elegido a mano.</p>
+            </div>
+<?php endif; ?>
             <div id="tabla-versiones" class="cargando">Cargando...</div>
         </section>
 
@@ -2650,6 +2681,7 @@ function renderVersiones() {
                     ${estadoPublicacion(a)}
                     ${a.activa ? badge('Activa', 'badge-info') : ''}
                     ${a.obligatoria ? badge('Obligatoria', 'badge-warn') : badge('Opcional', 'badge-info')}
+                    ${a.dirigida ? badge('Dirigida', 'badge-warn') : ''}
                 </td>
                 <td>
                     <a href="${escapeHtml(a.apk_url)}" target="_blank" rel="noopener">Descargar</a>
@@ -2661,7 +2693,8 @@ function renderVersiones() {
                 <td>
                     <div class="acciones-tabla">
                         <label class="check-row"><input type="checkbox" data-id="${a.id_actualizacion}" data-campo="activa" ${a.activa ? 'checked' : ''}> Activa</label>
-                        <label class="check-row"><input type="checkbox" data-id="${a.id_actualizacion}" data-campo="obligatoria" ${a.obligatoria ? 'checked' : ''}> Obligatoria</label>
+                        <label class="check-row" title="Se instala sola en cada cabina, sin esperar a que el operador acepte. Para abrir una dirigida al parque entero, marca esta ANTES de quitar Dirigida."><input type="checkbox" data-id="${a.id_actualizacion}" data-campo="obligatoria" ${a.obligatoria ? 'checked' : ''}> Obligatoria</label>
+                        ${CANAL_APP === 'mosi' ? `<label class="check-row" title="Solo llega a las MOSI a las que se la lances desde el directorio de modulos. Quitala DESPUES de marcar Obligatoria para abrirla a todo el parque."><input type="checkbox" data-id="${a.id_actualizacion}" data-campo="dirigida" ${a.dirigida ? 'checked' : ''}> Dirigida</label>` : ''}
                         <input class="fecha-mini" type="datetime-local" data-id="${a.id_actualizacion}" data-campo="fecha_publicacion" value="${escapeHtml(fechaInput(a.fecha_publicacion))}" title="Programar publicacion">
                     </div>
                 </td>
@@ -3146,6 +3179,7 @@ async function guardarEstadoVersion(ev) {
                 id_actualizacion: id,
                 activa: item.activa ? 1 : 0,
                 obligatoria: item.obligatoria ? 1 : 0,
+                dirigida: item.dirigida ? 1 : 0,
                 fecha_publicacion: item.fecha_publicacion || '',
                 canal_app: CANAL_APP,
             }),
@@ -3174,6 +3208,7 @@ $('#form-apk').addEventListener('submit', async ev => {
     const fd = new FormData(form);
     if (!fd.has('activa')) fd.append('activa', '0');
     if (!fd.has('obligatoria')) fd.append('obligatoria', '0');
+    if (CANAL_APP === 'mosi' && !fd.has('dirigida')) fd.append('dirigida', '0');
 
     try {
         boton.disabled = true;
