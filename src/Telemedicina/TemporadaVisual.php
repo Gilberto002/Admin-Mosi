@@ -158,4 +158,44 @@ final class TemporadaVisual
 
         return true;
     }
+
+    /**
+     * Pone la misma temporada en TODAS las cabinas.
+     *
+     * Devuelve cuantas filas cambiaron, o null si ni siquiera se pudo escribir
+     * (falta la columna y no hubo permiso para crearla). Se distingue a
+     * proposito del 0: cero filas es un parque que ya estaba asi, y eso no es
+     * un error que haya que gritar.
+     */
+    public static function asignarATodas(PDO $pdo, ?string $clave): ?int
+    {
+        $c = self::valida($clave);
+        if ($c === null) return null;
+
+        self::asegurarColumna($pdo);
+        if (!self::columnaDisponible($pdo)) return null;
+
+        // Solo las que no la tienen ya: asi el numero que se devuelve dice
+        // cuantas cabinas van a cambiar de verdad, no cuantas hay.
+        //
+        // Son dos sentencias y no una con parametros repetidos a proposito: el
+        // driver de SQL Server no admite el mismo nombre dos veces, y comparar
+        // un parametro atado a NULL con IS NOT NULL le deja la inferencia de
+        // tipo en el aire.
+        if ($c === self::NINGUNA) {
+            $stmt = $pdo->prepare(
+                'UPDATE vendingm.telemedicina_mosi SET temporada_visual = NULL '
+                . 'WHERE temporada_visual IS NOT NULL'
+            );
+            $stmt->execute();
+        } else {
+            $stmt = $pdo->prepare(
+                'UPDATE vendingm.telemedicina_mosi SET temporada_visual = :t '
+                . 'WHERE temporada_visual IS NULL OR temporada_visual <> :t2'
+            );
+            $stmt->execute(['t' => $c, 't2' => $c]);
+        }
+
+        return $stmt->rowCount();
+    }
 }

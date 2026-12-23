@@ -44,7 +44,7 @@ $esAdmin = Auth::isAdmin() && !Auth::isUsuarioMaquinasDashboard();
         .stat small { display:block; color:var(--texto-tenue); font-size:10.5px; font-weight:650; margin-bottom:2px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
         .stat strong { display:block; font:700 22px 'Space Grotesk',sans-serif; line-height:1; }
         .stat.online .stat-icon,.stat.online strong { color:var(--petroleo); } .stat.offline .stat-icon,.stat.offline strong { color:var(--critico); } .stat.mant .stat-icon,.stat.mant strong { color:var(--ambar); }
-        .toolbar { background:var(--bg-elevada); border:1px solid var(--linea); border-radius:13px; padding:13px; display:grid; grid-template-columns:minmax(240px,1fr) 210px 190px auto; gap:10px; margin-bottom:15px; }
+        .toolbar { background:var(--bg-elevada); border:1px solid var(--linea); border-radius:13px; padding:13px; display:grid; grid-template-columns:minmax(240px,1fr) 190px 175px 175px auto; gap:10px; margin-bottom:15px; }
         input, select, textarea { box-sizing:border-box; width:100%; background:var(--bg); border:1px solid var(--linea); border-radius:8px; color:var(--texto); padding:10px 12px; font:13px Inter,sans-serif; }
         input:focus, select:focus, textarea:focus { outline:none; border-color:var(--petroleo-fuerte); box-shadow:0 0 0 3px var(--petroleo-wash); }
         .contador { color:var(--texto-tenue); font-size:12px; display:flex; align-items:center; justify-content:flex-end; }
@@ -396,7 +396,7 @@ $esAdmin = Auth::isAdmin() && !Auth::isUsuarioMaquinasDashboard();
         .telemedicina-page .stat,.telemedicina-page .stat:nth-child(2n),.telemedicina-page .stat:nth-child(4n),.telemedicina-page .stat:nth-child(n+5),.telemedicina-page .stat:nth-child(n+7) { position:relative;min-height:92px;padding:17px;border:1px solid var(--linea);border-radius:15px;background:var(--bg-elevada);box-shadow:0 8px 24px rgba(23,65,59,.055); }
         .telemedicina-page .stat::after { content:"";position:absolute;inset:auto 16px 0;height:3px;border-radius:4px 4px 0 0;background:var(--linea); }.telemedicina-page .stat.online::after { background:var(--petroleo); }.telemedicina-page .stat.offline::after { background:var(--critico); }.telemedicina-page .stat.mant::after { background:var(--ambar); }
         .telemedicina-page .stat-icon { width:42px;height:42px;border-radius:12px;background:var(--bg-elevada-2); }.telemedicina-page .stat-icon svg { width:19px;height:19px; }.telemedicina-page .stat small { margin-bottom:5px;color:var(--texto-suave);font-size:10px;text-transform:uppercase;letter-spacing:.055em; }.telemedicina-page .stat strong { color:var(--texto);font-size:25px; }.telemedicina-page .stat.online strong { color:var(--petroleo-fuerte); }.telemedicina-page .stat.offline strong { color:var(--critico); }.telemedicina-page .stat.mant strong { color:var(--ambar); }
-        .telemedicina-page .toolbar { grid-template-columns:minmax(280px,1.4fr) minmax(180px,.65fr) minmax(180px,.65fr) auto;align-items:end;padding:16px;border-radius:16px;box-shadow:0 8px 28px rgba(23,65,59,.05); }.filter-field { min-width:0; }.filter-field>span { display:block;margin:0 0 7px 2px;color:var(--texto-tenue);font-size:9px;font-weight:800;letter-spacing:.08em;text-transform:uppercase; }.search-field { position:relative; }.search-field svg { position:absolute;left:13px;bottom:12px;width:17px;height:17px;color:var(--texto-tenue);pointer-events:none; }.search-field input { padding-left:40px; }
+        .telemedicina-page .toolbar { grid-template-columns:minmax(260px,1.25fr) minmax(165px,.6fr) minmax(165px,.6fr) minmax(165px,.6fr) auto;align-items:end;padding:16px;border-radius:16px;box-shadow:0 8px 28px rgba(23,65,59,.05); }.filter-field { min-width:0; }.filter-field>span { display:block;margin:0 0 7px 2px;color:var(--texto-tenue);font-size:9px;font-weight:800;letter-spacing:.08em;text-transform:uppercase; }.search-field { position:relative; }.search-field svg { position:absolute;left:13px;bottom:12px;width:17px;height:17px;color:var(--texto-tenue);pointer-events:none; }.search-field input { padding-left:40px; }
         .telemedicina-page input,.telemedicina-page select,.telemedicina-page textarea { min-height:42px;border-radius:10px;background:var(--bg-elevada-2); }.telemedicina-page .contador { min-height:42px;padding:0 13px;justify-content:center;border-radius:10px;color:var(--petroleo-fuerte);background:var(--petroleo-wash);font-weight:750;white-space:nowrap; }
         .telemedicina-page .grid-mosi { grid-template-columns:repeat(3,minmax(0,1fr));gap:16px; }.telemedicina-page .mosi { border-radius:17px;box-shadow:0 10px 26px rgba(23,65,59,.055);transition:transform .18s ease,border-color .18s ease,box-shadow .18s ease; }.telemedicina-page .mosi::before { inset:0 0 auto;width:auto;height:4px; }.telemedicina-page .mosi:hover,.telemedicina-page .mosi:focus-visible { transform:translateY(-3px);box-shadow:0 18px 40px rgba(23,65,59,.12); }.telemedicina-page .mosi-top { padding:20px 18px 14px; }.telemedicina-page .mosi-icon { width:46px;height:46px;border-radius:14px; }.telemedicina-page .mosi h3 { font-size:16px; }.telemedicina-page .mosi-ubicacion { margin:0 18px;border:0;background:var(--bg-elevada-2); }.telemedicina-page .mosi-meta { margin:15px 18px 0; }.telemedicina-page .mosi-footer { padding:14px 18px 17px; }.telemedicina-page .badge { padding:5px 9px; }.telemedicina-page .modal { border-radius:20px; }
         @media(max-width:1180px){.telemedicina-page .grid-mosi{grid-template-columns:repeat(2,minmax(0,1fr))}.telemedicina-page .stats{grid-template-columns:repeat(2,minmax(0,1fr))}}
@@ -429,6 +429,8 @@ $esAdmin = Auth::isAdmin() && !Auth::isUsuarioMaquinasDashboard();
         .telemedicina-page .stat::after { display:none; }
         .telemedicina-page .stat-icon { width:36px; height:36px; border-radius:9px; }
         .telemedicina-page .stat strong { font-size:22px; }
+        /* Esta ficha dice un nombre, no un numero: con 22px se sale de la ficha. */
+        .telemedicina-page .stat strong.stat-texto { font-size:14px; line-height:1.25; overflow:hidden; text-overflow:ellipsis; }
         .telemedicina-page .toolbar { padding:14px; border-radius:12px; box-shadow:none; }
         .telemedicina-page .grid-mosi { grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; }
         .telemedicina-page .mosi { border-radius:12px; box-shadow:none; }
@@ -451,9 +453,10 @@ $esAdmin = Auth::isAdmin() && !Auth::isUsuarioMaquinasDashboard();
         .telemedicina-page .tele-hero h1 { font-size:clamp(24px,2.6vw,32px); }
         .telemedicina-page .tele-hero .acciones { top:24px; right:26px; }
         .telemedicina-page .stats {
-            /* 9 fichas desde que existe "Token rechazado". Estaba clavado en 8 y la novena
-               caia sola a una segunda fila. */
-            grid-template-columns:repeat(9,minmax(0,1fr)); gap:0; margin-bottom:16px;
+            /* 10 fichas desde que existe "Temporada". Este numero hay que tocarlo a mano
+               cada vez que se anade una: si no, la ultima cae sola a una segunda fila.
+               Ya paso al pasar de 8 a 9. */
+            grid-template-columns:repeat(10,minmax(0,1fr)); gap:0; margin-bottom:16px;
             border:1px solid var(--linea); border-radius:12px; overflow:hidden; background:var(--bg-elevada);
         }
         .telemedicina-page .stat,
@@ -470,7 +473,7 @@ $esAdmin = Auth::isAdmin() && !Auth::isUsuarioMaquinasDashboard();
             .telemedicina-page .stats { grid-template-columns:repeat(3,minmax(0,1fr)); }
             .telemedicina-page .stat { border-bottom:1px solid var(--linea-suave); }
             .telemedicina-page .stat:nth-child(3n) { border-right:0; }
-            .telemedicina-page .stat:nth-child(n+7) { border-bottom:0; }
+            .telemedicina-page .stat:nth-child(n+10) { border-bottom:0; }
         }
         .telemedicina-page .toolbar {
             margin-bottom:18px; padding:12px; border-radius:11px; background:var(--bg-elevada);
@@ -503,15 +506,15 @@ $esAdmin = Auth::isAdmin() && !Auth::isUsuarioMaquinasDashboard();
         .telemedicina-page .links { min-height:22px; }
         @media(max-width:1180px){
             .telemedicina-page .stats{grid-template-columns:repeat(4,minmax(0,1fr))}
-            .telemedicina-page .stat:nth-child(4){border-right:0}
-            .telemedicina-page .stat:nth-child(-n+4){border-bottom:1px solid var(--linea-suave)}
+            .telemedicina-page .stat:nth-child(4n){border-right:0}
+            .telemedicina-page .stat:nth-child(-n+8){border-bottom:1px solid var(--linea-suave)}
             .telemedicina-page .mosi{grid-template-columns:minmax(230px,.8fr) minmax(0,1.2fr)}
             .telemedicina-page .mosi-ubicacion{display:none}
         }
         @media(max-width:760px){
             .telemedicina-page .stats{grid-template-columns:repeat(2,minmax(0,1fr))}
             .telemedicina-page .stat:nth-child(2n){border-right:0}
-            .telemedicina-page .stat:nth-child(-n+6){border-bottom:1px solid var(--linea-suave)}
+            .telemedicina-page .stat:nth-child(-n+8){border-bottom:1px solid var(--linea-suave)}
             .telemedicina-page .mosi{display:block}
             .telemedicina-page .mosi-meta{margin:0 16px 12px;padding:0;border-top:1px solid var(--linea-suave);border-bottom:1px solid var(--linea-suave)}
             .telemedicina-page .mosi-footer{display:block;padding:11px 16px 12px 18px}
@@ -770,10 +773,12 @@ $esAdmin = Auth::isAdmin() && !Auth::isUsuarioMaquinasDashboard();
             <article class="stat mant"><span class="stat-icon"><i data-lucide="refresh-cw"></i></span><div><small>Por sincronizar</small><strong id="s-pendientes">—</strong></div></article>
             <article class="stat offline"><span class="stat-icon"><i data-lucide="triangle-alert"></i></span><div><small>Errores recientes</small><strong id="s-errores">—</strong></div></article>
             <article class="stat"><span class="stat-icon"><i data-lucide="download"></i></span><div><small>Actualizaciones</small><strong id="s-actualizaciones">—</strong></div></article>
+            <article class="stat"><span class="stat-icon"><i data-lucide="sparkles"></i></span><div><small>Temporada</small><strong id="s-temporada" class="stat-texto">—</strong></div></article>
         </section>
 
         <section class="toolbar" aria-label="Filtros de módulos MOSI">
             <label class="filter-field search-field"><span>Buscar módulo</span><i data-lucide="search"></i><input type="search" id="buscar" placeholder="Nombre, serie, ubicación o vending…"></label>
+            <label class="filter-field"><span>Temporada (todas)</span><select id="f-temporada" title="Cambia el adorno de TODAS las cabinas a la vez"></select></label>
             <label class="filter-field"><span>Grupo operativo</span><select id="f-grupo"><option value="">Todos los grupos</option></select></label>
             <label class="filter-field"><span>Conectividad</span><select id="f-conexion"><option value="">Todos los estados</option><option value="online">En línea</option><option value="offline">Sin conexión</option><option value="nunca">Nunca conectada</option></select></label>
             <div class="contador" id="contador">Cargando…</div>
@@ -1035,6 +1040,90 @@ function selectorTemporada(m) {
         <select id="temp-${m.id_mosi}" data-temp="${m.id_mosi}">${opciones}</select>
         <span class="pista">${escapeHtml(pista)}</span>
     </div>`;
+}
+
+/**
+ * Deja el selector de arriba y su ficha diciendo lo que hay en el parque.
+ *
+ * clave null = el servidor no lo sabe (falta la columna); entonces no se
+ * inventa nada: se deja el guion y el selector apagado, porque ofrecer un
+ * cambio que no se puede guardar es peor que no ofrecerlo.
+ */
+function reflejarTemporadaDelParque(clave, mixta) {
+    const ficha = $('s-temporada');
+    const sel = $('f-temporada');
+    if (!ficha || !sel) return;
+
+    if (!clave) {
+        ficha.textContent = '—';
+        sel.innerHTML = '<option value="">No disponible</option>';
+        sel.disabled = true;
+        return;
+    }
+
+    sel.disabled = false;
+    const nombre = (TEMPORADAS[clave] || {}).nombre || clave;
+    ficha.textContent = mixta ? `Mixta · ${nombre}` : nombre;
+    ficha.title = mixta
+        ? `No todas las cabinas tienen la misma. La mas repetida es «${nombre}».`
+        : `Todas las cabinas tienen «${nombre}».`;
+
+    const opciones = Object.entries(TEMPORADAS).map(([c, tt]) =>
+        `<option value="${escapeHtml(c)}">${escapeHtml(tt.nombre)}</option>`
+    ).join('');
+    // Cuando estan mezcladas no se preselecciona ninguna: dejar una marcada
+    // afirmaria algo falso del parque.
+    sel.innerHTML = (mixta ? '<option value="">— mezcladas —</option>' : '') + opciones;
+    sel.value = mixta ? '' : clave;
+    sel.dataset.previo = sel.value;
+}
+
+/**
+ * Pone la misma temporada en TODAS las cabinas.
+ *
+ * Se pregunta antes a proposito. Es el unico control de esta pantalla que toca
+ * el parque entero de un golpe, y esta en una barra que por lo demas solo
+ * filtra: alguien puede llegar aqui creyendo que acota la lista.
+ */
+async function aplicarTemporadaATodas(sel) {
+    const elegida = sel.value;
+    if (!elegida) return;
+    const previo = sel.dataset.previo || '';
+    const nombre = (TEMPORADAS[elegida] || {}).nombre || elegida;
+
+    if (!confirm(`Se va a poner «${nombre}» en TODAS las cabinas MOSI.\n\nLo tomaran en unos 30 segundos. ¿Seguir?`)) {
+        sel.value = previo;
+        return;
+    }
+
+    sel.disabled = true;
+    try {
+        const r = await fetch('api/mosi_temporada.php', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ alcance: 'todas', temporada: elegida })
+        });
+        const j = await r.json().catch(() => null);
+        if (!r.ok || !j || j.ok !== true) throw new Error((j && j.error) || 'No se pudo guardar');
+        const n = Number(j.data.cambiadas) || 0;
+        // Esta pantalla no tiene avisos flotantes, y abrir un alert por un
+        // cambio que salio bien estorba. El recuento se dice en la ficha, que
+        // es donde se va a mirar, y se borra al recargar.
+        const ficha = $('s-temporada');
+        if (ficha) {
+            ficha.textContent = nombre;
+            ficha.title = n === 0
+                ? `Todas las cabinas ya tenian «${nombre}».`
+                : `«${nombre}» en ${n} cabina${n === 1 ? '' : 's'}. Lo tomaran en ~30 s.`;
+        }
+        // Se recarga para que la ficha, el selector y cada tarjeta digan lo mismo.
+        cargar();
+    } catch (e) {
+        sel.value = previo;
+        alert(e.message || 'No se pudo guardar la temporada');
+    } finally {
+        sel.disabled = false;
+    }
 }
 
 /**
@@ -1423,6 +1512,7 @@ async function cargar() {
         llenarCatalogos();
         $('contador').textContent=`${total} módulo${total===1?'':'s'} MOSI`;
         $('s-total').textContent=j.stats.total||0; $('s-online').textContent=j.stats.online||0; $('s-offline').textContent=j.stats.offline||0; $('s-nunca').textContent=j.stats.nunca||0; $('s-rechazadas').textContent=j.stats.rechazadas||0; $('s-mant').textContent=j.stats.mantenimiento||0; $('s-pendientes').textContent=j.stats.pendientes_sync||0; $('s-errores').textContent=j.stats.errores||0; $('s-actualizaciones').textContent=j.stats.actualizaciones||0;
+        reflejarTemporadaDelParque(j.stats.temporada, j.stats.temporada_mixta);
         // El servidor ya trajo primero lo que no contesta (ORDER BY orden_estado);
         // esto solo afina el resto de la pagina: lo ambar por delante de lo verde.
         // Array.sort es estable, asi que dentro de cada color se conserva el orden
@@ -3055,6 +3145,9 @@ $('form-mosi').addEventListener('submit',async e=>{e.preventDefault();$('m-mensa
 $('form-grupo').addEventListener('submit',async e=>{e.preventDefault();$('g-mensaje').textContent='Guardando…';try{const r=await fetch('api/mosi_guardar.php',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({tipo:'grupo',clave:valor('g-clave'),nombre:valor('g-nombre'),responsable:valor('g-responsable'),descripcion:valor('g-descripcion')})});const j=await r.json();if(!j.ok)throw new Error(j.error);$('modal-grupo').classList.remove('abierto');await cargar();}catch(err){$('g-mensaje').textContent=err.message||'No se pudo guardar.';}});
 $('buscar').addEventListener('input',()=>{clearTimeout(debounce);debounce=setTimeout(()=>{pagina=1;cargar();},300);});
 $('f-grupo').addEventListener('change',()=>{pagina=1;cargar();}); $('f-conexion').addEventListener('change',()=>{pagina=1;cargar();});
+// Este NO filtra: escribe. Esta en la misma barra porque es donde se busca el
+// adorno, pero no toca ni la pagina ni la consulta.
+$('f-temporada').addEventListener('change', e => aplicarTemporadaATodas(e.target));
 
 // Pastillas del directorio. Encender una apaga las demas: es un unico filtro con
 // cuatro posiciones, no cuatro interruptores. Y vuelve a la pagina 1, porque la

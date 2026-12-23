@@ -346,6 +346,34 @@ try {
     $stmtStats->execute($scopeParams);
     $stats = $stmtStats->fetch(PDO::FETCH_ASSOC) ?: [];
 
+    // Resumen de la temporada visual del parque, para la ficha de arriba.
+    //
+    // Va en stats y no en data a proposito: data es la pagina que se esta viendo,
+    // ya filtrada, y la ficha tiene que hablar del parque entero. Calcularla con
+    // lo que hay en pantalla diria "Navidad" solo porque el filtro dejo fuera a
+    // las que no la tienen.
+    //
+    // null = no se sabe (falta la columna); 'ninguna' = nadie tiene adorno.
+    $stats['temporada'] = null;
+    $stats['temporada_mixta'] = false;
+    if (TemporadaVisual::columnaDisponible($pdo)) {
+        $stmtTemp = $pdo->prepare(
+            "SELECT t.temporada_visual AS clave, COUNT(*) AS cuantas
+             FROM vendingm.telemedicina_mosi t {$statsWhere} "
+            . ($statsWhere ? 'AND' : 'WHERE') . " t.estatus <> 'baja'
+             GROUP BY t.temporada_visual"
+        );
+        $stmtTemp->execute($scopeParams);
+        $filas = $stmtTemp->fetchAll(PDO::FETCH_ASSOC) ?: [];
+
+        if ($filas) {
+            usort($filas, static fn($a, $b) => (int) $b['cuantas'] <=> (int) $a['cuantas']);
+            $stats['temporada'] = TemporadaVisual::valida($filas[0]['clave'])
+                ?? TemporadaVisual::NINGUNA;
+            $stats['temporada_mixta'] = count($filas) > 1;
+        }
+    }
+
     if ($idMosi && !$data) {
         http_response_code(404);
         echo json_encode(['ok' => false, 'error' => 'MOSI no encontrada'], JSON_UNESCAPED_UNICODE);

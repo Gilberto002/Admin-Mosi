@@ -2,7 +2,14 @@
 declare(strict_types=1);
 
 /**
- * Fija la temporada visual de ESTA cabina: el adorno que pinta en su pantalla de
+ * Fija la temporada visual: de UNA cabina (id_mosi) o de TODAS a la vez
+ * (alcance = "todas"). Mandar "ninguna" la quita.
+ *
+ * El alcance se pide explicito. Dejar que la falta de id_mosi significara
+ * "todas" convertiria un fallo de la pantalla -- un id que llega vacio -- en un
+ * cambio a todo el parque, y nadie se enteraria hasta verlo en las cabinas.
+ *
+ * De una sola cabina: el adorno que pinta en su pantalla de
  * inicio y de reposo. Mandar "ninguna" lo quita.
  *
  * Igual que mosi_logo_inicio.php, guardar aqui solo deja escrito cual debe ser.
@@ -38,11 +45,16 @@ $body = json_decode((string) file_get_contents('php://input'), true);
 if (!is_array($body)) $body = [];
 
 try {
-    $idMosi = filter_var($body['id_mosi'] ?? null, FILTER_VALIDATE_INT);
-    if ($idMosi === false || $idMosi === null || $idMosi <= 0) {
-        http_response_code(422);
-        echo json_encode(['ok' => false, 'error' => 'Hace falta el id de la MOSI'], JSON_UNESCAPED_UNICODE);
-        exit;
+    $todas = (($body['alcance'] ?? '') === 'todas');
+
+    $idMosi = null;
+    if (!$todas) {
+        $idMosi = filter_var($body['id_mosi'] ?? null, FILTER_VALIDATE_INT);
+        if ($idMosi === false || $idMosi === null || $idMosi <= 0) {
+            http_response_code(422);
+            echo json_encode(['ok' => false, 'error' => 'Hace falta el id de la MOSI'], JSON_UNESCAPED_UNICODE);
+            exit;
+        }
     }
 
     $clave = TemporadaVisual::valida($body['temporada'] ?? null);
@@ -61,6 +73,31 @@ try {
     // La columna se crea sola la primera vez. Si el usuario de base no tiene
     // permiso de ALTER, asignar() devuelve false y hay que decirlo claro: el
     // sintoma seria una cabina que nunca cambia de adorno y nadie sabiendo por que.
+    if ($todas) {
+        $cambiadas = TemporadaVisual::asignarATodas($pdo, $clave);
+        if ($cambiadas === null) {
+            http_response_code(409);
+            echo json_encode([
+                'ok' => false,
+                'error' => 'No se pudo guardar: falta la columna temporada_visual en '
+                    . 'vendingm.telemedicina_mosi y no se pudo crear sola. '
+                    . 'Revisa que el usuario de base pueda hacer ALTER TABLE.',
+            ], JSON_UNESCAPED_UNICODE);
+            exit;
+        }
+        echo json_encode([
+            'ok' => true,
+            'data' => [
+                'alcance' => 'todas',
+                'cambiadas' => $cambiadas,
+                'temporada' => $clave,
+                'nombre' => TemporadaVisual::CATALOGO[$clave]['nombre'],
+                'aplica_en_segundos' => 30,
+            ],
+        ], JSON_UNESCAPED_UNICODE);
+        exit;
+    }
+
     if (!TemporadaVisual::asignar($pdo, (int) $idMosi, $clave)) {
         http_response_code(409);
         echo json_encode([
