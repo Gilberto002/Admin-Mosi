@@ -1105,16 +1105,16 @@ async function aplicarTemporadaATodas(sel) {
         });
         const j = await r.json().catch(() => null);
         if (!r.ok || !j || j.ok !== true) throw new Error((j && j.error) || 'No se pudo guardar');
-        const n = Number(j.data.cambiadas) || 0;
         // Esta pantalla no tiene avisos flotantes, y abrir un alert por un
-        // cambio que salio bien estorba. El recuento se dice en la ficha, que
-        // es donde se va a mirar, y se borra al recargar.
+        // cambio que salio bien estorba. Se dice en la ficha, que es donde se
+        // va a mirar, y se corrige al recargar.
+        //
+        // No se dice "en N cabinas": el ajuste es uno solo para el parque, asi
+        // que no hay un recuento que dar sin inventarlo.
         const ficha = $('s-temporada');
         if (ficha) {
             ficha.textContent = nombre;
-            ficha.title = n === 0
-                ? `Todas las cabinas ya tenian «${nombre}».`
-                : `«${nombre}» en ${n} cabina${n === 1 ? '' : 's'}. Lo tomaran en ~30 s.`;
+            ficha.title = `«${nombre}» en todas las cabinas. Lo tomaran en ~30 s.`;
         }
         // Se recarga para que la ficha, el selector y cada tarjeta digan lo mismo.
         cargar();

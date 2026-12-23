@@ -28,7 +28,6 @@ declare(strict_types=1);
 require_once dirname(__DIR__, 2) . '/config/bootstrap.php';
 
 use App\Auth\Auth;
-use App\Database\Connection;
 use App\Telemedicina\TemporadaVisual;
 
 Auth::requireAdmin();
@@ -68,28 +67,25 @@ try {
         exit;
     }
 
-    $pdo = Connection::get();
-
     // La columna se crea sola la primera vez. Si el usuario de base no tiene
     // permiso de ALTER, asignar() devuelve false y hay que decirlo claro: el
     // sintoma seria una cabina que nunca cambia de adorno y nadie sabiendo por que.
+    // El fallo tipico aqui ya no es la base, es el permiso de escritura sobre
+    // storage/temporadas. Hay que decirlo claro: el sintoma seria una cabina
+    // que nunca cambia de adorno y nadie sabiendo por que.
+    $noSePudo = 'No se pudo guardar la temporada en storage/temporadas. '
+        . 'Revisa que el usuario de IIS pueda escribir en esa carpeta.';
+
     if ($todas) {
-        $cambiadas = TemporadaVisual::asignarATodas($pdo, $clave);
-        if ($cambiadas === null) {
+        if (!TemporadaVisual::asignarATodas($clave)) {
             http_response_code(409);
-            echo json_encode([
-                'ok' => false,
-                'error' => 'No se pudo guardar: falta la columna temporada_visual en '
-                    . 'vendingm.telemedicina_mosi y no se pudo crear sola. '
-                    . 'Revisa que el usuario de base pueda hacer ALTER TABLE.',
-            ], JSON_UNESCAPED_UNICODE);
+            echo json_encode(['ok' => false, 'error' => $noSePudo], JSON_UNESCAPED_UNICODE);
             exit;
         }
         echo json_encode([
             'ok' => true,
             'data' => [
                 'alcance' => 'todas',
-                'cambiadas' => $cambiadas,
                 'temporada' => $clave,
                 'nombre' => TemporadaVisual::CATALOGO[$clave]['nombre'],
                 'aplica_en_segundos' => 30,
@@ -98,14 +94,9 @@ try {
         exit;
     }
 
-    if (!TemporadaVisual::asignar($pdo, (int) $idMosi, $clave)) {
+    if (!TemporadaVisual::asignar((int) $idMosi, $clave)) {
         http_response_code(409);
-        echo json_encode([
-            'ok' => false,
-            'error' => 'No se pudo guardar: falta la columna temporada_visual en '
-                . 'vendingm.telemedicina_mosi y no se pudo crear sola. '
-                . 'Revisa que el usuario de base pueda hacer ALTER TABLE.',
-        ], JSON_UNESCAPED_UNICODE);
+        echo json_encode(['ok' => false, 'error' => $noSePudo], JSON_UNESCAPED_UNICODE);
         exit;
     }
 

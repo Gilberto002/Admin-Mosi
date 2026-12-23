@@ -3,12 +3,14 @@
 // Comprueba el contrato del catalogo de temporadas y, sobre todo, la diferencia
 // entre "apaga el adorno" y "no lo se".
 //
-// Lo que esta en juego: TemporadaVisual::de() devuelve null por varios motivos
-// -- falta la columna, no hay fila, la base tropezo -- y 'ninguna' solo por uno:
-// que alguien lo eligio. Si los dos acabaran valiendo lo mismo, un ALTER sin
-// permiso apagaria el adorno en TODO el parque y nadie sabria por que. La cabina
-// trata null como "quedate con lo tuyo", asi que esa distincion es la que
-// sostiene el diseno entero.
+// Lo que esta en juego: 'ninguna' significa "alguien eligio no tener adorno",
+// mientras que no poder leer el almacen significa "no lo se". La cabina trata
+// el segundo caso como "quedate con lo tuyo", asi que confundirlos apagaria el
+// adorno de TODO el parque ante un tropiezo de disco, y nadie sabria por que.
+//
+// Y se comprueba el almacen en disco de verdad, sobre un directorio temporal:
+// global, excepciones por cabina, y que "ponselo a todas" borre las
+// excepciones. Esa es la logica que un refactor rompe sin enterarse.
 //
 // Lo otro que se comprueba aqui es que las claves no cambien a la ligera: son un
 // contrato con el enum Temporada de la app, y renombrar una de este lado deja a
@@ -81,6 +83,53 @@ comprobar('temporada puesta = esa misma', $reglaDeFila('patrio') === 'patrio');
 // --- asignar() no acepta lo que no esta en el catalogo -----------------------
 // No toca la base: valida() es la primera puerta y rechaza antes de abrirla.
 comprobar('asignar rechaza una clave inventada', TemporadaVisual::valida('xmas') === null);
+
+// --- El almacen en disco, sobre un directorio de usar y tirar ----------------
+
+$dir = sys_get_temp_dir() . '/mosi_temporadas_prueba_' . getmypid();
+TemporadaVisual::usarDirectorio($dir);
+
+try {
+    comprobar('sin nada guardado, el parque esta sin adorno',
+        TemporadaVisual::delParque() === 'ninguna');
+    comprobar('una cabina hereda el parque', TemporadaVisual::de(7) === 'ninguna');
+
+    comprobar('se pone navidad en todo el parque', TemporadaVisual::asignarATodas('navidad'));
+    comprobar('el parque quedo en navidad', TemporadaVisual::delParque() === 'navidad');
+    comprobar('la cabina hereda navidad', TemporadaVisual::de(7) === 'navidad');
+
+    // Una excepcion de verdad: esta cabina se sale del parque.
+    comprobar('se aparta una cabina', TemporadaVisual::asignar(7, 'patrio'));
+    comprobar('la cabina apartada tiene lo suyo', TemporadaVisual::de(7) === 'patrio');
+    comprobar('las demas siguen con el parque', TemporadaVisual::de(9) === 'navidad');
+    comprobar('el panel ve que estan mezcladas', TemporadaVisual::resumen()['mixta'] === true);
+
+    // Una "excepcion" igual al parque no es excepcion: no debe dejar rastro, o
+    // el panel diria "mixta" con todas las cabinas iguales.
+    comprobar('se devuelve la cabina al parque', TemporadaVisual::asignar(7, 'navidad'));
+    comprobar('ya no hay mezcla', TemporadaVisual::resumen()['mixta'] === false);
+    comprobar('y sigue viendo navidad', TemporadaVisual::de(7) === 'navidad');
+
+    // "Todas" tiene que significar todas, tambien las apartadas antes.
+    comprobar('se vuelve a apartar una', TemporadaVisual::asignar(7, 'patrio'));
+    comprobar('se pone primavera a todas', TemporadaVisual::asignarATodas('primavera'));
+    comprobar('la apartada tambien cambio', TemporadaVisual::de(7) === 'primavera');
+    comprobar('y no quedan excepciones', TemporadaVisual::resumen()['mixta'] === false);
+
+    // Quitar el adorno es una decision, no un "no lo se".
+    comprobar('se quita el adorno a todas', TemporadaVisual::asignarATodas('ninguna'));
+    comprobar('el parque quedo sin adorno', TemporadaVisual::delParque() === 'ninguna');
+
+    comprobar('no se guarda una clave inventada', TemporadaVisual::asignar(7, 'xmas') === false);
+    comprobar('ni a todo el parque', TemporadaVisual::asignarATodas('xmas') === false);
+    comprobar('y el parque no se movio', TemporadaVisual::delParque() === 'ninguna');
+} finally {
+    TemporadaVisual::usarDirectorio(null);
+    foreach (glob($dir . '/*.json') ?: [] as $f) {
+        @unlink($f);
+    }
+    @rmdir($dir);
+}
 
 if ($fallos > 0) {
     fwrite(STDERR, $fallos . ' comprobacion(es) fallida(s)' . PHP_EOL);

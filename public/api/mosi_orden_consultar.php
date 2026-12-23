@@ -108,9 +108,16 @@ try {
     /* Declarativa, como el logo: se manda en CADA latido para que la cabina
        pueda tanto encender el adorno como apagarlo.
        'ninguna' es una decision y la cabina la obedece. null es "no lo se"
-       -- falta la columna, o la base tropezo -- y entonces la cabina se queda
-       con lo que ya tiene guardado: quien manda es su memoria, no este campo. */
-    $temporada = TemporadaVisual::de($pdo, (int) $mosi['id_mosi']);
+       -- el almacen de temporadas no se pudo leer -- y entonces la cabina se
+       queda con lo que ya tiene guardado: quien manda es su memoria, no este
+       campo.
+       Esto NO toca la base: la temporada vive en storage/temporadas. */
+    $temporada = null;
+    try {
+        $temporada = TemporadaVisual::de((int) $mosi['id_mosi']);
+    } catch (Throwable $e) {
+        error_log('[mosi_orden_consultar] temporada: ' . $e->getMessage());
+    }
 
     // Si el panel acaba de enlazar un VideoLoop, aqui viaja su clave nueva.
     // Es un recado de un solo uso: se entrega una vez y desaparece. La cabina

@@ -19,16 +19,6 @@ header('Cache-Control: no-store');
 
 try {
     $pdo = Connection::get();
-    /* La columna de la temporada se crea sola la primera vez. Va aqui y no en
-       el latido porque este es el sitio donde una persona abre el tablero: el
-       latido corre miles de veces al dia y no debe cargar con un ALTER. */
-    TemporadaVisual::asegurarColumna($pdo);
-    /* Y se pide CONDICIONALMENTE. Si el usuario de base no pudo hacer el ALTER,
-       nombrar la columna en el SELECT tumbaria el directorio entero -- o sea el
-       panel -- por un adorno. Asi, a lo sumo, no se ve la temporada. */
-    $colTemporada = TemporadaVisual::columnaDisponible($pdo)
-        ? 't.temporada_visual'
-        : 'CAST(NULL AS NVARCHAR(32)) AS temporada_visual';
     MosiApi::asegurarTablas($pdo);
 
     $idMosi = filter_input(INPUT_GET, 'id_mosi', FILTER_VALIDATE_INT) ?: null;
@@ -160,7 +150,7 @@ try {
     $stmtTotal->execute($params);
     $total = (int) $stmtTotal->fetchColumn();
 
-    $sql = "SELECT {$colTemporada},
+    $sql = "SELECT
                    t.id_mosi, t.id_grupo, t.numero_serie, t.nombre, t.modelo, t.fabricante,
                    t.ubicacion, t.consultorio, t.ip_local, t.mac_address, t.version_software,
                    t.tipo_conexion, t.ultima_conexion, t.estatus, t.notas,
@@ -348,31 +338,30 @@ try {
 
     // Resumen de la temporada visual del parque, para la ficha de arriba.
     //
-    // Va en stats y no en data a proposito: data es la pagina que se esta viendo,
-    // ya filtrada, y la ficha tiene que hablar del parque entero. Calcularla con
-    // lo que hay en pantalla diria "Navidad" solo porque el filtro dejo fuera a
-    // las que no la tienen.
+    // Va en stats y no en data a proposito: data es la pagina que se esta
+    // viendo, ya filtrada, y la ficha tiene que hablar del parque entero.
     //
-    // null = no se sabe (falta la columna); 'ninguna' = nadie tiene adorno.
+    // Sale de storage/temporadas, no de la base: aqui el esquema no se toca.
+    // null = no se pudo leer el almacen; 'ninguna' = nadie tiene adorno.
     $stats['temporada'] = null;
     $stats['temporada_mixta'] = false;
-    if (TemporadaVisual::columnaDisponible($pdo)) {
-        $stmtTemp = $pdo->prepare(
-            "SELECT t.temporada_visual AS clave, COUNT(*) AS cuantas
-             FROM vendingm.telemedicina_mosi t {$statsWhere} "
-            . ($statsWhere ? 'AND' : 'WHERE') . " t.estatus <> 'baja'
-             GROUP BY t.temporada_visual"
-        );
-        $stmtTemp->execute($scopeParams);
-        $filas = $stmtTemp->fetchAll(PDO::FETCH_ASSOC) ?: [];
+    try {
+        $resumen = TemporadaVisual::resumen();
+        $stats['temporada'] = $resumen['clave'];
+        $stats['temporada_mixta'] = $resumen['mixta'];
+    } catch (Throwable $e) {
+        error_log('[mosi] resumen de temporada: ' . $e->getMessage());
+    }
 
-        if ($filas) {
-            usort($filas, static fn($a, $b) => (int) $b['cuantas'] <=> (int) $a['cuantas']);
-            $stats['temporada'] = TemporadaVisual::valida($filas[0]['clave'])
-                ?? TemporadaVisual::NINGUNA;
-            $stats['temporada_mixta'] = count($filas) > 1;
+    // Y la de cada cabina de esta pagina, que antes venia en el SELECT.
+    foreach ($data as &$fila) {
+        try {
+            $fila['temporada_visual'] = TemporadaVisual::de((int) $fila['id_mosi']);
+        } catch (Throwable $e) {
+            $fila['temporada_visual'] = null;
         }
     }
+    unset($fila);
 
     if ($idMosi && !$data) {
         http_response_code(404);
