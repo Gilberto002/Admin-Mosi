@@ -99,9 +99,19 @@ final class TemporadaVisual
     }
 
     /**
-     * La temporada de una cabina. Devuelve null cuando no hay nada que mandar
-     * -- sin columna, sin fila, o puesta en "ninguna" -- para que el latido no
-     * cargue con un campo que no dice nada.
+     * La temporada de una cabina.
+     *
+     * Distingue DOS cosas que parecen la misma y no lo son:
+     *
+     *  - self::NINGUNA -> "esta cabina va sin adorno, apagalo". Es una decision
+     *    de alguien, y la cabina tiene que obedecerla.
+     *  - null -> "no lo se": falta la columna, no hay fila, o la base tropezo.
+     *    La cabina debe QUEDARSE CON LO QUE TIENE guardado.
+     *
+     * Devolver null en los dos casos -- como hacia esta funcion al principio --
+     * significaba que un ALTER sin permiso o un hipo de la base apagaba el
+     * adorno en todo el parque, y nadie habria sabido por que. La memoria de la
+     * cabina manda; el latido solo avisa de los cambios.
      */
     public static function de(PDO $pdo, int $idMosi): ?string
     {
@@ -112,9 +122,15 @@ final class TemporadaVisual
                 'SELECT temporada_visual FROM vendingm.telemedicina_mosi WHERE id_mosi = :id'
             );
             $stmt->execute(['id' => $idMosi]);
-            $clave = self::valida($stmt->fetchColumn() ?: null);
+            $fila = $stmt->fetch(PDO::FETCH_ASSOC);
 
-            return ($clave === null || $clave === self::NINGUNA) ? null : $clave;
+            // Sin fila no se sabe nada de esta cabina: mejor callar que apagar.
+            if (!is_array($fila)) return null;
+
+            // Columna en NULL es como asignar() guarda "ninguna", asi que es una
+            // eleccion, no una ausencia. Una clave que ya no este en el catalogo
+            // -- temporada retirada -- se trata igual: sin adorno.
+            return self::valida($fila['temporada_visual'] ?? null) ?? self::NINGUNA;
         } catch (Throwable $e) {
             error_log('[TemporadaVisual] No se pudo leer la temporada: ' . $e->getMessage());
             return null;
