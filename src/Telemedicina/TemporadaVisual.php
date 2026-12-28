@@ -66,7 +66,7 @@ final class TemporadaVisual
     public const CATALOGO = [
         self::NINGUNA   => ['nombre' => 'Sin adorno',        'pista' => 'La pantalla de inicio, tal cual.'],
         'navidad'       => ['nombre' => 'Navidad',           'pista' => 'Copos de nieve cayendo despacio.'],
-        'ano_nuevo'     => ['nombre' => 'Ano nuevo',         'pista' => 'Destellos dorados.'],
+        'ano_nuevo'     => ['nombre' => 'Ano nuevo',         'pista' => 'Campanitas en blanco, amarillo y dorado.'],
         'dia_muertos'   => ['nombre' => 'Dia de muertos',    'pista' => 'Petalos de cempasuchil.'],
         'patrio'        => ['nombre' => 'Fiestas patrias',    'pista' => 'Confeti verde, blanco y rojo.'],
         'san_valentin'  => ['nombre' => 'San Valentin',      'pista' => 'Corazones pequenos.'],
