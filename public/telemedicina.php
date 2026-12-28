@@ -614,6 +614,12 @@ $esAdmin = Auth::isAdmin() && !Auth::isUsuarioMaquinasDashboard();
                                          border-color:var(--azul, #5B8DEF); }
         .nodo-upd:focus-visible { outline:2px solid var(--azul, #5B8DEF); outline-offset:1px; }
         .nodo-upd:disabled { cursor:default; opacity:.85; }
+        /* En camino + reintentar: el aviso ocupa el ancho y el reintento es un
+           cuadrado al lado, para que no compita con el. */
+        .nodo-upd-par { display:flex; gap:5px; align-items:stretch; }
+        .nodo-upd-par .nodo-upd { margin-top:7px; }
+        .nodo-upd-par .nodo-upd:first-child { flex:1 1 auto; width:auto; }
+        .nodo-upd-re { flex:0 0 auto; width:28px; padding:5px 0; }
         /* En camino: ya se lanzo y la cabina aun no ha reportado la instalacion. */
         .nodo-upd.en-camino { background:color-mix(in srgb, var(--ambar) 12%, transparent);
                               border-color:color-mix(in srgb, var(--ambar) 34%, transparent);
@@ -1203,13 +1209,34 @@ function botonActualizarNodo(m) {
         : Number(m.version_code);
     if (suyo !== null && !(disponible > suyo)) return '';
 
-    const enCamino = Number(m.version_lanzada) || 0;
     const nombre = appDisponible.version_name ? String(appDisponible.version_name) : ('v' + disponible);
-    if (enCamino > 0) {
-        return `<button type="button" class="nodo-upd en-camino" disabled
-                    title="Ya se le lanzó la versión ${escapeHtml(String(enCamino))}. Sigue sin reportar la instalación."
-                    aria-label="Actualización en camino para ${escapeHtml(m.nombre)}">
-                    <i data-lucide="loader"></i>En camino</button>`;
+
+    /* En camino SOLO si lo pendiente es ESTA actualización, no otra cualquiera.
+       Antes bastaba con que la cabina tuviera algún encargo abierto: uno viejo que
+       nunca se cerró -- porque la MOSI instaló la versión sin reportarlo -- dejaba
+       el botón en "En camino" para siempre, y daba a entender que se había lanzado
+       algo que nadie lanzó. 2026-12-28. */
+    const lanzadaId = (m.lanzada_id === null || m.lanzada_id === undefined || m.lanzada_id === '')
+        ? null
+        : String(m.lanzada_id);
+    const vaEsta = lanzadaId !== null && lanzadaId === String(appDisponible.id_actualizacion);
+
+    if (vaEsta) {
+        const lanzada = Number(m.version_lanzada) || disponible;
+        /* El de reintentar al lado: reabre el encargo y vuelve a avisar a la
+           cabina. Es seguro repetirlo -- el destino se reabre en vez de
+           duplicarse y el encargo del archivo se sustituye -- y es la única
+           salida cuando la MOSI se quedó sin recoger el aviso. */
+        return `<div class="nodo-upd-par">
+                    <button type="button" class="nodo-upd en-camino" disabled
+                        title="Ya se le lanzó la versión ${escapeHtml(String(lanzada))}. Sigue sin reportar la instalación."
+                        aria-label="Actualización en camino para ${escapeHtml(m.nombre)}">
+                        <i data-lucide="loader"></i>En camino</button>
+                    <button type="button" class="nodo-upd nodo-upd-re" data-reupd="${escapeHtml(String(appDisponible.id_actualizacion))}"
+                        title="Volver a lanzarla a esta MOSI. Reabre el encargo y la vuelve a avisar."
+                        aria-label="Reintentar la actualización de ${escapeHtml(m.nombre)}">
+                        <i data-lucide="rotate-ccw"></i></button>
+                </div>`;
     }
     return `<button type="button" class="nodo-upd" data-upd="${escapeHtml(String(appDisponible.id_actualizacion))}"
                 title="Lanzar ${escapeHtml(nombre)} a esta MOSI. La cabina la recoge en su siguiente consulta."
@@ -1531,7 +1558,24 @@ function cablearNodo(nodoEl) {
         selTemp.onchange = e => { e.stopPropagation(); guardarTemporadaNodo(selTemp); };
     }
 
-    const botonUpd = nodoEl.querySelector('.nodo-upd[data-upd]');
+    const botonRe = nodoEl.querySelector('.nodo-upd[data-reupd]');
+    if (botonRe) {
+        // Comparte toda la maquinaria del botón normal: lanzarActualizacionNodo
+        // lee data-upd, así que se le pone aquí en vez de duplicar la función.
+        botonRe.dataset.upd = botonRe.dataset.reupd;
+        botonRe.onclick = e => {
+            e.stopPropagation();
+            // Al pulsarlo se retira el aviso de "En camino" y el reintento pasa a
+            // ser el botón de la tarjeta: lanzarActualizacionNodo le escribe texto
+            // dentro, y en un cuadrado de 28 px no cabría. Al quedarse solo hereda
+            // el ancho completo por el :first-child de la regla.
+            const aviso = botonRe.parentElement && botonRe.parentElement.querySelector('.en-camino');
+            if (aviso) aviso.remove();
+            botonRe.classList.remove('nodo-upd-re');
+            lanzarActualizacionNodo(nodoEl, botonRe);
+        };
+    }
+    const botonUpd = nodoEl.querySelector('.nodo-upd[data-upd]:not([data-reupd])');
     if (botonUpd) {
         botonUpd.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') e.stopPropagation(); };
         botonUpd.onclick = e => { e.stopPropagation(); lanzarActualizacionNodo(nodoEl, botonUpd); };

@@ -203,6 +203,16 @@ try {
                       JOIN vendingm.app_actualizaciones a ON a.id_actualizacion = d.id_actualizacion
                      WHERE d.id_mosi = t.id_mosi AND d.estado = 'pendiente'
                      ORDER BY a.version_code DESC) AS version_lanzada,
+                   -- CUAL es la que esta en camino, no solo su numero de version.
+                   -- Sin esto el boton no puede distinguir entre la version nueva
+                   -- yendo de verdad hacia la cabina y un encargo viejo que quedo
+                   -- abierto porque la cabina nunca reporto haberlo instalado.
+                   -- Pintaba En camino en los dos casos, y en el segundo dejaba
+                   -- sin forma de lanzar la version nueva. 2026-12-28.
+                   (SELECT TOP 1 d.id_actualizacion FROM vendingm.app_actualizaciones_destinos d
+                      JOIN vendingm.app_actualizaciones a ON a.id_actualizacion = d.id_actualizacion
+                     WHERE d.id_mosi = t.id_mosi AND d.estado = 'pendiente'
+                     ORDER BY a.version_code DESC) AS lanzada_id,
                    (SELECT COUNT(*) FROM vendingm.telemedicina_mosi_eventos ev
                      WHERE ev.id_mosi = t.id_mosi
                        AND ev.codigo = 'RED_INTERMITENCIA'
