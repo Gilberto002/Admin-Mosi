@@ -33,7 +33,7 @@ function comprobar(string $caso, bool $ok, string $detalle = ''): void
 
 // --- El catalogo que la app tiene que conocer --------------------------------
 
-$esperadas = ['ninguna', 'navidad', 'ano_nuevo', 'dia_muertos', 'patrio', 'san_valentin', 'primavera'];
+$esperadas = ['ninguna', 'navidad', 'ano_nuevo', 'dia_muertos', 'patrio', 'san_valentin', 'primavera', 'otono'];
 $reales = array_keys(TemporadaVisual::CATALOGO);
 sort($esperadas);
 $ordenadas = $reales;

@@ -66,11 +66,12 @@ final class TemporadaVisual
     public const CATALOGO = [
         self::NINGUNA   => ['nombre' => 'Sin adorno',        'pista' => 'La pantalla de inicio, tal cual.'],
         'navidad'       => ['nombre' => 'Navidad',           'pista' => 'Copos de nieve cayendo despacio.'],
-        'ano_nuevo'     => ['nombre' => 'Ano nuevo',         'pista' => 'Campanitas en blanco, amarillo y dorado.'],
+        'ano_nuevo'     => ['nombre' => 'Ano nuevo',         'pista' => 'Pirotecnia blanca y dorada.'],
         'dia_muertos'   => ['nombre' => 'Dia de muertos',    'pista' => 'Petalos de cempasuchil.'],
         'patrio'        => ['nombre' => 'Fiestas patrias',    'pista' => 'Confeti verde, blanco y rojo.'],
-        'san_valentin'  => ['nombre' => 'San Valentin',      'pista' => 'Corazones pequenos.'],
-        'primavera'     => ['nombre' => 'Primavera',         'pista' => 'Petalos rosas.'],
+        'san_valentin'  => ['nombre' => 'San Valentin',      'pista' => 'Pirotecnia rosa y roja.'],
+        'primavera'     => ['nombre' => 'Primavera',         'pista' => 'Pirotecnia verde y blanca.'],
+        'otono'         => ['nombre' => 'Otono',             'pista' => 'Hojas que cruzan de lado.'],
     ];
 
     /** Solo lo tocan las pruebas, para no escribir en el almacen de verdad. */
