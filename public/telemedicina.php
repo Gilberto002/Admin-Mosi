@@ -4,6 +4,7 @@ declare(strict_types=1);
 require_once dirname(__DIR__) . '/config/bootstrap.php';
 
 use App\Auth\Auth;
+use App\Telemedicina\TemporadaVisual;
 
 Auth::requireLogin();
 $esAdmin = Auth::isAdmin() && !Auth::isUsuarioMaquinasDashboard();
@@ -43,7 +44,7 @@ $esAdmin = Auth::isAdmin() && !Auth::isUsuarioMaquinasDashboard();
         .stat small { display:block; color:var(--texto-tenue); font-size:10.5px; font-weight:650; margin-bottom:2px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
         .stat strong { display:block; font:700 22px 'Space Grotesk',sans-serif; line-height:1; }
         .stat.online .stat-icon,.stat.online strong { color:var(--petroleo); } .stat.offline .stat-icon,.stat.offline strong { color:var(--critico); } .stat.mant .stat-icon,.stat.mant strong { color:var(--ambar); }
-        .toolbar { background:var(--bg-elevada); border:1px solid var(--linea); border-radius:13px; padding:13px; display:grid; grid-template-columns:minmax(240px,1fr) 210px 190px auto; gap:10px; margin-bottom:15px; }
+        .toolbar { background:var(--bg-elevada); border:1px solid var(--linea); border-radius:13px; padding:13px; display:grid; grid-template-columns:minmax(240px,1fr) 190px 175px 175px auto; gap:10px; margin-bottom:15px; }
         input, select, textarea { box-sizing:border-box; width:100%; background:var(--bg); border:1px solid var(--linea); border-radius:8px; color:var(--texto); padding:10px 12px; font:13px Inter,sans-serif; }
         input:focus, select:focus, textarea:focus { outline:none; border-color:var(--petroleo-fuerte); box-shadow:0 0 0 3px var(--petroleo-wash); }
         .contador { color:var(--texto-tenue); font-size:12px; display:flex; align-items:center; justify-content:flex-end; }
@@ -395,7 +396,7 @@ $esAdmin = Auth::isAdmin() && !Auth::isUsuarioMaquinasDashboard();
         .telemedicina-page .stat,.telemedicina-page .stat:nth-child(2n),.telemedicina-page .stat:nth-child(4n),.telemedicina-page .stat:nth-child(n+5),.telemedicina-page .stat:nth-child(n+7) { position:relative;min-height:92px;padding:17px;border:1px solid var(--linea);border-radius:15px;background:var(--bg-elevada);box-shadow:0 8px 24px rgba(23,65,59,.055); }
         .telemedicina-page .stat::after { content:"";position:absolute;inset:auto 16px 0;height:3px;border-radius:4px 4px 0 0;background:var(--linea); }.telemedicina-page .stat.online::after { background:var(--petroleo); }.telemedicina-page .stat.offline::after { background:var(--critico); }.telemedicina-page .stat.mant::after { background:var(--ambar); }
         .telemedicina-page .stat-icon { width:42px;height:42px;border-radius:12px;background:var(--bg-elevada-2); }.telemedicina-page .stat-icon svg { width:19px;height:19px; }.telemedicina-page .stat small { margin-bottom:5px;color:var(--texto-suave);font-size:10px;text-transform:uppercase;letter-spacing:.055em; }.telemedicina-page .stat strong { color:var(--texto);font-size:25px; }.telemedicina-page .stat.online strong { color:var(--petroleo-fuerte); }.telemedicina-page .stat.offline strong { color:var(--critico); }.telemedicina-page .stat.mant strong { color:var(--ambar); }
-        .telemedicina-page .toolbar { grid-template-columns:minmax(280px,1.4fr) minmax(180px,.65fr) minmax(180px,.65fr) auto;align-items:end;padding:16px;border-radius:16px;box-shadow:0 8px 28px rgba(23,65,59,.05); }.filter-field { min-width:0; }.filter-field>span { display:block;margin:0 0 7px 2px;color:var(--texto-tenue);font-size:9px;font-weight:800;letter-spacing:.08em;text-transform:uppercase; }.search-field { position:relative; }.search-field svg { position:absolute;left:13px;bottom:12px;width:17px;height:17px;color:var(--texto-tenue);pointer-events:none; }.search-field input { padding-left:40px; }
+        .telemedicina-page .toolbar { grid-template-columns:minmax(260px,1.25fr) minmax(165px,.6fr) minmax(165px,.6fr) minmax(165px,.6fr) auto;align-items:end;padding:16px;border-radius:16px;box-shadow:0 8px 28px rgba(23,65,59,.05); }.filter-field { min-width:0; }.filter-field>span { display:block;margin:0 0 7px 2px;color:var(--texto-tenue);font-size:9px;font-weight:800;letter-spacing:.08em;text-transform:uppercase; }.search-field { position:relative; }.search-field svg { position:absolute;left:13px;bottom:12px;width:17px;height:17px;color:var(--texto-tenue);pointer-events:none; }.search-field input { padding-left:40px; }
         .telemedicina-page input,.telemedicina-page select,.telemedicina-page textarea { min-height:42px;border-radius:10px;background:var(--bg-elevada-2); }.telemedicina-page .contador { min-height:42px;padding:0 13px;justify-content:center;border-radius:10px;color:var(--petroleo-fuerte);background:var(--petroleo-wash);font-weight:750;white-space:nowrap; }
         .telemedicina-page .grid-mosi { grid-template-columns:repeat(3,minmax(0,1fr));gap:16px; }.telemedicina-page .mosi { border-radius:17px;box-shadow:0 10px 26px rgba(23,65,59,.055);transition:transform .18s ease,border-color .18s ease,box-shadow .18s ease; }.telemedicina-page .mosi::before { inset:0 0 auto;width:auto;height:4px; }.telemedicina-page .mosi:hover,.telemedicina-page .mosi:focus-visible { transform:translateY(-3px);box-shadow:0 18px 40px rgba(23,65,59,.12); }.telemedicina-page .mosi-top { padding:20px 18px 14px; }.telemedicina-page .mosi-icon { width:46px;height:46px;border-radius:14px; }.telemedicina-page .mosi h3 { font-size:16px; }.telemedicina-page .mosi-ubicacion { margin:0 18px;border:0;background:var(--bg-elevada-2); }.telemedicina-page .mosi-meta { margin:15px 18px 0; }.telemedicina-page .mosi-footer { padding:14px 18px 17px; }.telemedicina-page .badge { padding:5px 9px; }.telemedicina-page .modal { border-radius:20px; }
         @media(max-width:1180px){.telemedicina-page .grid-mosi{grid-template-columns:repeat(2,minmax(0,1fr))}.telemedicina-page .stats{grid-template-columns:repeat(2,minmax(0,1fr))}}
@@ -428,6 +429,8 @@ $esAdmin = Auth::isAdmin() && !Auth::isUsuarioMaquinasDashboard();
         .telemedicina-page .stat::after { display:none; }
         .telemedicina-page .stat-icon { width:36px; height:36px; border-radius:9px; }
         .telemedicina-page .stat strong { font-size:22px; }
+        /* Esta ficha dice un nombre, no un numero: con 22px se sale de la ficha. */
+        .telemedicina-page .stat strong.stat-texto { font-size:14px; line-height:1.25; overflow:hidden; text-overflow:ellipsis; }
         .telemedicina-page .toolbar { padding:14px; border-radius:12px; box-shadow:none; }
         .telemedicina-page .grid-mosi { grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; }
         .telemedicina-page .mosi { border-radius:12px; box-shadow:none; }
@@ -450,9 +453,10 @@ $esAdmin = Auth::isAdmin() && !Auth::isUsuarioMaquinasDashboard();
         .telemedicina-page .tele-hero h1 { font-size:clamp(24px,2.6vw,32px); }
         .telemedicina-page .tele-hero .acciones { top:24px; right:26px; }
         .telemedicina-page .stats {
-            /* 9 fichas desde que existe "Token rechazado". Estaba clavado en 8 y la novena
-               caia sola a una segunda fila. */
-            grid-template-columns:repeat(9,minmax(0,1fr)); gap:0; margin-bottom:16px;
+            /* 10 fichas desde que existe "Temporada". Este numero hay que tocarlo a mano
+               cada vez que se anade una: si no, la ultima cae sola a una segunda fila.
+               Ya paso al pasar de 8 a 9. */
+            grid-template-columns:repeat(10,minmax(0,1fr)); gap:0; margin-bottom:16px;
             border:1px solid var(--linea); border-radius:12px; overflow:hidden; background:var(--bg-elevada);
         }
         .telemedicina-page .stat,
@@ -469,7 +473,7 @@ $esAdmin = Auth::isAdmin() && !Auth::isUsuarioMaquinasDashboard();
             .telemedicina-page .stats { grid-template-columns:repeat(3,minmax(0,1fr)); }
             .telemedicina-page .stat { border-bottom:1px solid var(--linea-suave); }
             .telemedicina-page .stat:nth-child(3n) { border-right:0; }
-            .telemedicina-page .stat:nth-child(n+7) { border-bottom:0; }
+            .telemedicina-page .stat:nth-child(n+10) { border-bottom:0; }
         }
         .telemedicina-page .toolbar {
             margin-bottom:18px; padding:12px; border-radius:11px; background:var(--bg-elevada);
@@ -502,15 +506,15 @@ $esAdmin = Auth::isAdmin() && !Auth::isUsuarioMaquinasDashboard();
         .telemedicina-page .links { min-height:22px; }
         @media(max-width:1180px){
             .telemedicina-page .stats{grid-template-columns:repeat(4,minmax(0,1fr))}
-            .telemedicina-page .stat:nth-child(4){border-right:0}
-            .telemedicina-page .stat:nth-child(-n+4){border-bottom:1px solid var(--linea-suave)}
+            .telemedicina-page .stat:nth-child(4n){border-right:0}
+            .telemedicina-page .stat:nth-child(-n+8){border-bottom:1px solid var(--linea-suave)}
             .telemedicina-page .mosi{grid-template-columns:minmax(230px,.8fr) minmax(0,1.2fr)}
             .telemedicina-page .mosi-ubicacion{display:none}
         }
         @media(max-width:760px){
             .telemedicina-page .stats{grid-template-columns:repeat(2,minmax(0,1fr))}
             .telemedicina-page .stat:nth-child(2n){border-right:0}
-            .telemedicina-page .stat:nth-child(-n+6){border-bottom:1px solid var(--linea-suave)}
+            .telemedicina-page .stat:nth-child(-n+8){border-bottom:1px solid var(--linea-suave)}
             .telemedicina-page .mosi{display:block}
             .telemedicina-page .mosi-meta{margin:0 16px 12px;padding:0;border-top:1px solid var(--linea-suave);border-bottom:1px solid var(--linea-suave)}
             .telemedicina-page .mosi-footer{display:block;padding:11px 16px 12px 18px}
@@ -588,6 +592,44 @@ $esAdmin = Auth::isAdmin() && !Auth::isUsuarioMaquinasDashboard();
                     padding-top:8px; border-top:1px solid var(--linea-suave); color:var(--texto-tenue); font-size:9.5px; }
         .nodo-pie b { color:var(--texto-suave); font-weight:700; }
         .nodo-ver { color:var(--texto-suave); font-size:9.5px; white-space:nowrap; }
+        /* El porque del color. Un renglon y basta: si se parte en dos, las
+           esferas y el pie bailan de una tarjeta a otra. */
+        .nodo-motivo { margin-top:5px; font-size:9.5px; font-weight:700; line-height:1.2;
+            white-space:nowrap; overflow:hidden; text-overflow:ellipsis; color:var(--ambar); }
+        .nodo.sem-rojo .nodo-motivo { color:var(--critico); }
+        /* Boton de actualizar: solo existe cuando el servidor tiene una version
+           mas alta que la que reporta esta cabina. Va al pie y ocupa el ancho
+           entero para que se lea como una accion sobre la tarjeta y no como un
+           dato mas del pie. */
+        .nodo-upd {
+            margin-top:7px; width:100%; display:flex; align-items:center; justify-content:center; gap:5px;
+            padding:5px 6px; border-radius:7px; cursor:pointer;
+            background:color-mix(in srgb, var(--azul, #5B8DEF) 12%, transparent);
+            border:1px solid color-mix(in srgb, var(--azul, #5B8DEF) 34%, transparent);
+            color:var(--azul, #5B8DEF); font:800 9.5px 'Space Grotesk',sans-serif; letter-spacing:.03em;
+            transition:background .15s ease, border-color .15s ease, color .15s ease;
+        }
+        .nodo-upd i, .nodo-upd svg { width:11px; height:11px; }
+        .nodo-upd:hover:not(:disabled) { background:color-mix(in srgb, var(--azul, #5B8DEF) 22%, transparent);
+                                         border-color:var(--azul, #5B8DEF); }
+        .nodo-upd:focus-visible { outline:2px solid var(--azul, #5B8DEF); outline-offset:1px; }
+        .nodo-upd:disabled { cursor:default; opacity:.85; }
+        /* En camino + reintentar: el aviso ocupa el ancho y el reintento es un
+           cuadrado al lado, para que no compita con el. */
+        .nodo-upd-par { display:flex; gap:5px; align-items:stretch; }
+        .nodo-upd-par .nodo-upd { margin-top:7px; }
+        .nodo-upd-par .nodo-upd:first-child { flex:1 1 auto; width:auto; }
+        .nodo-upd-re { flex:0 0 auto; width:28px; padding:5px 0; }
+        /* En camino: ya se lanzo y la cabina aun no ha reportado la instalacion. */
+        .nodo-upd.en-camino { background:color-mix(in srgb, var(--ambar) 12%, transparent);
+                              border-color:color-mix(in srgb, var(--ambar) 34%, transparent);
+                              color:var(--ambar); }
+        .nodo-upd.malo { background:color-mix(in srgb, var(--critico) 12%, transparent);
+                         border-color:color-mix(in srgb, var(--critico) 34%, transparent);
+                         color:var(--critico); }
+        .nodo-upd.bien { background:color-mix(in srgb, var(--petroleo) 12%, transparent);
+                         border-color:color-mix(in srgb, var(--petroleo) 34%, transparent);
+                         color:var(--petroleo); }
         /* En la esquina solo quedan los errores recientes. Los pendientes de
            sincronizar se quitaron: estaban casi siempre, y un numero que se ve
            siempre deja de leerse. Siguen en la ficha. */
@@ -640,6 +682,17 @@ $esAdmin = Auth::isAdmin() && !Auth::isUsuarioMaquinasDashboard();
         .nodo-info dl { margin:0; display:flex; flex-direction:column; gap:6px; }
         .nodo-info dl div { display:flex; align-items:baseline; justify-content:space-between; gap:6px; }
         .nodo-info dt { font-size:9.5px; color:var(--texto-tenue); flex:none; }
+        /* El selector de temporada vive dentro de la ficha de datos y no en la
+           cara de la tarjeta: es un ajuste que se toca de vez en cuando, no un
+           dato que haya que leer de un vistazo. */
+        .nodo-temp { margin-top:8px; padding-top:8px; border-top:1px solid var(--borde, #ffffff1a); }
+        .nodo-temp label { display:block; font-size:9.5px; color:var(--texto-tenue); margin-bottom:4px; }
+        .nodo-temp select { width:100%; font:700 10px 'Space Grotesk',sans-serif; color:var(--texto);
+            background:var(--fondo-hundido, #0003); border:1px solid var(--borde, #ffffff1a);
+            border-radius:6px; padding:5px 6px; cursor:pointer; }
+        .nodo-temp select:focus-visible { outline:2px solid var(--azul, #5B8DEF); outline-offset:1px; }
+        .nodo-temp select:disabled { opacity:.55; cursor:progress; }
+        .nodo-temp .pista { display:block; margin-top:4px; font-size:9px; color:var(--texto-tenue); min-height:11px; }
         .nodo-info dd { margin:0; font-size:10px; font-weight:700; color:var(--texto); text-align:right;
                         white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
         .nodo-info .si { color:var(--petroleo); }
@@ -731,10 +784,12 @@ $esAdmin = Auth::isAdmin() && !Auth::isUsuarioMaquinasDashboard();
             <article class="stat mant"><span class="stat-icon"><i data-lucide="refresh-cw"></i></span><div><small>Por sincronizar</small><strong id="s-pendientes">—</strong></div></article>
             <article class="stat offline"><span class="stat-icon"><i data-lucide="triangle-alert"></i></span><div><small>Errores recientes</small><strong id="s-errores">—</strong></div></article>
             <article class="stat"><span class="stat-icon"><i data-lucide="download"></i></span><div><small>Actualizaciones</small><strong id="s-actualizaciones">—</strong></div></article>
+            <article class="stat"><span class="stat-icon"><i data-lucide="sparkles"></i></span><div><small>Temporada</small><strong id="s-temporada" class="stat-texto">—</strong></div></article>
         </section>
 
         <section class="toolbar" aria-label="Filtros de módulos MOSI">
             <label class="filter-field search-field"><span>Buscar módulo</span><i data-lucide="search"></i><input type="search" id="buscar" placeholder="Nombre, serie, ubicación o vending…"></label>
+            <label class="filter-field"><span>Temporada (todas)</span><select id="f-temporada" title="Cambia el adorno de TODAS las cabinas a la vez"></select></label>
             <label class="filter-field"><span>Grupo operativo</span><select id="f-grupo"><option value="">Todos los grupos</option></select></label>
             <label class="filter-field"><span>Conectividad</span><select id="f-conexion"><option value="">Todos los estados</option><option value="online">En línea</option><option value="offline">Sin conexión</option><option value="nunca">Nunca conectada</option></select></label>
             <div class="contador" id="contador">Cargando…</div>
@@ -801,6 +856,11 @@ $esAdmin = Auth::isAdmin() && !Auth::isUsuarioMaquinasDashboard();
 
 <script src="assets/js/comun.js?v=20261013-1"></script>
 <script>
+    /* El catalogo lo manda PHP para que no haya dos listas que mantener: si
+       alguien anade una temporada en TemporadaVisual::CATALOGO, aparece aqui
+       sola. La cabina tiene su gemela, y esa si hay que tocarla a mano. */
+    const TEMPORADAS = <?= json_encode(TemporadaVisual::CATALOGO, JSON_UNESCAPED_UNICODE) ?>;
+    const TEMPORADA_NINGUNA = <?= json_encode(TemporadaVisual::NINGUNA) ?>;
 const ES_ADMIN = <?= $esAdmin ? 'true' : 'false' ?>;
 const PAGE_SIZE = 24;
 let pagina = 1, total = 0, catalogos = {grupos:[], maquinas:[]}, seleccionada = null, debounce;
@@ -830,6 +890,12 @@ function tiempoConexion(m) {
     return `Hace ${Math.floor(s/86400)} d`;
 }
 let servidorApp = null;
+/**
+ * La version mas alta publicada en el canal MOSI que se puede lanzar a mano,
+ * dirigidas incluidas. No es lo mismo que servidorApp, que solo cuenta las
+ * abiertas porque es la que decide el semaforo.
+ */
+let appDisponible = null;
 
 /**
  * Dos pastillas: version instalada en el modulo y version publicada en el servidor.
@@ -881,13 +947,44 @@ function semaforoMosi(m) {
     const estado = m.estado_conexion;
     if (estado !== 'online') return 'rojo';
 
-    if (Number(m.intermitencias_recientes) > 0) return 'ambar';
+    if (Number(m.intermitencias_hoy) > 0) return 'ambar';
     if (Number(m.actualizacion_disponible)) return 'ambar';
     if (servidorApp) {
         const codigo = m.version_code === null || m.version_code === undefined ? null : Number(m.version_code);
         if (codigo === null || codigo !== Number(servidorApp.version_code)) return 'ambar';
     }
     return 'verde';
+}
+
+/**
+ * Por que esta cabina no esta en verde. Devuelve [] si lo esta.
+ *
+ * Es el gemelo de semaforoMosi: mismas condiciones, en el mismo orden, pero
+ * dichas con palabras. Van juntas a proposito -- si alguien cambia una regla
+ * alli y no aqui, el color y el motivo se contradicen, y eso es peor que no
+ * dar motivo.
+ *
+ * Devuelve lista porque las causas de ambar se acumulan: una cabina puede tener
+ * cortes de red Y una actualizacion pendiente, y quedarse solo con la primera
+ * esconderia trabajo pendiente.
+ */
+function motivosSemaforo(m) {
+    const estado = m.estado_conexion;
+    if (estado !== 'online') {
+        if (estado === 'rechazada') return ['Token rechazado'];
+        if (estado === 'nunca_conectada') return ['Nunca ha conectado'];
+        return ['Sin conexión'];
+    }
+
+    const motivos = [];
+    if (Number(m.intermitencias_hoy) > 0) motivos.push('Cortes de red recientes');
+    if (Number(m.actualizacion_disponible)) motivos.push('Actualización pendiente');
+    if (servidorApp) {
+        const codigo = m.version_code === null || m.version_code === undefined ? null : Number(m.version_code);
+        if (codigo === null) motivos.push('No reporta su versión');
+        else if (codigo !== Number(servidorApp.version_code)) motivos.push('Versión distinta a la del servidor');
+    }
+    return motivos;
 }
 
 /**
@@ -920,8 +1017,10 @@ function tarjeta(m, indice = 0) {
     // El retraso escalona la onda tarjeta a tarjeta y se reinicia cada 7: mas
     // alla de eso el desfase se nota como desorden, no como ola.
     const retraso = ((indice % 7) * 0.22).toFixed(2);
-    return `<article class="mosi estado-${estadoClase} sem-${sem}" data-id="${m.id_mosi}" style="--onda-retraso:${retraso}s" tabindex="0" role="button" aria-label="Ver ${escapeHtml(m.nombre)}">
-        <div class="mosi-top"><div class="mosi-icon"><i data-lucide="heart-pulse"></i></div><div class="mosi-titulo"><h3>${escapeHtml(m.nombre)}</h3><div class="serie mono">${escapeHtml(m.numero_serie)}</div></div>${estadoBadge(m)}</div>
+    const porques = motivosSemaforo(m);
+    const porque = porques.length ? escapeHtml(porques.join('. ')) : 'En línea y al día';
+    return `<article class="mosi estado-${estadoClase} sem-${sem}" data-id="${m.id_mosi}" style="--onda-retraso:${retraso}s" tabindex="0" role="button" aria-label="Ver ${escapeHtml(m.nombre)}. ${porque}">
+        <div class="mosi-top"><div class="mosi-icon" title="${porque}"><i data-lucide="heart-pulse"></i></div><div class="mosi-titulo"><h3>${escapeHtml(m.nombre)}</h3><div class="serie mono">${escapeHtml(m.numero_serie)}</div></div>${estadoBadge(m)}</div>
         ${pillsVersion(m)}
         <div class="mosi-ubicacion"><i data-lucide="map-pin"></i><span>${escapeHtml(m.ubicacion)||'Ubicación no registrada'}</span></div>
         <div class="mosi-meta"><div class="dato"><small>Grupo</small><span>${escapeHtml(m.grupo_nombre)||'Sin grupo'}</span></div><div class="dato"><small>Última señal</small><span>${tiempoConexion(m)}</span></div><div class="dato"><small>Red</small><span>${escapeHtml(m.tipo_conexion)||'No indicada'}</span></div></div>
@@ -953,6 +1052,198 @@ function fechaCortaMosi(valor) {
  * Lo que si sube a la esquina son los numeros de pendientes y errores: en una
  * rejilla densa esos dos son el motivo por el que alguien se para en un nodo.
  */
+/**
+ * El boton de actualizar de una tarjeta, o cadena vacia si no toca.
+ *
+ * Solo aparece cuando el servidor tiene una version MAS ALTA que la que reporta
+ * la cabina. Una cabina que nunca ha reportado version (version_code null) se
+ * trata como candidata: no se sabe que lleva, y lanzarle la actualizacion es
+ * inofensivo porque la propia cabina compara su versionCode antes de instalar
+ * nada.
+ *
+ * Si ya se le lanzo una y sigue sin instalar, el boton lo dice en vez de invitar
+ * a pulsarlo otra vez: volver a lanzar la misma version no adelanta nada.
+ */
+/**
+ * Selector de temporada visual de ESTA cabina.
+ *
+ * Por cabina y no por parque: asi se decidio. Guardar solo deja escrito cual
+ * debe ser; la cabina lo recoge en su siguiente latido, hasta 30 segundos
+ * despues. Por eso el texto de abajo dice "lo tomara en ~30 s" y no "listo":
+ * decir que ya esta puesto cuando la cabina aun no lo sabe es lo que hace que
+ * alguien vaya a mirar la pantalla y crea que no funciona.
+ */
+function selectorTemporada(m) {
+    const actual = m.temporada_visual || TEMPORADA_NINGUNA;
+    const opciones = Object.entries(TEMPORADAS).map(([clave, t]) =>
+        `<option value="${escapeHtml(clave)}"${clave === actual ? ' selected' : ''}>${escapeHtml(t.nombre)}</option>`
+    ).join('');
+    const pista = (TEMPORADAS[actual] || {}).pista || '';
+    return `<div class="nodo-temp">
+        <label for="temp-${m.id_mosi}">Temporada visual</label>
+        <select id="temp-${m.id_mosi}" data-temp="${m.id_mosi}">${opciones}</select>
+        <span class="pista">${escapeHtml(pista)}</span>
+    </div>`;
+}
+
+/**
+ * Deja el selector de arriba y su ficha diciendo lo que hay en el parque.
+ *
+ * clave null = el servidor no lo sabe (falta la columna); entonces no se
+ * inventa nada: se deja el guion y el selector apagado, porque ofrecer un
+ * cambio que no se puede guardar es peor que no ofrecerlo.
+ */
+function reflejarTemporadaDelParque(clave, mixta) {
+    const ficha = $('s-temporada');
+    const sel = $('f-temporada');
+    if (!ficha || !sel) return;
+
+    if (!clave) {
+        ficha.textContent = '—';
+        sel.innerHTML = '<option value="">No disponible</option>';
+        sel.disabled = true;
+        return;
+    }
+
+    sel.disabled = false;
+    const nombre = (TEMPORADAS[clave] || {}).nombre || clave;
+    ficha.textContent = mixta ? `Mixta · ${nombre}` : nombre;
+    ficha.title = mixta
+        ? `No todas las cabinas tienen la misma. La mas repetida es «${nombre}».`
+        : `Todas las cabinas tienen «${nombre}».`;
+
+    const opciones = Object.entries(TEMPORADAS).map(([c, tt]) =>
+        `<option value="${escapeHtml(c)}">${escapeHtml(tt.nombre)}</option>`
+    ).join('');
+    // Cuando estan mezcladas no se preselecciona ninguna: dejar una marcada
+    // afirmaria algo falso del parque.
+    sel.innerHTML = (mixta ? '<option value="">— mezcladas —</option>' : '') + opciones;
+    sel.value = mixta ? '' : clave;
+    sel.dataset.previo = sel.value;
+}
+
+/**
+ * Pone la misma temporada en TODAS las cabinas.
+ *
+ * Se pregunta antes a proposito. Es el unico control de esta pantalla que toca
+ * el parque entero de un golpe, y esta en una barra que por lo demas solo
+ * filtra: alguien puede llegar aqui creyendo que acota la lista.
+ */
+async function aplicarTemporadaATodas(sel) {
+    const elegida = sel.value;
+    if (!elegida) return;
+    const previo = sel.dataset.previo || '';
+    const nombre = (TEMPORADAS[elegida] || {}).nombre || elegida;
+
+    if (!confirm(`Se va a poner «${nombre}» en TODAS las cabinas MOSI.\n\nLo tomaran en unos 30 segundos. ¿Seguir?`)) {
+        sel.value = previo;
+        return;
+    }
+
+    sel.disabled = true;
+    try {
+        const r = await fetch('api/mosi_temporada.php', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ alcance: 'todas', temporada: elegida })
+        });
+        const j = await r.json().catch(() => null);
+        if (!r.ok || !j || j.ok !== true) throw new Error((j && j.error) || 'No se pudo guardar');
+        // Esta pantalla no tiene avisos flotantes, y abrir un alert por un
+        // cambio que salio bien estorba. Se dice en la ficha, que es donde se
+        // va a mirar, y se corrige al recargar.
+        //
+        // No se dice "en N cabinas": el ajuste es uno solo para el parque, asi
+        // que no hay un recuento que dar sin inventarlo.
+        const ficha = $('s-temporada');
+        if (ficha) {
+            ficha.textContent = nombre;
+            ficha.title = `«${nombre}» en todas las cabinas. Lo tomaran en ~30 s.`;
+        }
+        // Se recarga para que la ficha, el selector y cada tarjeta digan lo mismo.
+        cargar();
+    } catch (e) {
+        sel.value = previo;
+        alert(e.message || 'No se pudo guardar la temporada');
+    } finally {
+        sel.disabled = false;
+    }
+}
+
+/**
+ * Guarda la temporada elegida. Si falla, el selector VUELVE a lo que estaba:
+ * dejarlo en la opcion nueva daria a entender que se guardo.
+ */
+async function guardarTemporadaNodo(sel) {
+    const pista = sel.parentElement.querySelector('.pista');
+    const previo = sel.dataset.previo || TEMPORADA_NINGUNA;
+    const elegida = sel.value;
+    sel.disabled = true;
+    pista.textContent = 'Guardando…';
+    try {
+        const r = await fetch('api/mosi_temporada.php', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ id_mosi: Number(sel.dataset.temp), temporada: elegida })
+        });
+        const j = await r.json().catch(() => null);
+        if (!r.ok || !j || j.ok !== true) throw new Error((j && j.error) || 'No se pudo guardar');
+        sel.dataset.previo = elegida;
+        pista.textContent = elegida === TEMPORADA_NINGUNA
+            ? 'Sin adorno. La cabina lo quitara en ~30 s.'
+            : `${(TEMPORADAS[elegida] || {}).pista || ''} La cabina lo tomara en ~30 s.`;
+    } catch (e) {
+        sel.value = previo;
+        pista.textContent = e.message || 'No se pudo guardar';
+    } finally {
+        sel.disabled = false;
+    }
+}
+
+function botonActualizarNodo(m) {
+    if (!appDisponible) return '';
+    const disponible = Number(appDisponible.version_code) || 0;
+    if (disponible <= 0) return '';
+    const suyo = (m.version_code === null || m.version_code === undefined || m.version_code === '')
+        ? null
+        : Number(m.version_code);
+    if (suyo !== null && !(disponible > suyo)) return '';
+
+    const nombre = appDisponible.version_name ? String(appDisponible.version_name) : ('v' + disponible);
+
+    /* En camino SOLO si lo pendiente es ESTA actualización, no otra cualquiera.
+       Antes bastaba con que la cabina tuviera algún encargo abierto: uno viejo que
+       nunca se cerró -- porque la MOSI instaló la versión sin reportarlo -- dejaba
+       el botón en "En camino" para siempre, y daba a entender que se había lanzado
+       algo que nadie lanzó. 2026-12-28. */
+    const lanzadaId = (m.lanzada_id === null || m.lanzada_id === undefined || m.lanzada_id === '')
+        ? null
+        : String(m.lanzada_id);
+    const vaEsta = lanzadaId !== null && lanzadaId === String(appDisponible.id_actualizacion);
+
+    if (vaEsta) {
+        const lanzada = Number(m.version_lanzada) || disponible;
+        /* El de reintentar al lado: reabre el encargo y vuelve a avisar a la
+           cabina. Es seguro repetirlo -- el destino se reabre en vez de
+           duplicarse y el encargo del archivo se sustituye -- y es la única
+           salida cuando la MOSI se quedó sin recoger el aviso. */
+        return `<div class="nodo-upd-par">
+                    <button type="button" class="nodo-upd en-camino" disabled
+                        title="Ya se le lanzó la versión ${escapeHtml(String(lanzada))}. Sigue sin reportar la instalación."
+                        aria-label="Actualización en camino para ${escapeHtml(m.nombre)}">
+                        <i data-lucide="loader"></i>En camino</button>
+                    <button type="button" class="nodo-upd nodo-upd-re" data-reupd="${escapeHtml(String(appDisponible.id_actualizacion))}"
+                        title="Volver a lanzarla a esta MOSI. Reabre el encargo y la vuelve a avisar."
+                        aria-label="Reintentar la actualización de ${escapeHtml(m.nombre)}">
+                        <i data-lucide="rotate-ccw"></i></button>
+                </div>`;
+    }
+    return `<button type="button" class="nodo-upd" data-upd="${escapeHtml(String(appDisponible.id_actualizacion))}"
+                title="Lanzar ${escapeHtml(nombre)} a esta MOSI. La cabina la recoge en su siguiente consulta."
+                aria-label="Lanzar la actualización ${escapeHtml(nombre)} a ${escapeHtml(m.nombre)}">
+                <i data-lucide="download"></i>Actualizar ${escapeHtml(nombre)}</button>`;
+}
+
 function nodo(m, indice = 0) {
     const sem = semaforoMosi(m);
     const retraso = ((indice % 7) * 0.22).toFixed(2);
@@ -980,6 +1271,13 @@ function nodo(m, indice = 0) {
     // El aria-label dice el estado con palabras: el color y el latido no llegan a
     // quien navega con lector de pantalla.
     const comoEsta = m.estado_conexion === 'online' ? 'en línea' : (m.estado_conexion === 'rechazada' ? 'con el token rechazado' : (m.estado_conexion === 'offline' ? 'sin conexión' : 'sin primer latido'));
+    // Un color sin explicacion obliga a abrir la ficha para saber que mirar. Se
+    // ve el primer motivo y el resto va en el title: en 190 px no caben dos
+    // renglones sin desarmar la tarjeta.
+    const porques = motivosSemaforo(m);
+    const motivo = porques.length
+        ? `<div class="nodo-motivo" title="${escapeHtml(porques.join('. '))}">${escapeHtml(porques[0])}${porques.length > 1 ? ` +${porques.length - 1}` : ''}</div>`
+        : '';
     const activada = Number(m.tokens_activos) > 0;
     const volver = '<button type="button" class="nodo-volver"><i data-lucide="corner-down-left"></i>Volver</button>';
     const datos = `<div class="nodo-panel nodo-info" aria-hidden="true">
@@ -989,7 +1287,8 @@ function nodo(m, indice = 0) {
             <div><dt>Version code</dt><dd class="mono">${m.version_code ? escapeHtml(String(m.version_code)) : '—'}</dd></div>
             <div><dt>App activada</dt><dd class="${activada ? 'si' : 'no'}">${activada ? 'Sí' : 'No'}</dd></div>
             <div><dt>Últ. conexión</dt><dd>${escapeHtml(fechaCortaMosi(m.ultima_conexion))}</dd></div>
-        </dl></div>
+        </dl>
+        ${selectorTemporada(m)}</div>
         ${volver}
     </div>`;
     const listado = `<div class="nodo-panel nodo-lista" aria-hidden="true">
@@ -997,7 +1296,7 @@ function nodo(m, indice = 0) {
         <div class="nodo-cuerpo"></div>
         ${volver}
     </div>`;
-    return `<article class="nodo sem-${sem}" data-id="${m.id_mosi}" style="--onda-retraso:${retraso}s" tabindex="0" role="button" aria-label="Ver ${escapeHtml(m.nombre)}, ${comoEsta}">
+    return `<article class="nodo sem-${sem}" data-id="${m.id_mosi}" style="--onda-retraso:${retraso}s" tabindex="0" role="button" aria-label="Ver ${escapeHtml(m.nombre)}, ${comoEsta}${porques.length ? '. ' + escapeHtml(porques.join('. ')) : ''}">
         ${alertas}
         <div class="nodo-cabeza">
             <div class="nodo-icono" title="${escapeHtml(comoEsta)}"><i data-lucide="heart-pulse"></i></div>
@@ -1005,8 +1304,10 @@ function nodo(m, indice = 0) {
         </div>
         <h3>${escapeHtml(m.nombre)}</h3>
         <div class="nodo-serie mono">${escapeHtml(m.numero_serie)}</div>
+        ${motivo}
         ${contadores}
         <div class="nodo-pie"><b>${tiempoConexion(m)}</b><span class="nodo-ver mono">${escapeHtml(version)}</span></div>
+        ${botonActualizarNodo(m)}
         ${datos}
         ${listado}
     </article>`;
@@ -1109,6 +1410,87 @@ function renderMaquinas(q, elegidas = null) {
  * corta la propagacion del clic y del teclado; sin eso, pulsarlos haria las dos
  * cosas a la vez.
  */
+/**
+ * Lanza la actualizacion a UNA cabina y sigue el encargo hasta saber si lo
+ * acepto.
+ *
+ * Lo que se espera aqui NO es la instalacion: eso puede tardar minutos y la
+ * cabina lo reporta por el carril de eventos de actualizacion. Lo que se espera
+ * es la respuesta de la cabina a la pregunta - puedes ahora? -, que es lo unico
+ * que quien pulso el boton necesita saber en el momento.
+ *
+ * Tres finales posibles, y los tres se dicen con palabras en el propio boton:
+ * aceptada, aplazada porque el quiosco esta ocupado, o sin respuesta.
+ */
+async function lanzarActualizacionNodo(nodoEl, boton) {
+    const idMosi = nodoEl.dataset.id;
+    const idAct = boton.dataset.upd;
+    const original = boton.innerHTML;
+    const pintar = (clase, texto, titulo) => {
+        boton.className = 'nodo-upd' + (clase ? ' ' + clase : '');
+        boton.innerHTML = escapeHtml(texto);
+        if (titulo) boton.title = titulo;
+    };
+
+    boton.disabled = true;
+    pintar('', 'Lanzando…');
+
+    let serie = null, nonce = null;
+    try {
+        const r = await fetch('api/mosi_actualizacion_lanzar.php', {
+            method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ id_mosi: Number(idMosi), id_actualizacion: Number(idAct) }),
+        });
+        const j = await r.json();
+        if (!j.ok) throw new Error(j.error || 'No se pudo lanzar.');
+        serie = j.data.serie;
+        nonce = j.data.nonce;
+    } catch (err) {
+        pintar('malo', 'No se pudo', err.message || 'No se pudo lanzar.');
+        boton.disabled = false;
+        // Se devuelve el boton a su sitio para que se pueda reintentar: el fallo
+        // puede ser de red del panel, no de la cabina.
+        setTimeout(() => { if (boton.isConnected) { boton.className = 'nodo-upd'; boton.innerHTML = original; } }, 6000);
+        return;
+    }
+
+    // La asignacion ya quedo escrita en el servidor aunque la cabina no conteste,
+    // asi que a partir de aqui el boton no vuelve: la actualizacion esta en
+    // camino pase lo que pase.
+    pintar('en-camino', 'Esperando…', 'Lanzada. La MOSI consulta cada 30 segundos.');
+    if (!nonce || !serie) return;
+
+    const limite = Date.now() + 180000;
+    const timer = setInterval(async () => {
+        if (!boton.isConnected) { clearInterval(timer); return; }
+        if (Date.now() > limite) {
+            clearInterval(timer);
+            pintar('en-camino', 'En camino', 'Quedó lanzada. La cabina se la llevará cuando vuelva a consultar.');
+            return;
+        }
+        try {
+            const r = await fetch(`api/mosi_tarea_estado.php?numero_serie=${encodeURIComponent(serie)}`
+                + `&tipo=actualizar_app&nonce=${encodeURIComponent(nonce)}`);
+            const j = await r.json();
+            if (!j.ok) return;
+            const d = j.data || {};
+            if (d.estado === 'pendiente' || d.estado === 'tomada') return;
+            clearInterval(timer);
+            if (d.estado === 'lista' && d.datos && d.datos.aplazada) {
+                pintar('en-camino', 'Aplazada', 'La cabina está ocupada (' + (d.datos.motivo || 'en uso') + '). Se aplicará al quedar libre.');
+            } else if (d.estado === 'lista') {
+                pintar('bien', 'Aceptada', 'La cabina la está descargando.');
+            } else if (d.estado === 'error') {
+                pintar('malo', 'La cabina no pudo', d.error || 'La cabina no pudo.');
+            } else {
+                pintar('en-camino', 'En camino', 'La cabina no respondió todavía. Quedó lanzada.');
+            }
+        } catch (err) {
+            // Una vuelta fallida no cambia nada: se reintenta en la siguiente.
+        }
+    }, 2500);
+}
+
 function cablearNodo(nodoEl) {
     const panelLista = nodoEl.querySelector('.nodo-lista');
     const panelInfo = nodoEl.querySelector('.nodo-info');
@@ -1166,6 +1548,39 @@ function cablearNodo(nodoEl) {
         btn.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') e.stopPropagation(); };
     });
 
+    // El selector esta DENTRO de la tarjeta, que entera es un boton: sin frenar
+    // la propagacion, abrirlo cerraria el panel donde vive.
+    const selTemp = nodoEl.querySelector('select[data-temp]');
+    if (selTemp) {
+        selTemp.dataset.previo = selTemp.value;
+        selTemp.onclick = e => e.stopPropagation();
+        selTemp.onkeydown = e => e.stopPropagation();
+        selTemp.onchange = e => { e.stopPropagation(); guardarTemporadaNodo(selTemp); };
+    }
+
+    const botonRe = nodoEl.querySelector('.nodo-upd[data-reupd]');
+    if (botonRe) {
+        // Comparte toda la maquinaria del botón normal: lanzarActualizacionNodo
+        // lee data-upd, así que se le pone aquí en vez de duplicar la función.
+        botonRe.dataset.upd = botonRe.dataset.reupd;
+        botonRe.onclick = e => {
+            e.stopPropagation();
+            // Al pulsarlo se retira el aviso de "En camino" y el reintento pasa a
+            // ser el botón de la tarjeta: lanzarActualizacionNodo le escribe texto
+            // dentro, y en un cuadrado de 28 px no cabría. Al quedarse solo hereda
+            // el ancho completo por el :first-child de la regla.
+            const aviso = botonRe.parentElement && botonRe.parentElement.querySelector('.en-camino');
+            if (aviso) aviso.remove();
+            botonRe.classList.remove('nodo-upd-re');
+            lanzarActualizacionNodo(nodoEl, botonRe);
+        };
+    }
+    const botonUpd = nodoEl.querySelector('.nodo-upd[data-upd]:not([data-reupd])');
+    if (botonUpd) {
+        botonUpd.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') e.stopPropagation(); };
+        botonUpd.onclick = e => { e.stopPropagation(); lanzarActualizacionNodo(nodoEl, botonUpd); };
+    }
+
     // Escape cierra el panel abierto sin salir del nodo.
     nodoEl.addEventListener('keydown', e => {
         if (e.key === 'Escape' && (nodoEl.classList.contains('info-abierta') || nodoEl.classList.contains('lista-abierta'))) {
@@ -1183,10 +1598,11 @@ async function cargar() {
     if (filtroSemaforo !== 'todas') params.set('semaforo', filtroSemaforo);
     try {
         const j = await obtenerJSON(`api/mosi.php?${params}`);
-        catalogos=j.catalogos; total=Number(j.meta.total)||0; servidorApp=j.servidor_app||null;
+        catalogos=j.catalogos; total=Number(j.meta.total)||0; servidorApp=j.servidor_app||null; appDisponible=j.app_disponible||null;
         llenarCatalogos();
         $('contador').textContent=`${total} módulo${total===1?'':'s'} MOSI`;
         $('s-total').textContent=j.stats.total||0; $('s-online').textContent=j.stats.online||0; $('s-offline').textContent=j.stats.offline||0; $('s-nunca').textContent=j.stats.nunca||0; $('s-rechazadas').textContent=j.stats.rechazadas||0; $('s-mant').textContent=j.stats.mantenimiento||0; $('s-pendientes').textContent=j.stats.pendientes_sync||0; $('s-errores').textContent=j.stats.errores||0; $('s-actualizaciones').textContent=j.stats.actualizaciones||0;
+        reflejarTemporadaDelParque(j.stats.temporada, j.stats.temporada_mixta);
         // El servidor ya trajo primero lo que no contesta (ORDER BY orden_estado);
         // esto solo afina el resto de la pagina: lo ambar por delante de lo verde.
         // Array.sort es estable, asi que dentro de cada color se conserva el orden
@@ -2819,6 +3235,9 @@ $('form-mosi').addEventListener('submit',async e=>{e.preventDefault();$('m-mensa
 $('form-grupo').addEventListener('submit',async e=>{e.preventDefault();$('g-mensaje').textContent='Guardando…';try{const r=await fetch('api/mosi_guardar.php',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({tipo:'grupo',clave:valor('g-clave'),nombre:valor('g-nombre'),responsable:valor('g-responsable'),descripcion:valor('g-descripcion')})});const j=await r.json();if(!j.ok)throw new Error(j.error);$('modal-grupo').classList.remove('abierto');await cargar();}catch(err){$('g-mensaje').textContent=err.message||'No se pudo guardar.';}});
 $('buscar').addEventListener('input',()=>{clearTimeout(debounce);debounce=setTimeout(()=>{pagina=1;cargar();},300);});
 $('f-grupo').addEventListener('change',()=>{pagina=1;cargar();}); $('f-conexion').addEventListener('change',()=>{pagina=1;cargar();});
+// Este NO filtra: escribe. Esta en la misma barra porque es donde se busca el
+// adorno, pero no toca ni la pagina ni la consulta.
+$('f-temporada').addEventListener('change', e => aplicarTemporadaATodas(e.target));
 
 // Pastillas del directorio. Encender una apaga las demas: es un unico filtro con
 // cuatro posiciones, no cuatro interruptores. Y vuelve a la pagina 1, porque la

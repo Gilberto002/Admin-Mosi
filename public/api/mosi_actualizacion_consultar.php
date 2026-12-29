@@ -20,7 +20,27 @@ try {
     $mosi=MosiApi::autenticar($pdo,$serie);
     $version=filter_var($body['version_code_actual']??$body['version_code']??0,FILTER_VALIDATE_INT);
     $version=$version===false?0:max(0,(int)$version);
-    $actualizacion=AppActualizaciones::actualizacionPara($pdo,$version,AppActualizaciones::CANAL_MOSI);
+    // Con la cabina identificada: ademas de las abiertas, le tocan las dirigidas
+    // que alguien le lanzo desde el panel.
+    $actualizacion=AppActualizaciones::actualizacionPara($pdo,$version,AppActualizaciones::CANAL_MOSI,(int)$mosi['id_mosi']);
+    // Si lo que le toca es una dirigida, queda anotado que ya se la llevo. No se
+    // cierra aqui: cerrar es cosa del reporte de instalacion, y entre consultar e
+    // instalar la cabina puede apagarse.
+    //
+    // 'asignada' es lo que le dice a la cabina que ESTA version la eligio alguien
+    // para ella. Sin eso, una version opcional lanzada desde el panel se quedaria
+    // esperando a que un operador acepte el aviso delante del quiosco, que es
+    // justo lo que el boton viene a evitar. Se comprueba tambien para las
+    // abiertas: el boton puede lanzar cualquiera de las dos.
+    if ($actualizacion) {
+        $asignada = AppActualizaciones::hayDestinoPendiente(
+            $pdo,(int)$actualizacion['id_actualizacion'],(int)$mosi['id_mosi']
+        );
+        $actualizacion['asignada'] = $asignada;
+        if ($asignada) {
+            AppActualizaciones::marcarDestinoEntregado($pdo,(int)$actualizacion['id_actualizacion'],(int)$mosi['id_mosi']);
+        }
+    }
     $ultima=$actualizacion?:AppActualizaciones::ultimaActiva($pdo,AppActualizaciones::CANAL_MOSI);
     foreach (['actualizacion','ultima'] as $clave) {
         $ref = $clave==='actualizacion' ? $actualizacion : $ultima;

@@ -65,14 +65,36 @@ $idOperador = Auth::id();
 try {
     $pdo        = Connection::get();
     $importador = new PlanimetriaImportador($pdo);
+
+// 2026-12-28 -- interruptor "cargar sin mover el ERP".
+// El operador mete las cajas en la maquina, el ERP dice que la sucursal no
+// tiene existencia y el carril queda en CERO: producto dentro que la maquina
+// no ve. Con esto el carril se escribe igual y la diferencia queda anotada
+// como deuda por regularizar (DeudaErp), en vez de taparse.
+// Solo administradores: Auth::isAdmin() ademas del requireAdmin() de arriba,
+// que hoy ya cubre toda la pantalla pero puede dejar de hacerlo.
+$sinMoverErp = Auth::isAdmin()
+    && in_array((string) ($_POST['sin_mover_erp'] ?? ''), ['1', 'true', 'on'], true);
+
     $resultado  = $importador->importar(
         $rutaTemp,
         $numeroSerial,
         $usuario,
         $idOperador,
         (string) $archivo['name'],
-        Auth::id()
+        Auth::id(),
+        $sinMoverErp
     );
+
+    $resultado['deuda_erp_registro'] = \App\Import\DeudaErp::registrar($resultado['deuda_erp'], [
+        'usuario'              => $usuario,
+        'id_usuario'           => Auth::id(),
+        'archivo'              => (string) $archivo['name'],
+        'numero_serie'         => $numeroSerial,
+        'id_carga_planimetria' => $resultado['id_carga_planimetria'] ?? null,
+        'origen'               => 'maquina_importar_stock.php',
+    ]);
+    $resultado['sin_mover_erp'] = $sinMoverErp;
     $archivoGuardado = (new PlanimetriaHistorial($pdo))->guardarArchivo(
         (int) $resultado['id_carga_planimetria'],
         $rutaTemp,

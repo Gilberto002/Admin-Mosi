@@ -33,7 +33,18 @@ final class TareaCabina
     /** Recibir la cuenta de correo y guardarla. */
     public const CORREO_CONFIGURAR = 'correo_configurar';
 
-    public const TIPOS = [self::VIDEOLOOP_RESCATE, self::CORREO_ESTADO, self::CORREO_CONFIGURAR];
+    /**
+     * Pedir a la cabina que se traiga la actualizacion que se le lanzo.
+     *
+     * El encargo NO es lo que entrega el APK: eso sigue siendo el canal de
+     * actualizaciones de siempre. Esto solo adelanta la consulta, que si no
+     * ocurriria en el siguiente arranque o en la siguiente ronda del programador.
+     * Por eso su respuesta es corta: si la cabina acepto buscarla ya, o por que
+     * no puede en este momento.
+     */
+    public const ACTUALIZAR_APP = 'actualizar_app';
+
+    public const TIPOS = [self::VIDEOLOOP_RESCATE, self::CORREO_ESTADO, self::CORREO_CONFIGURAR, self::ACTUALIZAR_APP];
 
     /**
      * Claves de ida que son secretas: se entregan una sola vez y se borran del

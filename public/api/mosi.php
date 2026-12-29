@@ -8,6 +8,7 @@ use App\Database\Connection;
 use App\Security\Security;
 use App\Telemedicina\Schema;
 use App\Telemedicina\MosiApi;
+use App\Telemedicina\TemporadaVisual;
 
 Auth::requireLogin();
 header('Content-Type: application/json; charset=utf-8');
@@ -35,9 +36,14 @@ try {
     // mirar la version: el listado sigue funcionando, que es lo que importa.
     $publicadas = [];
     try {
+        // Solo las ABIERTAS. Una dirigida no cuenta para el semaforo: no se le
+        // ofrece a nadie que no este en sus destinos, asi que marcar en ambar a
+        // todo el parque por una version que la mayoria nunca va a recibir seria
+        // mentir. Para el boton de actualizar se consulta aparte, mas abajo.
         $publicadas = $pdo->query(
             "SELECT version_code, version_name FROM vendingm.app_actualizaciones
              WHERE canal_app = 'mosi' AND activa = 1
+               AND COALESCE(dirigida, 0) = 0
                AND (fecha_publicacion IS NULL OR fecha_publicacion <= SYSDATETIME())
              ORDER BY version_code DESC"
         )->fetchAll(PDO::FETCH_ASSOC);
@@ -45,6 +51,22 @@ try {
         $publicadas = [];
     }
     $versionServidor = $publicadas ? (int) $publicadas[0]['version_code'] : null;
+
+    // La mas alta que se PUEDE lanzar a mano, dirigidas incluidas. Es la que
+    // decide si en la tarjeta aparece el boton de actualizar, y por eso es una
+    // consulta distinta de la de arriba.
+    $disponible = null;
+    try {
+        $disponible = $pdo->query(
+            "SELECT TOP 1 id_actualizacion, version_code, version_name, COALESCE(dirigida, 0) AS dirigida
+               FROM vendingm.app_actualizaciones
+              WHERE canal_app = 'mosi' AND activa = 1
+                AND (fecha_publicacion IS NULL OR fecha_publicacion <= SYSDATETIME())
+              ORDER BY version_code DESC, fecha DESC"
+        )->fetch(PDO::FETCH_ASSOC) ?: null;
+    } catch (Throwable $e) {
+        $disponible = null;
+    }
 
     $params = [];
     $condiciones = ["t.estatus <> 'baja'"];
@@ -128,7 +150,8 @@ try {
     $stmtTotal->execute($params);
     $total = (int) $stmtTotal->fetchColumn();
 
-    $sql = "SELECT t.id_mosi, t.id_grupo, t.numero_serie, t.nombre, t.modelo, t.fabricante,
+    $sql = "SELECT
+                   t.id_mosi, t.id_grupo, t.numero_serie, t.nombre, t.modelo, t.fabricante,
                    t.ubicacion, t.consultorio, t.ip_local, t.mac_address, t.version_software,
                    t.tipo_conexion, t.ultima_conexion, t.estatus, t.notas,
                    t.identificador_dispositivo, t.internet_disponible, t.wifi_conectado,
@@ -173,6 +196,23 @@ try {
                      WHERE ev.id_mosi = t.id_mosi
                        AND ev.codigo = 'TELEMEDICINA_INICIO'
                        AND ev.fecha_evento >= CAST(SYSDATETIME() AS DATE)) AS teleconsultas_hoy,
+                   -- Version que ya se le lanzo a esta cabina y sigue sin instalar.
+                   -- Con esto el boton de la tarjeta puede avisar de que ya esta en camino,
+                   -- en vez de invitar a pulsarlo otra vez mientras la anterior viaja.
+                   (SELECT TOP 1 a.version_code FROM vendingm.app_actualizaciones_destinos d
+                      JOIN vendingm.app_actualizaciones a ON a.id_actualizacion = d.id_actualizacion
+                     WHERE d.id_mosi = t.id_mosi AND d.estado = 'pendiente'
+                     ORDER BY a.version_code DESC) AS version_lanzada,
+                   -- CUAL es la que esta en camino, no solo su numero de version.
+                   -- Sin esto el boton no puede distinguir entre la version nueva
+                   -- yendo de verdad hacia la cabina y un encargo viejo que quedo
+                   -- abierto porque la cabina nunca reporto haberlo instalado.
+                   -- Pintaba En camino en los dos casos, y en el segundo dejaba
+                   -- sin forma de lanzar la version nueva. 2026-12-28.
+                   (SELECT TOP 1 d.id_actualizacion FROM vendingm.app_actualizaciones_destinos d
+                      JOIN vendingm.app_actualizaciones a ON a.id_actualizacion = d.id_actualizacion
+                     WHERE d.id_mosi = t.id_mosi AND d.estado = 'pendiente'
+                     ORDER BY a.version_code DESC) AS lanzada_id,
                    (SELECT COUNT(*) FROM vendingm.telemedicina_mosi_eventos ev
                      WHERE ev.id_mosi = t.id_mosi
                        AND ev.codigo = 'RED_INTERMITENCIA'
@@ -306,6 +346,33 @@ try {
     $stmtStats->execute($scopeParams);
     $stats = $stmtStats->fetch(PDO::FETCH_ASSOC) ?: [];
 
+    // Resumen de la temporada visual del parque, para la ficha de arriba.
+    //
+    // Va en stats y no en data a proposito: data es la pagina que se esta
+    // viendo, ya filtrada, y la ficha tiene que hablar del parque entero.
+    //
+    // Sale de storage/temporadas, no de la base: aqui el esquema no se toca.
+    // null = no se pudo leer el almacen; 'ninguna' = nadie tiene adorno.
+    $stats['temporada'] = null;
+    $stats['temporada_mixta'] = false;
+    try {
+        $resumen = TemporadaVisual::resumen();
+        $stats['temporada'] = $resumen['clave'];
+        $stats['temporada_mixta'] = $resumen['mixta'];
+    } catch (Throwable $e) {
+        error_log('[mosi] resumen de temporada: ' . $e->getMessage());
+    }
+
+    // Y la de cada cabina de esta pagina, que antes venia en el SELECT.
+    foreach ($data as &$fila) {
+        try {
+            $fila['temporada_visual'] = TemporadaVisual::de((int) $fila['id_mosi']);
+        } catch (Throwable $e) {
+            $fila['temporada_visual'] = null;
+        }
+    }
+    unset($fila);
+
     if ($idMosi && !$data) {
         http_response_code(404);
         echo json_encode(['ok' => false, 'error' => 'MOSI no encontrada'], JSON_UNESCAPED_UNICODE);
@@ -337,10 +404,21 @@ try {
         $servidorMosi = null;
     }
 
+    // Lo que el boton de actualizar necesita saber, para todo el listado de una
+    // vez: cual es la version mas alta que se puede lanzar. Si la tabla no
+    // existe queda null y el boton simplemente no aparece.
+    $appDisponible = $disponible ? [
+        'id_actualizacion' => (int) $disponible['id_actualizacion'],
+        'version_code' => (int) $disponible['version_code'],
+        'version_name' => (string) $disponible['version_name'],
+        'dirigida' => (bool) $disponible['dirigida'],
+    ] : null;
+
     echo json_encode([
         'ok' => true,
         'data' => $idMosi ? $data[0] : $data,
         'servidor_app' => $servidorMosi,
+        'app_disponible' => $appDisponible,
         'meta' => ['total' => $total, 'page' => $page, 'page_size' => $pageSize],
         'catalogos' => ['grupos' => $grupos, 'maquinas' => $maquinas],
         'stats' => $stats,

@@ -43,7 +43,11 @@ final class PlanimetriaImportador
         string $usuario = 'sistema',
         ?int $idOperador = null,
         ?string $nombreArchivoOriginal = null,
-        ?int $idUsuario = null
+        ?int $idUsuario = null,
+        // 2026-12-28: carga el carril aunque la sucursal no tenga existencia
+        // en el ERP, y anota la diferencia como deuda. Solo lo encienden los
+        // endpoints, y solo para administradores.
+        bool $sinMoverErp = false
     ): array
     {
         if (!file_exists($rutaExcel)) {
@@ -153,6 +157,14 @@ final class PlanimetriaImportador
             );
         }
 
+        // 2.6 Cuadre por carril: "stock MOSI" declara el total del carril y
+        // 'Stock Actual' trae las piezas de cada lote. Si la suma de los lotes
+        // no llega al total declarado, al Excel le falta un lote y ese carril
+        // quedara corto en sistema con producto dentro de la maquina -- que es
+        // justo el problema que se reporto. NO bloquea: se avisa y el resto
+        // del archivo carga igual (decision del usuario, 2026-12-28).
+        $descuadres = self::detectarDescuadres($filas);
+
         // 3. Staging
         // 3-7. Todo lo que escribe en BD se ejecuta en una sola transacción
         // -- LoteRegistrador::registrar() (paso 6) necesita una transacción
@@ -200,6 +212,8 @@ final class PlanimetriaImportador
             // poder aplicar la conversión de numero_carril de la esclava y para
             // seguir reportando sin_fecha / sin_carril de cada una.
             $registrador = new LoteRegistrador($this->pdo);
+            $registrador->cargarSinMoverErp($sinMoverErp);
+            $deudaErp = [];
             $sinFecha = [];
             $sinCarril = [];
             $sinTraspaso = [];
@@ -231,6 +245,7 @@ final class PlanimetriaImportador
                 $capacidadPendiente = array_merge($capacidadPendiente, $registrador->obtenerCapacidadPendiente());
                 $carrilLleno = array_merge($carrilLleno, $registrador->obtenerCarrilLleno());
                 $foliosTraspaso = array_merge($foliosTraspaso, $registrador->obtenerFoliosTraspaso());
+                $deudaErp = array_merge($deudaErp, $registrador->obtenerDeudaErp());
 
                 $sinFecha = array_merge($sinFecha, $sinFechaC);
                 $sinCarril = array_merge($sinCarril, $sinCarrilC);
@@ -300,6 +315,12 @@ final class PlanimetriaImportador
             'sin_fecha'            => $sinFecha,
             'sin_carril'           => $sinCarril,
             'sin_traspaso'         => $sinTraspaso,
+            // Carriles donde la suma de los lotes no coincide con el total que
+            // el Excel declara en "stock MOSI" -- ver detectarDescuadres().
+            'descuadres'           => $descuadres,
+            // Piezas cargadas al carril sin respaldo en el ERP (interruptor
+            // "sin mover el ERP") -- ver LoteRegistrador::$deudaErp.
+            'deuda_erp'            => $deudaErp,
             'capacidad_ajustada'   => $capacidadAjustada,
             'capacidad_pendiente'  => $capacidadPendiente,
             'carril_lleno'         => $carrilLleno,
@@ -308,6 +329,69 @@ final class PlanimetriaImportador
             'folios_traspaso'      => $foliosTraspaso,
             'errores'              => $errores,
         ];
+    }
+
+    /**
+     * Compara, carril por carril, la suma de las piezas de cada lote
+     * ('cantidad', columna "Stock Actual") contra el total que el Excel
+     * declara para ese carril ('total_carril', columna "stock MOSI").
+     *
+     * Solo mira los carriles donde el Excel declara un total: si la columna no
+     * viene, no hay nada contra que comparar y el carril no se reporta.
+     *
+     * Caso real (Tepeapulco, 2026-12-28): el carril 025 traia un solo lote de
+     * 4 piezas y declaraba 8. Faltaba un lote en el archivo.
+     *
+     * @param array<int, array<string, mixed>> $filas
+     * @return list<array<string, mixed>>
+     */
+    private static function detectarDescuadres(array $filas): array
+    {
+        $porCarril = [];
+
+        foreach ($filas as $f) {
+            $declarado = $f['total_carril'] ?? null;
+            if ($declarado === null) {
+                continue;
+            }
+            $cabina    = (int) ($f['cabina'] ?? 1);
+            $ubicacion = trim((string) ($f['ubicacion_carril'] ?? ''));
+            if ($ubicacion === '') {
+                continue;
+            }
+            $llave = $cabina . '|' . $ubicacion;
+
+            if (!isset($porCarril[$llave])) {
+                $porCarril[$llave] = [
+                    'cabina'             => $cabina,
+                    'ubicacion_carril'   => $ubicacion,
+                    'nombre'             => trim((string) ($f['nombre'] ?? '')),
+                    'codigo_barras'      => trim((string) ($f['codigo_barras'] ?? '')),
+                    'total_declarado'    => (int) $declarado,
+                    'suma_lotes'         => 0,
+                    'lotes'              => 0,
+                    'total_inconsistente' => false,
+                ];
+            } elseif ((int) $declarado !== $porCarril[$llave]['total_declarado']) {
+                // Dos filas del mismo carril declaran totales distintos: el
+                // archivo se contradice a si mismo y hay que mirarlo igual.
+                $porCarril[$llave]['total_inconsistente'] = true;
+            }
+
+            $porCarril[$llave]['suma_lotes'] += (int) ($f['cantidad'] ?? 0);
+            $porCarril[$llave]['lotes']++;
+        }
+
+        $descuadres = [];
+        foreach ($porCarril as $c) {
+            if (!$c['total_inconsistente'] && $c['suma_lotes'] === $c['total_declarado']) {
+                continue;
+            }
+            $c['diferencia'] = $c['total_declarado'] - $c['suma_lotes'];
+            $descuadres[] = $c;
+        }
+
+        return $descuadres;
     }
 
     /**

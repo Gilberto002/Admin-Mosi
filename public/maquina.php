@@ -245,6 +245,16 @@ Auth::requireLogin();
         .resultado-carga .btn-autorizar-todo { font-family: inherit; border: none; border-radius: var(--radius-sm); background: var(--critico); color: #3A0A10; padding: 7px 14px; font-size: 12.5px; font-weight: 700; cursor: pointer; }
         .resultado-carga .btn-autorizar-todo:disabled { opacity: .5; cursor: default; }
         .resultado-carga .lote-mensaje { margin-left: 10px; font-size: 12px; color: var(--texto-suave); }
+        /* 2026-12-28: aviso de cuadre (amarillo). No es un error: el resto
+           del archivo carga igual, pero ese carril hay que mirarlo. */
+        .msg-aviso { background: var(--ambar-wash); color: var(--ambar); padding: 10px 13px; border-radius: var(--radius-sm); font-size: 13px; margin-top: 10px; }
+        .msg-aviso table { width: 100%; margin-top: 8px; font-size: 12px; border-collapse: collapse; }
+        .msg-aviso th, .msg-aviso td { text-align: left; padding: 3px 8px 3px 0; }
+        .msg-aviso th { font-weight: 600; opacity: .8; }
+        .form-row-erp { border-left: 3px solid var(--ambar); padding-left: 10px; }
+        .etiqueta-erp { display: flex; align-items: center; gap: 8px; font-size: 13px; cursor: pointer; }
+        .etiqueta-erp input { width: auto; margin: 0; }
+        .nota-erp { margin: 4px 0 0 24px; font-size: 12px; }
         .msg-error { background: var(--critico-wash); color: var(--critico); padding: 10px 13px; border-radius: var(--radius-sm); font-size: 13px; margin-top: 10px; animation: aparecer .3s ease both; }
 
         /* -------- Tabla de carriles / mantenimiento -------- */
@@ -679,6 +689,10 @@ Auth::requireLogin();
 <script src="assets/js/comun.js?v=20260912-1"></script>
 <script>
     const USUARIO_SOLO_MAQUINAS_DASHBOARD = <?= Auth::isUsuarioMaquinasDashboard() ? 'true' : 'false' ?>;
+    // 2026-12-28: el interruptor "sin mover el ERP" solo lo ve un admin.
+    // El servidor lo vuelve a comprobar en api/subir_stock.php: esto es para
+    // no ensenar un control que no se puede usar, no la seguridad.
+    const ES_ADMIN = <?= Auth::isAdmin() ? 'true' : 'false' ?>;
     const params = new URLSearchParams(window.location.search);
     const idSolicitado = parseInt(params.get('id'), 10);
 
@@ -826,6 +840,14 @@ Auth::requireLogin();
                             <label>Usuario que carga</label>
                             <input type="text" class="usuario-carga" value="admin">
                         </div>
+                        ${ES_ADMIN ? `
+                        <div class="form-row form-row-erp">
+                            <label class="etiqueta-erp">
+                                <input type="checkbox" class="sin-mover-erp">
+                                Cargar aunque la sucursal no tenga existencia en el ERP
+                            </label>
+                            <p class="muted nota-erp">Escribe el carril igual y anota las piezas sin respaldo para regularizarlas despu&eacute;s. &Uacute;salo solo cuando el producto ya est&eacute; f&iacute;sicamente dentro de la m&aacute;quina.</p>
+                        </div>` : ''}
                         <button type="submit" class="primario">Cargar stock</button>
                         <div class="resultado-carga"></div>
                     </form>
@@ -1446,6 +1468,57 @@ Auth::requireLogin();
     // lleno dejaba la carga en cero piezas y el único mensaje visible era
     // "Carga completada". Ahora se avisa y se puede ampliar la capacidad
     // desde aquí, igual que en admin.php, con el valor propuesto editable.
+    /**
+     * 2026-12-28 -- Carriles donde la suma de los lotes no coincide con el
+     * total que el Excel declara en "stock MOSI". Avisa en amarillo; el resto
+     * del archivo ya se cargo, esto no bloquea nada.
+     */
+    function renderDescuadres(data) {
+        const filas = data.descuadres || [];
+        if (filas.length === 0) return '';
+        const cuerpo = filas.map(d => {
+            const dif = Number(d.diferencia);
+            const nota = d.total_inconsistente
+                ? 'el archivo declara dos totales distintos para este carril'
+                : (dif > 0 ? `faltan ${dif} pieza(s): seguramente falta un lote en el Excel`
+                           : `sobran ${Math.abs(dif)} pieza(s) respecto al total declarado`);
+            return `<tr>
+                <td class="mono">${escapeHtml(String(d.ubicacion_carril))}${Number(d.cabina) === 2 ? ' (esclava)' : ''}</td>
+                <td>${escapeHtml(d.nombre || '')}</td>
+                <td class="mono">${escapeHtml(String(d.suma_lotes))} de ${escapeHtml(String(d.total_declarado))}</td>
+                <td>${escapeHtml(nota)}</td>
+            </tr>`;
+        }).join('');
+        return `<div class="msg-aviso">
+            <strong>${filas.length} carril(es) no cuadran con el total declarado.</strong>
+            Se carg&oacute; lo que trae cada lote; revisa estos renglones en el Excel.
+            <table><thead><tr><th>Carril</th><th>Producto</th><th>Cargado</th><th>Qu&eacute; pasa</th></tr></thead>
+            <tbody>${cuerpo}</tbody></table>
+        </div>`;
+    }
+
+    /**
+     * 2026-12-28 -- Piezas escritas al carril SIN respaldo en el ERP, con el
+     * interruptor "sin mover el ERP". Quedan por regularizar en almacen.
+     */
+    function renderDeudaErp(data) {
+        const filas = data.deuda_erp || [];
+        if (filas.length === 0) return '';
+        const piezas = filas.reduce((s, d) => s + Number(d.cantidad_sin_respaldo || 0), 0);
+        const cuerpo = filas.map(d => `<tr>
+            <td class="mono">${escapeHtml(String(d.numero_carril))}</td>
+            <td class="mono">${escapeHtml(d.numero_lote || '')}</td>
+            <td class="mono">${escapeHtml(String(d.fecha_caducidad || ''))}</td>
+            <td class="mono">${escapeHtml(String(d.cantidad_sin_respaldo))}</td>
+        </tr>`).join('');
+        return `<div class="msg-aviso">
+            <strong>${piezas} pieza(s) en ${filas.length} carril(es) se cargaron sin respaldo en el ERP.</strong>
+            La m&aacute;quina ya las puede dispensar; almac&eacute;n tiene que regularizarlas.
+            <table><thead><tr><th>Carril</th><th>Lote</th><th>Caduca</th><th>Sin respaldo</th></tr></thead>
+            <tbody>${cuerpo}</tbody></table>
+        </div>`;
+    }
+
     function renderCapacidad(data, idMaquina) {
         let html = '';
         const ajustada = data.capacidad_ajustada || [];
@@ -1693,6 +1766,10 @@ Auth::requireLogin();
         formData.append('excel', archivo);
         formData.append('id_maquina', idMaquina);
         formData.append('usuario', usuario);
+        const casillaErp = form.querySelector('.sin-mover-erp');
+        if (casillaErp && casillaErp.checked) {
+            formData.append('sin_mover_erp', '1');
+        }
 
         boton.disabled = true;
         boton.textContent = 'Cargando…';
@@ -1714,6 +1791,8 @@ Auth::requireLogin();
                 if ((json.data.sin_traspaso || []).length > 0) {
                     detalle += `<p class="msg-error">${json.data.sin_traspaso.length} fila(s) sin traspaso completo desde la sucursal.</p>`;
                 }
+                detalle += renderDescuadres(json.data);
+                detalle += renderDeudaErp(json.data);
                 detalle += renderCapacidad(json.data, idMaquina);
                 resultadoDiv.innerHTML = detalle;
                 cargarCarrilesYGrafica(parseInt(idMaquina, 10));

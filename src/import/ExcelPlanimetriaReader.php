@@ -53,8 +53,33 @@ final class ExcelPlanimetriaReader
         // archivos reales lo escribe asi, de modo que la columna de cantidad
         // se daba por FALTANTE y el archivo entero se rechazaba.
         'cantidad'         => ['cantidad', 'cant', 'stock', 'stock actual',
-                               'stock mosi', 'stock actual mosi', 'existencia'],
+                               'existencia'],
+        // 2026-12-28: "stock MOSI" NO son las piezas de la fila: es el TOTAL
+        // del carril. En el carril 005 de Tepeapulco hay tres lotes de 2 y las
+        // tres filas dicen 6; leerlo fila por fila cargaria 18. Por eso tiene
+        // clave propia y solo sirve de comprobacion contra la suma de
+        // 'cantidad'. Si el archivo NO trae columna de cantidad (los respaldos
+        // de Coroneo, un lote por carril), esta hace de cantidad:
+        // ver promoverTotalCarrilSiNoHayCantidad().
+        'total_carril'     => ['stock mosi', 'stock actual mosi'],
     ];
+
+    /**
+     * Encabezado crudo del que salio la columna de cantidad en el ultimo leer().
+     *
+     * No es un detalle cosmetico: "Stock" y "Stock Actual" son alias de la
+     * misma columna para leer el numero, pero NO quieren decir lo mismo.
+     * "Stock" (plantilla_carga_stock) son las piezas que llegan; "Stock
+     * Actual" (los archivos de planimetria) es lo que la maquina YA TIENE.
+     * Sumar lo segundo a lo que hay duplica el inventario, y por el numero
+     * solo no se distingue. Quien cargue necesita saber cual de las dos leyo.
+     */
+    private string $encabezadoCantidad = '';
+
+    public function encabezadoCantidad(): string
+    {
+        return $this->encabezadoCantidad;
+    }
 
     /** @return array<int, array<string, mixed>> filas normalizadas */
     public function leer(string $rutaArchivo): array
@@ -77,6 +102,10 @@ final class ExcelPlanimetriaReader
         // ningun alias conocido se deja tal cual (columna extra que
         // simplemente se ignora mas adelante, no rompe el resto).
         $encabezados = EncabezadoAlias::resolver($encabezadosCrudos, self::ALIAS);
+        $encabezados = $this->promoverTotalCarrilSiNoHayCantidad($encabezados);
+        $posCantidad = array_search('cantidad', $encabezados, true);
+        $this->encabezadoCantidad = $posCantidad === false
+            ? '' : trim((string) ($encabezadosCrudos[$posCantidad] ?? ''));
         $this->validarSinColumnasDuplicadas($encabezadosCrudos);
         $this->validarColumnasRequeridas($encabezados);
         $colFecha = array_search('fecha_caducidad', $encabezados, true);
@@ -104,7 +133,14 @@ final class ExcelPlanimetriaReader
                 $fechaCaducidad = $this->normalizarFecha($celda->getValue());
             }
 
-            $datos[] = $this->normalizarRegistro($registro, $fechaCaducidad);
+            // 2026-12-21: el numero de fila REAL del Excel. Sin esto, quien
+            // consuma el lector solo puede estimarlo contando los registros
+            // devueltos, y eso falla en cuanto el encabezado no esta en la
+            // primera fila (los respaldos de MOSI lo traen en la 2) o hay
+            // filas vacias en medio, que aqui se saltan. El numero sirve
+            // para ir a corregir el archivo: si apunta mal, estorba.
+            $datos[] = $this->normalizarRegistro($registro, $fechaCaducidad)
+                + ['numero_fila' => $i + 1];
         }
 
         return $datos;
@@ -131,16 +167,30 @@ final class ExcelPlanimetriaReader
 
         // Caso frecuente en planimetría: la fecha viene como "2026-09"
         // (año-mes, sin día). Se toma el día 1 de ese mes.
+        //
+        // 2026-12-21: hay que comprobar el mes. createFromFormat() NO
+        // valida: desborda en silencio. Un "2028-27" tecleado mal (visto
+        // en el respaldo real de Tepeapulco del 21/12) se convertía en
+        // 2030-03-01 y entraba como una caducidad perfectamente válida
+        // dos años más tarde. Eso mueve el FEFO: ese lote pasaba a ser el
+        // último en salir, cuando debía ser de los primeros, y podía
+        // llegar a dispensarse caducado. Mejor rechazar la fecha y que la
+        // fila se reporte, que inventarle una.
         if (preg_match('/^(\d{4})-(\d{2})$/', $texto, $m)) {
-            $dt = \DateTime::createFromFormat('Y-m-d', "{$m[1]}-{$m[2]}-01");
-            if ($dt !== false) {
-                return $dt->format('Y-m-d');
+            $anio = (int) $m[1];
+            $mes  = (int) $m[2];
+            if ($mes >= 1 && $mes <= 12 && checkdate($mes, 1, $anio)) {
+                return sprintf('%04d-%02d-01', $anio, $mes);
             }
+
+            return null;
         }
 
         foreach (['d/m/Y', 'Y-m-d'] as $formato) {
             $dt = \DateTime::createFromFormat($formato, $texto);
-            if ($dt !== false) {
+            // Misma trampa: 'Y-m-d' acepta 2027-13-45 y lo desborda. Se
+            // exige que al reformatear salga EXACTAMENTE lo que entró.
+            if ($dt !== false && $dt->format($formato) === $texto) {
                 return $dt->format('Y-m-d');
             }
         }
@@ -239,7 +289,39 @@ final class ExcelPlanimetriaReader
         'numero_lote'       => trim((string)($r['numero_lote'] ?? '')),
         'fecha_caducidad'   => $fechaCaducidad,
         'cantidad'          => (int) trim((string)($r['cantidad'] ?? 0)),
+        // Total que el Excel declara para el carril ("stock MOSI"), o null si
+        // la columna no viene. No se carga: se compara contra la suma de
+        // 'cantidad' de ese carril para cazar lotes que falten.
+        'total_carril'      => isset($r['total_carril']) && trim((string) $r['total_carril']) !== ''
+            ? (int) trim((string) $r['total_carril'])
+            : null,
     ];
+}
+
+/**
+ * "stock MOSI" es el TOTAL del carril, no las piezas de la fila, asi que
+ * tiene clave propia y no se carga.
+ *
+ * Excepcion por compatibilidad: los respaldos de Coroneo (2026-12-03) traen
+ * "stock MOSI" como UNICA columna de piezas, con un lote por carril, donde
+ * total y cantidad coinciden. Si el archivo no trae ninguna columna de
+ * cantidad, esa hace de cantidad, que es como se venia leyendo. Con las dos
+ * presentes manda 'Stock Actual', que es el desglose por lote.
+ *
+ * @param list<string> $encabezados
+ * @return list<string>
+ */
+private function promoverTotalCarrilSiNoHayCantidad(array $encabezados): array
+{
+    if (in_array('cantidad', $encabezados, true)) {
+        return $encabezados;
+    }
+    $pos = array_search('total_carril', $encabezados, true);
+    if ($pos === false) {
+        return $encabezados;
+    }
+    $encabezados[$pos] = 'cantidad';
+    return $encabezados;
 }
 
 /**

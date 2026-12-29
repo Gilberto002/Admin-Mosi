@@ -282,6 +282,48 @@ final class Auth
         return true;
     }
 
+    /**
+     * Verifica unas credenciales de administrador SIN tocar la sesion activa.
+     * Pensado para confirmar una accion sensible (p. ej. la recarga de
+     * emergencia de una vending) con usuario+contrasena, cuando quien autoriza
+     * puede no ser quien tiene la sesion abierta. No regenera la sesion, no
+     * actualiza ultimo_acceso ni cuenta para el throttle de login: el endpoint
+     * que lo llama ya esta detras de requireAdmin(), asi que no es una puerta
+     * de entrada nueva, solo una confirmacion.
+     *
+     * @return array{id_usuario:int,nombre:string,apellido:string,email:string,rol:string}|null
+     */
+    public static function verificarAdmin(string $email, string $password): ?array
+    {
+        if (trim($email) === '' || $password === '') {
+            return null;
+        }
+        $pdo = Connection::get();
+        $stmt = $pdo->prepare(
+            "SELECT id_usuario, nombre, apellido, email, password_hash, rol, activo
+             FROM vendingm.usuarios
+             WHERE email = :email"
+        );
+        $stmt->execute(['email' => strtolower(trim($email))]);
+        $usuario = $stmt->fetch(PDO::FETCH_ASSOC);
+
+        if (!$usuario
+            || !(bool) $usuario['activo']
+            || (string) ($usuario['rol'] ?? '') !== 'admin'
+            || !password_verify($password, (string) $usuario['password_hash'])
+        ) {
+            return null;
+        }
+
+        return [
+            'id_usuario' => (int) $usuario['id_usuario'],
+            'nombre'     => (string) $usuario['nombre'],
+            'apellido'   => (string) $usuario['apellido'],
+            'email'      => (string) $usuario['email'],
+            'rol'        => (string) $usuario['rol'],
+        ];
+    }
+
     public static function logout(): void
     {
         self::start();

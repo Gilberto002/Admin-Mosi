@@ -23,6 +23,7 @@ require_once dirname(__DIR__, 2) . '/config/bootstrap.php';
 
 use App\Database\Connection;
 use App\Telemedicina\DiagnosticoRed;
+use App\Telemedicina\TemporadaVisual;
 use App\Telemedicina\LogosCliente;
 use App\Telemedicina\MosiApi;
 use App\Telemedicina\VideoLoop;
@@ -52,7 +53,7 @@ $serie = DiagnosticoRed::serieValida($body['numero_serie'] ?? null);
  *    reinstala la app o se cambia el equipo, el siguiente sondeo lo corrige
  *    solo.
  */
-$sinOrden = ['ok' => true, 'data' => ['orden' => null, 'logo_inicio' => null, 'videoloop_clave' => null, 'videoloop_tarea' => null, 'tarea' => null]];
+$sinOrden = ['ok' => true, 'data' => ['orden' => null, 'logo_inicio' => null, 'videoloop_clave' => null, 'videoloop_tarea' => null, 'tarea' => null, 'temporada' => null]];
 
 if ($serie === null) {
     echo json_encode($sinOrden, JSON_UNESCAPED_UNICODE);
@@ -104,6 +105,19 @@ try {
     }
 
     $logoInicio = logoInicioDe($pdo, (int) $mosi['id_mosi']);
+    /* Declarativa, como el logo: se manda en CADA latido para que la cabina
+       pueda tanto encender el adorno como apagarlo.
+       'ninguna' es una decision y la cabina la obedece. null es "no lo se"
+       -- el almacen de temporadas no se pudo leer -- y entonces la cabina se
+       queda con lo que ya tiene guardado: quien manda es su memoria, no este
+       campo.
+       Esto NO toca la base: la temporada vive en storage/temporadas. */
+    $temporada = null;
+    try {
+        $temporada = TemporadaVisual::de((int) $mosi['id_mosi']);
+    } catch (Throwable $e) {
+        error_log('[mosi_orden_consultar] temporada: ' . $e->getMessage());
+    }
 
     // Si el panel acaba de enlazar un VideoLoop, aqui viaja su clave nueva.
     // Es un recado de un solo uso: se entrega una vez y desaparece. La cabina
@@ -171,11 +185,11 @@ try {
 
     $orden = DiagnosticoRed::tomar($serie);
     if ($orden === null) {
-        echo json_encode(['ok' => true, 'data' => ['orden' => null, 'logo_inicio' => $logoInicio, 'videoloop_clave' => $videoloopClave, 'videoloop_tarea' => $videoloopTarea, 'tarea' => $tarea]], JSON_UNESCAPED_UNICODE);
+        echo json_encode(['ok' => true, 'data' => ['orden' => null, 'logo_inicio' => $logoInicio, 'videoloop_clave' => $videoloopClave, 'videoloop_tarea' => $videoloopTarea, 'tarea' => $tarea, 'temporada' => $temporada]], JSON_UNESCAPED_UNICODE);
         exit;
     }
 
-    echo json_encode(['ok' => true, 'data' => ['logo_inicio' => $logoInicio, 'videoloop_clave' => $videoloopClave, 'videoloop_tarea' => $videoloopTarea, 'tarea' => $tarea, 'orden' => [
+    echo json_encode(['ok' => true, 'data' => ['logo_inicio' => $logoInicio, 'videoloop_clave' => $videoloopClave, 'videoloop_tarea' => $videoloopTarea, 'tarea' => $tarea, 'temporada' => $temporada, 'orden' => [
         'tipo' => 'diagnostico_red',
         'nonce' => (string) $orden['nonce'],
         'solicitado_en' => (int) $orden['solicitado_en'],

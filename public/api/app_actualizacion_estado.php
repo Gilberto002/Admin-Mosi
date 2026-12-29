@@ -26,6 +26,11 @@ if (!$id) {
 
 $activa = isset($body['activa']) && in_array((string) $body['activa'], ['1', 'true', 'on'], true);
 $obligatoria = isset($body['obligatoria']) && in_array((string) $body['obligatoria'], ['1', 'true', 'on'], true);
+// Se cambia solo si viene en el cuerpo. Una llamada antigua que no la mande deja
+// la version como estaba, en vez de volverla abierta sin que nadie lo pidiera.
+$dirigida = array_key_exists('dirigida', $body)
+    ? (in_array((string) $body['dirigida'], ['1', 'true', 'on'], true) ? 1 : 0)
+    : null;
 $fechaPublicacion = normalizarFechaPublicacionEstado($body['fecha_publicacion'] ?? null);
 
 try {
@@ -36,6 +41,7 @@ try {
         "UPDATE vendingm.app_actualizaciones
          SET activa = :activa,
              obligatoria = :obligatoria,
+             dirigida = COALESCE(:dirigida, dirigida),
              fecha_publicacion = :fecha_publicacion,
              fecha_actualizacion = SYSDATETIME()
          WHERE id_actualizacion = :id
@@ -44,6 +50,7 @@ try {
     $stmt->execute([
         'activa' => $activa ? 1 : 0,
         'obligatoria' => $obligatoria ? 1 : 0,
+        'dirigida' => $dirigida,
         'fecha_publicacion' => $fechaPublicacion,
         'id' => $id,
         'canal_app' => $canalServidor,
@@ -53,7 +60,7 @@ try {
         JsonResponse::error('Actualizacion no encontrada en este servidor', 404);
     }
 
-    JsonResponse::ok(['id_actualizacion' => $id, 'activa' => $activa, 'obligatoria' => $obligatoria, 'fecha_publicacion' => $fechaPublicacion]);
+    JsonResponse::ok(['id_actualizacion' => $id, 'activa' => $activa, 'obligatoria' => $obligatoria, 'dirigida' => $dirigida, 'fecha_publicacion' => $fechaPublicacion]);
 } catch (\Throwable $e) {
     JsonResponse::serverError($e, 'app_actualizacion_estado');
 }

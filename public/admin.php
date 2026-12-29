@@ -648,6 +648,18 @@ Auth::requireLogin();
                     </div>
                     <input type="file" id="stock-archivo" accept=".xlsx,.xls" style="display:none;" required>
                 </div>
+<?php if (Auth::isAdmin()): ?>
+                <!-- 2026-12-28: cargar el carril aunque el ERP diga que la
+                     sucursal no tiene existencia. El servidor vuelve a
+                     comprobar que es admin en api/maquina_importar_stock.php. -->
+                <div style="border-left:3px solid var(--ambar); padding-left:10px; margin-top:12px;">
+                    <label style="display:flex; align-items:center; gap:8px; font-size:13px; cursor:pointer;">
+                        <input type="checkbox" id="stock-sin-mover-erp" style="width:auto; margin:0;">
+                        Cargar aunque la sucursal no tenga existencia en el ERP
+                    </label>
+                    <p class="muted" style="margin:4px 0 0 24px; font-size:12px;">Escribe el carril igual y anota las piezas sin respaldo para regularizarlas despu&eacute;s. &Uacute;salo solo cuando el producto ya est&eacute; f&iacute;sicamente dentro de la m&aacute;quina.</p>
+                </div>
+<?php endif; ?>
                 <div class="resultado-importacion" id="stock-resultado"></div>
             </div>
             <div class="modal-pie">
@@ -1813,6 +1825,39 @@ Auth::requireLogin();
     function renderResultadoStock(data) {
         const partes = [];
         partes.push(`<div class="resumen-ok">Importación completa: ${data.filas_leidas} fila(s) leídas del Excel.</div>`);
+
+        // 2026-12-28 -- Carriles donde la suma de los lotes no coincide con el
+        // total declarado en "stock MOSI": avisa, no bloquea.
+        const descuadres = data.descuadres || [];
+        if (descuadres.length) {
+            const filas = descuadres.map(d => {
+                const dif = Number(d.diferencia);
+                const nota = d.total_inconsistente
+                    ? 'el archivo declara dos totales distintos'
+                    : (dif > 0 ? `faltan ${dif} pieza(s): seguramente falta un lote`
+                               : `sobran ${Math.abs(dif)} pieza(s)`);
+                return `<li><span class="mono">${escapeHtml(String(d.ubicacion_carril))}</span>`
+                     + `${Number(d.cabina) === 2 ? ' (esclava)' : ''} `
+                     + `${escapeHtml(d.nombre || '')} — cargado `
+                     + `<span class="mono">${escapeHtml(String(d.suma_lotes))} de ${escapeHtml(String(d.total_declarado))}</span>`
+                     + `, ${escapeHtml(nota)}</li>`;
+            }).join('');
+            partes.push(`<div style="color:var(--ambar);"><strong>${descuadres.length} carril(es) no cuadran con el total declarado.</strong>`
+                + ` Se cargó lo que trae cada lote; revisa estos renglones en el Excel.`
+                + `<ul style="margin:6px 0 0 18px;">${filas}</ul></div>`);
+        }
+
+        // 2026-12-28 -- Piezas escritas sin respaldo en el ERP (interruptor).
+        const deuda = data.deuda_erp || [];
+        if (deuda.length) {
+            const piezas = deuda.reduce((s, d) => s + Number(d.cantidad_sin_respaldo || 0), 0);
+            const filas = deuda.map(d => `<li><span class="mono">carril ${escapeHtml(String(d.numero_carril))}</span>`
+                + `, lote <span class="mono">${escapeHtml(d.numero_lote || '')}</span>`
+                + `, <span class="mono">${escapeHtml(String(d.cantidad_sin_respaldo))}</span> pieza(s)</li>`).join('');
+            partes.push(`<div style="color:var(--ambar);"><strong>${piezas} pieza(s) en ${deuda.length} carril(es) se cargaron sin respaldo en el ERP.</strong>`
+                + ` La máquina ya las puede dispensar; almacén tiene que regularizarlas.`
+                + `<ul style="margin:6px 0 0 18px;">${filas}</ul></div>`);
+        }
         partes.push(`<div>Historial de planimetría: <span class="mono">#${escapeHtml(String(data.id_carga_planimetria || ''))}</span>${data.archivo_guardado ? ' · archivo original guardado' : ''}</div>`);
         if (data.advertencia_archivo) partes.push(`<div style="color:var(--ambar);">${escapeHtml(data.advertencia_archivo)}</div>`);
         partes.push(`<div>id_reabastecimiento: <span class="mono">${data.id_reabastecimiento}</span></div>`);
@@ -1931,6 +1976,10 @@ Auth::requireLogin();
         const fd = new FormData();
         fd.append('archivo', stockInputArchivo.files[0]);
         fd.append('numero_serie', stockSelectMaquina.value);
+        const casillaErp = document.getElementById('stock-sin-mover-erp');
+        if (casillaErp && casillaErp.checked) {
+            fd.append('sin_mover_erp', '1');
+        }
 
         try {
             const res = await fetch('api/maquina_importar_stock.php', { method: 'POST', body: fd });
