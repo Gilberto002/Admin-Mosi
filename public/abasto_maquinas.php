@@ -441,6 +441,14 @@ Auth::requireAdmin();
 
         .modal-fondo { position: fixed; inset: 0; background: rgba(0,0,0,.6); display: none; align-items: center; justify-content: center; z-index: 50; padding: 16px; }
         .modal-fondo.abierto { display: flex; }
+        .btn-recarga { margin-top: 6px; width: 100%; padding: 7px 10px; border-radius: 9px; cursor: pointer;
+            background: var(--ambar-wash); color: var(--ambar); border: 1px solid var(--ambar); font-weight: 600; font-size: 12.5px; }
+        .btn-recarga:hover { filter: brightness(0.98); }
+        .rc-resumen { font-size: 12.5px; border: 1px solid var(--linea); border-radius: 10px; padding: 10px 12px;
+            margin-bottom: 14px; line-height: 1.5; }
+        .rc-resumen b { font-weight: 700; }
+        .rc-resumen .rc-om { color: var(--texto-suave); margin-top: 6px; display: block; }
+        .rc-resumen .rc-nada { color: var(--texto-suave); }
         .modal { background: var(--bg-elevada); border: 1px solid var(--linea); border-radius: 14px; width: 100%; max-width: 440px; padding: 20px;
             max-height: calc(100vh - 32px); overflow-y: auto; }
         .modal h3 { margin: 0 0 4px; font-size: 16px; }
@@ -603,6 +611,21 @@ Auth::requireAdmin();
     </div>
 </div>
 
+<div class="modal-fondo" id="modal-recarga">
+    <div class="modal">
+        <h3 id="rc-titulo">Recargar maestro y esclavo</h3>
+        <div class="sub">Sube cada carril de la maestra y sus esclavas a su cupo reusando <b>su mismo medicamento, lote y caducidad</b>. No usa planimetría ni la existencia de la sucursal: es una recarga de emergencia. Requiere usuario y contraseña de administrador.</div>
+        <div class="rc-resumen" id="rc-resumen">Calculando…</div>
+        <div class="campo"><label for="rc-email">Usuario (correo de administrador)</label><input type="email" id="rc-email" autocomplete="off" autocapitalize="off" spellcheck="false"></div>
+        <div class="campo"><label for="rc-pass">Contraseña</label><input type="password" id="rc-pass" autocomplete="off"></div>
+        <div class="modal-mensaje" id="rc-mensaje"></div>
+        <div class="acciones">
+            <button type="button" class="cancelar" id="rc-cancelar">Cancelar</button>
+            <button type="button" class="confirmar" id="rc-confirmar" disabled>Recargar</button>
+        </div>
+    </div>
+</div>
+
 <script src="assets/js/comun.js?v=20260912-1"></script>
 <script>
     const fmtPct = n => (n === null || n === undefined) ? '—' : `${Number(n).toFixed(1)}%`;
@@ -671,6 +694,7 @@ Auth::requireAdmin();
                 <span>${m.total_medicamentos} medicamento${m.total_medicamentos === 1 ? '' : 's'}</span>
             </div>
             <button type="button" class="btn-abastecer" data-id="${m.id_maquina}">Abastecer completo/parcial</button>
+            <button type="button" class="btn-recarga" data-id="${m.id_maquina}" title="Recarga de emergencia: sube la maestra y sus esclavas a su cupo con su propio lote, sin tocar la sucursal">Recargar maestro y esclavo</button>
         </div>`;
     }
 
@@ -698,6 +722,12 @@ Auth::requireAdmin();
                 btn.addEventListener('click', ev => {
                     ev.stopPropagation();   // no cambia la máquina seleccionada, solo abre la modal
                     abrirAbastecer(lista.find(m => String(m.id_maquina) === btn.dataset.id));
+                });
+            });
+            cont.querySelectorAll('.btn-recarga').forEach(btn => {
+                btn.addEventListener('click', ev => {
+                    ev.stopPropagation();
+                    abrirRecarga(lista.find(m => String(m.id_maquina) === btn.dataset.id));
                 });
             });
             cont.querySelectorAll('.item-maquina').forEach(el => {
@@ -2703,6 +2733,87 @@ Auth::requireAdmin();
     document.getElementById('m-confirmar').addEventListener('click', confirmarResurtir);
     document.getElementById('modal-resurtir').addEventListener('click', e => {
         if (e.target.id === 'modal-resurtir') { cerrarModal(); }
+    });
+
+    // --- Recarga de emergencia (maestro + esclavas) --------------------------
+    // Sube cada carril a su cupo con su propio lote, sin tocar la sucursal.
+    // Pide usuario+contrasena de admin; el backend los verifica aparte de la
+    // sesion (Auth::verificarAdmin).
+    let recargaMaquina = null;
+    async function abrirRecarga(m) {
+        if (!m) { return; }
+        recargaMaquina = m;
+        const resumen = document.getElementById('rc-resumen');
+        const btn = document.getElementById('rc-confirmar');
+        document.getElementById('rc-titulo').textContent = `Recargar: ${m.nombre_maquina || m.numero_serie}`;
+        document.getElementById('rc-email').value = '';
+        document.getElementById('rc-pass').value = '';
+        document.getElementById('rc-mensaje').textContent = '';
+        btn.disabled = true;
+        resumen.textContent = 'Calculando…';
+        document.getElementById('modal-recarga').classList.add('abierto');
+        try {
+            const res = await fetch('api/abasto_recarga.php', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', ...csrfHeader() },
+                body: JSON.stringify({ accion: 'previsualizar', id_maquina: m.id_maquina }),
+            });
+            const json = await res.json();
+            if (!res.ok || !json.ok) { throw new Error(json.error || 'No se pudo calcular la recarga.'); }
+            const d = json.data;
+            if (!d.carriles_recarga) {
+                resumen.innerHTML = `<span class="rc-nada">No hay nada que recargar: todos los carriles de la unidad ya están a su cupo.</span>`;
+                btn.disabled = true;
+                return;
+            }
+            let html = `Se recargarán <b>${d.carriles_recarga}</b> carril(es) de <b>${d.maquinas_en_unidad}</b> cabina(s), `
+                     + `sumando <b>${d.piezas_total}</b> pieza(s), cada carril con su propio lote.`;
+            if (d.omitidos && d.omitidos.length) {
+                html += `<span class="rc-om">${d.omitidos.length} carril(es) se omiten (ya a tope o sin lote propio conocido).</span>`;
+            }
+            resumen.innerHTML = html;
+            btn.disabled = false;
+        } catch (e) {
+            resumen.innerHTML = `<span class="rc-nada">${escapeHtml(e.message || 'Error al calcular.')}</span>`;
+            btn.disabled = true;
+        }
+    }
+    function cerrarRecarga() {
+        document.getElementById('modal-recarga').classList.remove('abierto');
+        recargaMaquina = null;
+    }
+    async function confirmarRecarga() {
+        if (!recargaMaquina) { return; }
+        const email = document.getElementById('rc-email').value.trim();
+        const pass = document.getElementById('rc-pass').value;
+        const msg = document.getElementById('rc-mensaje');
+        const btn = document.getElementById('rc-confirmar');
+        if (!email || !pass) { msg.textContent = 'Escribe usuario y contraseña de administrador.'; return; }
+        const idMaquina = recargaMaquina.id_maquina;
+        btn.disabled = true;
+        msg.textContent = 'Recargando…';
+        try {
+            const res = await fetch('api/abasto_recarga.php', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', ...csrfHeader() },
+                body: JSON.stringify({ accion: 'ejecutar', id_maquina: idMaquina, email, password: pass }),
+            });
+            const json = await res.json();
+            if (!res.ok || !json.ok) { throw new Error(json.error || 'No se pudo recargar.'); }
+            const d = json.data;
+            cerrarRecarga();
+            alert(`Recarga aplicada: ${d.carriles_recarga} carril(es), +${d.piezas_total} pieza(s).`);
+            cargarMaquinas();
+            if (maquinaActual) { cargarDetalle(); }
+        } catch (e) {
+            msg.textContent = e.message || 'Error al recargar.';
+            btn.disabled = false;
+        }
+    }
+    document.getElementById('rc-cancelar').addEventListener('click', cerrarRecarga);
+    document.getElementById('rc-confirmar').addEventListener('click', confirmarRecarga);
+    document.getElementById('modal-recarga').addEventListener('click', e => {
+        if (e.target.id === 'modal-recarga') { cerrarRecarga(); }
     });
 
     // El listado arranca solo, con todas las maquinas ordenadas por riesgo: la region

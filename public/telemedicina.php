@@ -947,7 +947,7 @@ function semaforoMosi(m) {
     const estado = m.estado_conexion;
     if (estado !== 'online') return 'rojo';
 
-    if (Number(m.intermitencias_recientes) > 0) return 'ambar';
+    if (Number(m.intermitencias_hoy) > 0) return 'ambar';
     if (Number(m.actualizacion_disponible)) return 'ambar';
     if (servidorApp) {
         const codigo = m.version_code === null || m.version_code === undefined ? null : Number(m.version_code);
@@ -977,7 +977,7 @@ function motivosSemaforo(m) {
     }
 
     const motivos = [];
-    if (Number(m.intermitencias_recientes) > 0) motivos.push('Cortes de red recientes');
+    if (Number(m.intermitencias_hoy) > 0) motivos.push('Cortes de red recientes');
     if (Number(m.actualizacion_disponible)) motivos.push('Actualización pendiente');
     if (servidorApp) {
         const codigo = m.version_code === null || m.version_code === undefined ? null : Number(m.version_code);

@@ -53,7 +53,15 @@ final class ExcelPlanimetriaReader
         // archivos reales lo escribe asi, de modo que la columna de cantidad
         // se daba por FALTANTE y el archivo entero se rechazaba.
         'cantidad'         => ['cantidad', 'cant', 'stock', 'stock actual',
-                               'stock mosi', 'stock actual mosi', 'existencia'],
+                               'existencia'],
+        // 2026-12-28: "stock MOSI" NO son las piezas de la fila: es el TOTAL
+        // del carril. En el carril 005 de Tepeapulco hay tres lotes de 2 y las
+        // tres filas dicen 6; leerlo fila por fila cargaria 18. Por eso tiene
+        // clave propia y solo sirve de comprobacion contra la suma de
+        // 'cantidad'. Si el archivo NO trae columna de cantidad (los respaldos
+        // de Coroneo, un lote por carril), esta hace de cantidad:
+        // ver promoverTotalCarrilSiNoHayCantidad().
+        'total_carril'     => ['stock mosi', 'stock actual mosi'],
     ];
 
     /**
@@ -94,6 +102,7 @@ final class ExcelPlanimetriaReader
         // ningun alias conocido se deja tal cual (columna extra que
         // simplemente se ignora mas adelante, no rompe el resto).
         $encabezados = EncabezadoAlias::resolver($encabezadosCrudos, self::ALIAS);
+        $encabezados = $this->promoverTotalCarrilSiNoHayCantidad($encabezados);
         $posCantidad = array_search('cantidad', $encabezados, true);
         $this->encabezadoCantidad = $posCantidad === false
             ? '' : trim((string) ($encabezadosCrudos[$posCantidad] ?? ''));
@@ -280,7 +289,39 @@ final class ExcelPlanimetriaReader
         'numero_lote'       => trim((string)($r['numero_lote'] ?? '')),
         'fecha_caducidad'   => $fechaCaducidad,
         'cantidad'          => (int) trim((string)($r['cantidad'] ?? 0)),
+        // Total que el Excel declara para el carril ("stock MOSI"), o null si
+        // la columna no viene. No se carga: se compara contra la suma de
+        // 'cantidad' de ese carril para cazar lotes que falten.
+        'total_carril'      => isset($r['total_carril']) && trim((string) $r['total_carril']) !== ''
+            ? (int) trim((string) $r['total_carril'])
+            : null,
     ];
+}
+
+/**
+ * "stock MOSI" es el TOTAL del carril, no las piezas de la fila, asi que
+ * tiene clave propia y no se carga.
+ *
+ * Excepcion por compatibilidad: los respaldos de Coroneo (2026-12-03) traen
+ * "stock MOSI" como UNICA columna de piezas, con un lote por carril, donde
+ * total y cantidad coinciden. Si el archivo no trae ninguna columna de
+ * cantidad, esa hace de cantidad, que es como se venia leyendo. Con las dos
+ * presentes manda 'Stock Actual', que es el desglose por lote.
+ *
+ * @param list<string> $encabezados
+ * @return list<string>
+ */
+private function promoverTotalCarrilSiNoHayCantidad(array $encabezados): array
+{
+    if (in_array('cantidad', $encabezados, true)) {
+        return $encabezados;
+    }
+    $pos = array_search('total_carril', $encabezados, true);
+    if ($pos === false) {
+        return $encabezados;
+    }
+    $encabezados[$pos] = 'cantidad';
+    return $encabezados;
 }
 
 /**

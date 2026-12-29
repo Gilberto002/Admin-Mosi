@@ -64,14 +64,35 @@ try {
         throw new \RuntimeException('La máquina esclava no tiene una principal vinculada.');
     }
 
+
+// 2026-12-28 -- interruptor "cargar sin mover el ERP".
+// El operador mete las cajas en la maquina, el ERP dice que la sucursal no
+// tiene existencia y el carril queda en CERO: producto dentro que la maquina
+// no ve. Con esto el carril se escribe igual y la diferencia queda anotada
+// como deuda por regularizar (DeudaErp), en vez de taparse.
+// Solo administradores: Auth::isAdmin() ademas del requireAdmin() de arriba,
+// que hoy ya cubre toda la pantalla pero puede dejar de hacerlo.
+$sinMoverErp = Auth::isAdmin()
+    && in_array((string) ($_POST['sin_mover_erp'] ?? ''), ['1', 'true', 'on'], true);
+
     $resultado = (new PlanimetriaImportador($pdo))->importar(
         $_FILES['excel']['tmp_name'],
         $numeroSerialPrincipal,
         $usuario,
         Auth::id(),
         (string) $_FILES['excel']['name'],
-        Auth::id()
+        Auth::id(),
+        $sinMoverErp
     );
+
+    $registroDeuda = \App\Import\DeudaErp::registrar($resultado['deuda_erp'], [
+        'usuario'              => $usuario,
+        'id_usuario'           => Auth::id(),
+        'archivo'              => (string) $_FILES['excel']['name'],
+        'numero_serie'         => $numeroSerialPrincipal,
+        'id_carga_planimetria' => $resultado['id_carga_planimetria'] ?? null,
+        'origen'               => 'subir_stock.php',
+    ]);
     $archivoGuardado = (new PlanimetriaHistorial($pdo))->guardarArchivo(
         (int) $resultado['id_carga_planimetria'],
         (string) $_FILES['excel']['tmp_name'],
@@ -95,6 +116,13 @@ try {
             'capacidad_ajustada'  => $resultado['capacidad_ajustada'],
             'capacidad_pendiente' => $resultado['capacidad_pendiente'],
             'carril_lleno'        => $resultado['carril_lleno'],
+            // Carriles donde la suma de los lotes no coincide con el total
+            // que el Excel declara en "stock MOSI": avisan, no bloquean.
+            'descuadres'          => $resultado['descuadres'],
+            // Piezas cargadas sin respaldo en el ERP (interruptor de arriba).
+            'deuda_erp'           => $resultado['deuda_erp'],
+            'deuda_erp_registro'  => $registroDeuda,
+            'sin_mover_erp'       => $sinMoverErp,
         ],
     ]);
 } catch (\Throwable $e) {

@@ -78,7 +78,49 @@ final class LoteRegistrador
      */
     private array $foliosTraspaso = [];
 
+    /**
+     * Interruptor "cargar sin mover el ERP" (2026-12-28, pedido del usuario).
+     *
+     * Por que existe: el operador mete fisicamente las cajas en la maquina,
+     * pero el ERP dice que la sucursal no tiene existencia, asi que el
+     * traspaso no se puede hacer y el carril queda en CERO. Resultado: el
+     * medicamento esta dentro y la maquina no lo ve, que es el problema que
+     * se reporto. El descuadre ya existe en fisico; esto lo hace visible en
+     * vez de taparlo.
+     *
+     * Es seguro para la contabilidad porque la dispensacion NO toca el ERP:
+     * SalidaRegistrador solo escribe vendingm (carriles, lotes,
+     * movimientos_salida). Cargar sin traspaso no provoca doble descuento ni
+     * negativos en el ERP: deja un sobrante por regularizar en la sucursal,
+     * que queda anotado en $deudaErp.
+     *
+     * Apagado por defecto. Solo lo encienden los endpoints, y solo para
+     * administradores.
+     */
+    private bool $sinMoverErp = false;
+
+    /**
+     * Piezas que se cargaron al carril sin respaldo en el ERP, con todo lo
+     * necesario para regularizarlas despues.
+     *
+     * @var list<array<string, mixed>>
+     */
+    private array $deudaErp = [];
+
     public function __construct(private PDO $pdo) {}
+
+    public function cargarSinMoverErp(bool $activo = true): void
+    {
+        $this->sinMoverErp = $activo;
+    }
+
+    /**
+     * @return list<array<string, mixed>>
+     */
+    public function obtenerDeudaErp(): array
+    {
+        return $this->deudaErp;
+    }
 
     /**
      * @return list<array{numero_carril:int|string, capacidad_anterior:int, capacidad_nueva:int}>
@@ -146,6 +188,9 @@ final class LoteRegistrador
         $this->capacidadPendiente = [];
         $this->carrilLleno = [];
         $this->foliosTraspaso = [];
+        // Se reinicia igual que los demas acumuladores: el importador la
+        // recoge dentro del foreach de cabinas, antes de la siguiente llamada.
+        $this->deudaErp = [];
         $sinTraspaso = [];
 
         foreach ($lotes as $l) {
@@ -331,6 +376,28 @@ final class LoteRegistrador
             }
 
             $cantidadACargar = $resultado['cantidad_movida'];
+
+            // Interruptor "sin mover el ERP": el traspaso no cubrio lo pedido
+            // (ni una pieza, o solo una parte), pero el producto SI esta
+            // fisicamente en la maquina. Se carga lo que el Excel pide --
+            // nunca mas de lo que cabe, porque $cantidadSolicitada ya viene
+            // recortada por la capacidad del carril -- y la diferencia queda
+            // anotada como deuda con el ERP, con lote y caducidad, para poder
+            // regularizarla. Ver $sinMoverErp.
+            if ($this->sinMoverErp && $cantidadACargar < $cantidadSolicitada) {
+                $this->deudaErp[] = [
+                    'numero_carril'         => $l['numero_carril'],
+                    'id_producto'           => (int) $l['id_producto'],
+                    'codigo_barras'         => (string) ($l['codigo_barras'] ?? ''),
+                    'numero_lote'           => (string) $l['numero_lote'],
+                    'fecha_caducidad'       => $l['fecha_caducidad'],
+                    'cantidad_cargada'      => (int) $cantidadSolicitada,
+                    'cantidad_traspasada'   => (int) $cantidadACargar,
+                    'cantidad_sin_respaldo' => (int) ($cantidadSolicitada - $cantidadACargar),
+                ];
+                $cantidadACargar = $cantidadSolicitada;
+            }
+
             if ($cantidadACargar <= 0) {
                 $sinTraspaso[] = [
                     'numero_carril' => $l['numero_carril'],
